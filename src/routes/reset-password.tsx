@@ -4,6 +4,14 @@ import { supabase } from "@/lib/supabase";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 export const Route = createFileRoute("/reset-password")({
+  head: () => ({ meta: [
+    { title: "Set a new password — Kaliza" },
+    { name: "description", content: "Choose a new password for your Kaliza account." },
+    { property: "og:title", content: "Set a new password — Kaliza" },
+    { property: "og:description", content: "Choose a new password for your Kaliza account." },
+    { property: "og:type", content: "website" },
+    { name: "twitter:card", content: "summary_large_image" },
+  ] }),
   ssr: false,
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();

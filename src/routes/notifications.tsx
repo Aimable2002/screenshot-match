@@ -11,6 +11,10 @@ export const Route = createFileRoute("/notifications")({
   head: () => ({
     meta: [
       { title: "Notifications — Kaliza" },
+      { property: "og:title", content: "Notifications — Kaliza" },
+      { property: "og:description", content: "Payment, campaign, balance and withdrawal updates." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "description", content: "Payment, campaign, balance and withdrawal updates." },
     ],
   }),

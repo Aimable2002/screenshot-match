@@ -216,7 +216,7 @@ export function Pricing() {
               <Button className="w-full" asChild><Link to="/register">Choose {p.name}</Link></Button>
               <ul>
                 {Number(p.price_minor)>0 && <li><Check size={14} className="text-primary"/>Paid subscription</li>}
-                {Boolean((p.entitlements as Record<string,unknown>|null)?.shared_intelligence) && <li><Check size={14} className="text-primary"/>Shared intelligence access</li>}
+                {Boolean((p.entitlements as Record<string,unknown>|null)?.["shared_intelligence"]) && <li><Check size={14} className="text-primary"/>Shared intelligence access</li>}
                 <li><Check size={14} className="text-primary"/>Business-specific AI growth support</li>
               </ul>
             </article>
@@ -227,6 +227,58 @@ export function Pricing() {
     </PublicLayout>
   );
 }
+function AuthCard({
+  title,
+  subtitle,
+  children,
+}: {
+  title: string;
+  subtitle: string;
+  children: ReactNode;
+}) {
+  return (
+    <PublicLayout>
+      <section className="auth-layout">
+        <div className="auth-form">
+          <Mascot />
+          <h1>{title}</h1>
+          <p className="auth-sub">{subtitle}</p>
+          {children}
+        </div>
+      </section>
+    </PublicLayout>
+  );
+}
+
+function Field({
+  label,
+  type = "text",
+  value,
+  onChange,
+  auto,
+}: {
+  label: string;
+  type?: string;
+  value: string;
+  onChange: (value: string) => void;
+  auto?: string;
+}) {
+  const id = label.toLowerCase().replace(/\W+/g, "-");
+  return (
+    <div className="form-group">
+      <label className="form-label" htmlFor={id}>{label}</label>
+      <input
+        className="field"
+        id={id}
+        type={type}
+        autoComplete={auto}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}
+
 export function Login() {
   const navigate = useNavigate();
   const [email, setEmail] = useState("");

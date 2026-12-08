@@ -16,6 +16,10 @@ export const Route = createFileRoute("/onboarding")({
   head: () => ({
     meta: [
       { title: "Meet your business — Kaliza" },
+      { property: "og:title", content: "Meet your business — Kaliza" },
+      { property: "og:description", content: "Start a conversation so your growth agent can learn how your business works." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         name: "description",
         content: "Start a conversation so your growth agent can learn how your business works.",

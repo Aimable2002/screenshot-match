@@ -32,6 +32,10 @@ export const Route = createFileRoute("/settings")({
   head: () => ({
     meta: [
       { title: "Settings — Kaliza" },
+      { property: "og:title", content: "Settings — Kaliza" },
+      { property: "og:description", content: "Manage your account and notification preferences." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "description", content: "Manage your account and notification preferences." },
     ],
   }),

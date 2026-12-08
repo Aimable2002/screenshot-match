@@ -24,6 +24,10 @@ export const Route = createFileRoute("/wallet")({
   head: () => ({
     meta: [
       { title: "Wallet — Kaliza" },
+      { property: "og:title", content: "Wallet — Kaliza" },
+      { property: "og:description", content: "Advertising deposits, fees, campaign reservations and withdrawals." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       {
         name: "description",
         content: "Advertising deposits, fees, campaign reservations and withdrawals.",

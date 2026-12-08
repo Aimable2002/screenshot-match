@@ -23,6 +23,10 @@ export const Route = createFileRoute("/billing")({
   head: () => ({
     meta: [
       { title: "Billing and AI credits — Kaliza" },
+      { property: "og:title", content: "Billing and AI credits — Kaliza" },
+      { property: "og:description", content: "Manage Kaliza subscriptions, AI credits and usage." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "description", content: "Manage Kaliza subscriptions, AI credits and usage." },
     ],
   }),

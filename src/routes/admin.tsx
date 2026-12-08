@@ -129,6 +129,10 @@ export const Route = createFileRoute("/admin")({
   head: () => ({
     meta: [
       { title: "Admin control centre — Kaliza" },
+      { property: "og:title", content: "Admin control centre — Kaliza" },
+      { property: "og:description", content: "Platform operations and configurable commercial policy." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary_large_image" },
       { name: "description", content: "Platform operations and configurable commercial policy." },
     ],
   }),
