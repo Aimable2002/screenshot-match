@@ -27,6 +27,7 @@ function ProductionWorkspace() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [businessMenuOpen, setBusinessMenuOpen] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
+  const newConversationRequested = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
   const account = useQuery({
     queryKey: ["kaliza-current-user"],
@@ -83,13 +84,14 @@ function ProductionWorkspace() {
     setMessages(conversationId ? storedMessages.data ?? [] : []);
   }, [conversationId, storedMessages.data]);
   useEffect(() => {
-    if (!active || !conversations.isSuccess || conversationId) return;
+    if (!active || !conversations.isSuccess || conversationId || newConversationRequested.current) return;
     setConversationId(conversations.data[0]?.id ?? null);
   }, [active?.id, conversations.data, conversations.isSuccess, conversationId]);
   const previousBusinessId = useRef<string | null>(null);
   useEffect(() => {
     if (!active) return;
     if (previousBusinessId.current && previousBusinessId.current !== active.id) {
+      newConversationRequested.current = false;
       setConversationId(null);
       setMessages([]);
       setPendingTaskId(null);
@@ -128,6 +130,7 @@ function ProductionWorkspace() {
         setNotice(result.message);
         return;
       }
+      newConversationRequested.current = false;
       setConversationId(result.conversationId);
       if ("reply" in result && typeof result.reply === "string") setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
       else if ("taskId" in result && typeof result.taskId === "string") setPendingTaskId(result.taskId);
@@ -143,8 +146,8 @@ function ProductionWorkspace() {
     setDraft("");
     send.mutate(content);
   };
-  const newConversation = () => { setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
-  const chooseConversation = (id: string) => { setConversationId(id); setNotice(""); setMenuOpen(false); };
+  const newConversation = () => { newConversationRequested.current = true; setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
+  const chooseConversation = (id: string) => { newConversationRequested.current = false; setConversationId(id); setNotice(""); setMenuOpen(false); };
   const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase.auth.signOut(); window.location.assign("/login"); };
   const onboardingKickoff = useRef<string | null>(null);
   useEffect(() => {
