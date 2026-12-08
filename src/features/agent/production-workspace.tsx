@@ -16,7 +16,7 @@ const starters = [
   "What should we test next to grow this business?",
 ];
 
-function ProductionWorkspace() {
+export function ProductionWorkspace() {
   const qc = useQueryClient();
   const { businesses, active, isLoading: businessesLoading, error: businessesError } = useActiveBusiness();
   const [conversationId, setConversationId] = useState<string | null>(null);
