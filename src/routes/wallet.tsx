@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -312,6 +312,7 @@ function WalletPage() {
         tagline="Grow your business with Kaliza!"
         title="Advertising Wallet"
         description="Manage your advertising funds and track your payment activity."
+        actions={<div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link to="/billing">Plan & AI billing</Link></Button><Button variant="ghost" asChild><Link to="/">Back to agent</Link></Button></div>}
       />
       {!active ? (
         <EmptyState

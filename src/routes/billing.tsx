@@ -1,4 +1,4 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { CreditCard, LoaderCircle, RefreshCw, XCircle } from "lucide-react";
@@ -252,6 +252,7 @@ function BillingPage() {
       <PageHeader
         title="Billing and AI credits"
         description="Your daily allowance, subscription credits and purchased top-ups are separate balances."
+        actions={<div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link to="/wallet">Advertising funds</Link></Button><Button variant="ghost" asChild><Link to="/">Back to agent</Link></Button></div>}
       />
       {billing.isLoading ? (
         <p className="text-sm text-muted-foreground">Loading billing information…</p>
