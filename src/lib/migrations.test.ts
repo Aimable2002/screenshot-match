@@ -384,4 +384,17 @@ describe("operations migration contract", () => {
     expect(billing).toContain("entitlements: { shared_intelligence: data.sharedIntelligence }");
   });
 
+  it("connects the agent to live business profile and document workflows", () => {
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const workspace = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
+    expect(agent).toContain('name: "update_business_profile"');
+    expect(agent).toContain('if (name === "update_business_profile")');
+    expect(agent).toContain("BUSINESS DOCUMENTS");
+    expect(agent).toContain('.from("business_artifacts")');
+    expect(workspace).toContain("uploadDocument");
+    expect(workspace).toContain("retryBusinessArtifact");
+    expect(workspace).toContain('.from("business_artifacts")');
+    expect(workspace).not.toContain("mockAgentService");
+  });
+
 });

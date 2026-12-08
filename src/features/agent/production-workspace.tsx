@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { Link } from "@tanstack/react-router";
-import { ArrowUp, Bell, Bot, ChevronDown, LogOut, Menu, MessageSquarePlus, Plus, Settings, ShieldCheck, Wallet } from "lucide-react";
+import { ArrowUp, Bell, Bot, ChevronDown, LoaderCircle, LogOut, Menu, MessageSquarePlus, Paperclip, Plus, Settings, ShieldCheck, Wallet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { supabase } from "@/lib/supabase";
-import { setActiveBusiness, useActiveBusiness } from "@/lib/business";
+import { businessesQuery, setActiveBusiness, useActiveBusiness } from "@/lib/business";
 import { runBusinessAgent } from "@/lib/agent.functions";
+import { retryBusinessArtifact } from "@/lib/artifacts.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -26,15 +27,40 @@ export function ProductionWorkspace() {
   const [notice, setNotice] = useState("");
   const [menuOpen, setMenuOpen] = useState(false);
   const [businessMenuOpen, setBusinessMenuOpen] = useState(false);
+  const [attachmentNotice, setAttachmentNotice] = useState("");
+  const [uploading, setUploading] = useState(false);
   const endRef = useRef<HTMLDivElement>(null);
   const newConversationRequested = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const account = useQuery({
     queryKey: ["kaliza-current-user"],
     queryFn: async () => {
       const { data, error } = await supabase.auth.getUser();
       if (error || !data.user) throw new Error("Your session has expired.");
       return data.user;
+    },
+  });
+  const artifactConfig = useQuery({
+    queryKey: ["business-artifact-config"],
+    enabled: !!active,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("platform_config")
+        .select("business_artifact_max_size_bytes").eq("id", true).single();
+      if (error) throw new Error("Document upload policy could not be loaded.");
+      return data;
+    },
+  });
+  const artifacts = useQuery({
+    queryKey: ["business-artifacts", active?.id],
+    enabled: !!active,
+    refetchInterval: 20000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("business_artifacts")
+        .select("id,file_name,mime_type,byte_size,processing_status,last_error,created_at")
+        .eq("business_id", active!.id).order("created_at", { ascending: false }).limit(8);
+      if (error) throw new Error("Business documents could not be loaded.");
+      return data ?? [];
     },
   });
   const conversations = useQuery({
@@ -96,6 +122,7 @@ export function ProductionWorkspace() {
       setMessages([]);
       setPendingTaskId(null);
       setNotice("");
+      setAttachmentNotice("");
     }
     previousBusinessId.current = active.id;
   }, [active?.id]);
@@ -136,6 +163,7 @@ export function ProductionWorkspace() {
       else if ("taskId" in result && typeof result.taskId === "string") setPendingTaskId(result.taskId);
       if ("needsAttention" in result && result.needsAttention) setNotice("This request needs an operational review. The task has been flagged for reconciliation.");
       await qc.invalidateQueries({ queryKey: ["kaliza-conversations", active?.id] });
+      await qc.invalidateQueries({ queryKey: businessesQuery.queryKey });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "Your message could not be sent."),
   });
@@ -145,6 +173,54 @@ export function ProductionWorkspace() {
     if (!content || send.isPending || pendingTaskId || !active) return;
     setDraft("");
     send.mutate(content);
+  };
+  const retryArtifact = useMutation({
+    mutationFn: async (artifactId: string) => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return retryBusinessArtifact({ data: { accessToken: session.session.access_token, artifactId } });
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ["business-artifacts", active?.id] }),
+  });
+  const uploadDocument = async (file: File | null) => {
+    if (!file || !active) return;
+    setUploading(true);
+    setAttachmentNotice("");
+    try {
+      const maxSize = Number(artifactConfig.data?.business_artifact_max_size_bytes ?? 0);
+      if (!maxSize) throw new Error("Document upload policy is unavailable.");
+      if (file.size > maxSize) throw new Error("This file exceeds the configured " + (maxSize / 1048576).toFixed(0) + " MB limit.");
+      const extension = file.name.toLowerCase().split(".").pop() ?? "";
+      const inferred: Record<string, string> = {
+        pdf: "application/pdf", txt: "text/plain", md: "text/markdown", csv: "text/csv",
+        json: "application/json", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp",
+      };
+      const mimeType = file.type || inferred[extension] || "";
+      const allowed = ["application/pdf", "text/plain", "text/markdown", "text/csv", "application/json", "image/png", "image/jpeg", "image/webp"];
+      if (!allowed.includes(mimeType)) throw new Error("Attach a PDF, text, Markdown, CSV, JSON or common image file.");
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) throw new Error("Sign in again.");
+      const safeName = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(0, 120);
+      const storagePath = active.id + "/" + userData.user.id + "/" + crypto.randomUUID() + "_" + safeName;
+      const { error: uploadError } = await supabase.storage.from("business-artifacts")
+        .upload(storagePath, file, { contentType: mimeType, upsert: false });
+      if (uploadError) throw new Error("The document could not be uploaded.");
+      const { error: recordError } = await supabase.from("business_artifacts").insert({
+        business_id: active.id, uploaded_by: userData.user.id, storage_path: storagePath,
+        file_name: file.name, mime_type: mimeType, byte_size: file.size,
+      });
+      if (recordError) {
+        await supabase.storage.from("business-artifacts").remove([storagePath]);
+        throw new Error("The uploaded file could not be registered.");
+      }
+      setAttachmentNotice(file.name + " uploaded. Kaliza is processing it for business knowledge.");
+      await qc.invalidateQueries({ queryKey: ["business-artifacts", active.id] });
+    } catch (error) {
+      setAttachmentNotice(error instanceof Error ? error.message : "The document could not be uploaded.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
   };
   const newConversation = () => { newConversationRequested.current = true; setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
   const chooseConversation = (id: string) => { newConversationRequested.current = false; setConversationId(id); setNotice(""); setMenuOpen(false); };
@@ -214,6 +290,14 @@ export function ProductionWorkspace() {
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Tell me what you're working toward. I'll use your business context and verified account data to plan the next step, and ask before taking consequential action.</p>
         </div>
         <div className="flex-1 space-y-5 pb-6">
+          {artifacts.data?.length ? <div className="mb-5 rounded-xl border border-border/70 p-3">
+            <p className="mb-2 text-xs font-semibold text-muted-foreground">Business documents</p>
+            <div className="space-y-2">{artifacts.data.slice(0,4).map((file) => <div key={file.id} className="flex items-center justify-between gap-3 text-xs">
+              <span className="min-w-0 truncate">{file.file_name}</span>
+              <span className="shrink-0 text-muted-foreground">{file.processing_status === "completed" ? "Ready" : file.processing_status === "failed" ? "Needs retry" : "Processing"}</span>
+              {file.processing_status === "failed" && <button type="button" onClick={() => retryArtifact.mutate(file.id)} disabled={retryArtifact.isPending} className="shrink-0 underline">Retry</button>}
+            </div>)}</div>
+          </div> : null}
           {messages.map((message,index)=><article key={index} className={message.role==="user"?"ml-auto max-w-[88%] rounded-2xl bg-muted px-4 py-3 text-sm leading-6":"max-w-[92%] py-2 text-sm leading-7"}><p className="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{message.role==="user"?"You":"Kaliza"}</p><p className="whitespace-pre-wrap break-words">{message.content}</p></article>)}
           {pendingTaskId && <div className="flex items-center gap-3 py-3 text-sm text-muted-foreground"><span className="h-2 w-2 animate-pulse rounded-full bg-primary"/>{task.data?.status==="running"?"Kaliza is working on your request…":"Kaliza is preparing your response…"}</div>}
           {notice && <p role="status" className="rounded-xl border border-border bg-muted/50 px-4 py-3 text-sm text-muted-foreground">{notice}</p>}
@@ -221,8 +305,9 @@ export function ProductionWorkspace() {
           <div ref={endRef}/>
         </div>
         <form onSubmit={submit} className="sticky bottom-0 rounded-2xl border border-border bg-card p-2 shadow-lg">
+          <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp" onChange={(e) => void uploadDocument(e.target.files?.[0] ?? null)} />
           <textarea ref={composerRef} value={draft} onChange={(e)=>setDraft(e.target.value)} onKeyDown={(e)=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();const value=draft.trim();if(value&&!send.isPending&&!pendingTaskId){setDraft("");send.mutate(value);}}}} rows={2} placeholder={"Message Kaliza about "+active?.name+"…"} className="max-h-40 min-h-14 w-full resize-y bg-transparent px-3 py-2 text-sm outline-none placeholder:text-muted-foreground"/>
-          <div className="flex items-center justify-between px-2 pb-1"><p className="text-[11px] text-muted-foreground">Enter to send · Shift + Enter for a new line</p><Button size="icon" type="submit" disabled={!draft.trim()||send.isPending||!!pendingTaskId} aria-label="Send message"><ArrowUp size={17}/></Button></div>
+          <div className="flex items-center justify-between px-2 pb-1"><div className="flex min-w-0 items-center gap-2"><button type="button" onClick={() => fileInputRef.current?.click()} disabled={uploading || !artifactConfig.data} className="rounded-lg p-2 text-muted-foreground hover:bg-muted disabled:opacity-50" aria-label="Attach business document">{uploading ? <LoaderCircle size={16} className="animate-spin"/> : <Paperclip size={16}/>}</button><p className="truncate text-[11px] text-muted-foreground">{attachmentNotice || "Enter to send · Shift + Enter for a new line"}</p></div><Button size="icon" type="submit" disabled={!draft.trim()||send.isPending||!!pendingTaskId} aria-label="Send message"><ArrowUp size={17}/></Button></div>
         </form>
         <p className="pt-3 text-center text-[10px] text-muted-foreground">Review campaign details and advertising budgets before authorizing actions.</p>
       </section>
