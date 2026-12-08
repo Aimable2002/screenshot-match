@@ -1,0 +1,159 @@
+import { providerJson, requiredEnv, requestId, ProviderRequestError } from "./provider-http.server";
+
+type FlutterwaveEnvelope<T> = { status?: string; message?: string; data?: T };
+type FlutterwaveOrder = {
+  id?: string;
+  reference?: string;
+  status?: string;
+  amount?: number;
+  currency?: string;
+  next_action?: {
+    type?: string;
+    redirect_url?: { url?: string };
+    payment_instruction?: { note?: string };
+  };
+  redirect_url?: string;
+  customer_id?: string;
+  payment_method_details?: { id?: string; customer_id?: string; card?: { cof?: { enabled?: boolean; agreement_id?: string } } };
+};
+
+function baseUrl() {
+  const configured = process.env["FLUTTERWAVE_BASE_URL"]?.trim();
+  return (configured || "https://developersandbox-api.flutterwave.com").replace(/\/$/, "");
+}
+
+type FlutterwaveToken = { access_token?: string; expires_in?: number };
+let cachedAccessToken: { value: string; expiresAt: number } | null = null;
+
+async function getFlutterwaveAccessToken() {
+  if (cachedAccessToken && cachedAccessToken.expiresAt > Date.now() + 60_000)
+    return cachedAccessToken.value;
+  const response = await providerJson<FlutterwaveToken>(
+    "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token",
+    {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
+      body: new URLSearchParams({
+        client_id: requiredEnv("FLUTTERWAVE_CLIENT_ID"),
+        client_secret: requiredEnv("FLUTTERWAVE_CLIENT_SECRET"),
+        grant_type: "client_credentials",
+      }).toString(),
+    },
+    { outcomeUnknownOnNetwork: false, outcomeUnknownOnHttpError: false },
+  );
+  if (!response.access_token) throw new Error("Flutterwave OAuth did not return an access token.");
+  const expiresIn = Math.max(60, Number(response.expires_in ?? 600));
+  cachedAccessToken = { value: response.access_token, expiresAt: Date.now() + expiresIn * 1000 };
+  return cachedAccessToken.value;
+}
+
+export async function flutterwaveRequest<T extends object>(
+  path: string,
+  options: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {},
+): Promise<FlutterwaveEnvelope<T>> {
+  const accessToken = await getFlutterwaveAccessToken();
+  const trace = requestId();
+  const method = options.method ?? "GET";
+  return providerJson<FlutterwaveEnvelope<T>>(
+    `${baseUrl()}${path}`,
+    {
+      method,
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        "X-Trace-Id": trace,
+        ...(options.idempotencyKey ? { "X-Idempotency-Key": options.idempotencyKey } : {}),
+      },
+      ...(options.body ? { body: JSON.stringify(options.body) } : {}),
+    },
+    { outcomeUnknownOnNetwork: method !== "GET", outcomeUnknownOnHttpError: method !== "GET" },
+  );
+}
+
+export async function createFlutterwaveOrder(input: {
+  amount: number;
+  currency: string;
+  reference: string;
+  email: string;
+  redirectUrl: string;
+  paymentMethod: "card";
+  customer: {
+    fullName: string;
+    phoneCountryCode: string;
+    phoneNumber: string;
+    city: string;
+    country: string;
+    line1: string;
+    postalCode: string;
+    state: string;
+  };
+}) {
+  const [first = "Kaliza", ...rest] = input.customer.fullName.trim().split(/\s+/);
+  const last = rest.join(" ") || first;
+  const paymentMethod = { type: "card" };
+  const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-orders", {
+    method: "POST",
+    idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
+    body: {
+      amount: input.amount,
+      currency: input.currency,
+      reference: input.reference,
+      customer: {
+        email: input.email,
+        name: { first, last },
+        phone: {
+          country_code: input.customer.phoneCountryCode,
+          number: input.customer.phoneNumber,
+        },
+        address: {
+          city: input.customer.city,
+          country: input.customer.country,
+          line1: input.customer.line1,
+          postal_code: input.customer.postalCode,
+          state: input.customer.state,
+        },
+      },
+      payment_method: paymentMethod,
+      redirect_url: input.redirectUrl,
+      meta: { kaliza_reference: input.reference, payment_method: input.paymentMethod },
+    },
+  });
+  if (result.status === "failed" || result.status === "error")
+    throw new Error(result.message || "Flutterwave rejected the payment order.");
+  const data = result.data;
+  if (!data || typeof data.id !== "string" || !data.id)
+    throw new ProviderRequestError(
+      "Flutterwave accepted the order request but did not return an order ID.",
+      201,
+      true,
+    );
+  const orderId = data.id;
+  const redirect = data.next_action?.redirect_url;
+  const checkoutUrl =
+    (typeof redirect === "string" ? redirect : redirect?.url) ?? data.redirect_url ?? null;
+  if (!checkoutUrl)
+    throw new ProviderRequestError(
+      "Flutterwave created the order but did not return a checkout URL.",
+      201,
+      true,
+    );
+  return { orderId, checkoutUrl, status: data.status ?? "pending", raw: result };
+}
+
+
+export async function verifyFlutterwaveOrder(orderId: string) {
+  const result = await flutterwaveRequest<FlutterwaveOrder>(
+    `/orders/${encodeURIComponent(orderId)}`,
+  );
+  if (!result.data) throw new Error("Flutterwave order verification returned no order");
+  return result.data;
+}
+
+export async function verifyFlutterwaveCharge(chargeId: string) {
+  const result = await flutterwaveRequest<FlutterwaveOrder>(
+    `/charges/${encodeURIComponent(chargeId)}`,
+  );
+  if (!result.data) throw new Error("Flutterwave charge verification returned no charge");
+  return result.data;
+}

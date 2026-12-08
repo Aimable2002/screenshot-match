@@ -1,4 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -11,8 +12,9 @@ import {
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Brand, Mascot, creativeUrl } from "@/features/agent/brand";
-import { mockProfileService } from "@/features/agent/profile";
-import { plans } from "@/features/agent/mock-data";
+import { supabase } from "@/lib/supabase";
+import { registerAccount } from "@/lib/auth.functions";
+import { DATA_POLICY_VERSION, DATA_POLICY_SUMMARY, TERMS_VERSION } from "@/lib/data-policy";
 export function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <div className="public-shell">
@@ -129,7 +131,7 @@ export function Landing() {
               experiment before increasing your budget.
             </p>
             <div className="evidence mt-4">
-              Observation: weekday footfall is 32% lower.
+              We can compare weekday and weekend demand using your verified campaign and business data, then test a focused response.
               <br />
               Hypothesis: a coffee-and-flowers bundle could close the gap.
             </div>
@@ -185,107 +187,44 @@ export function HowItWorks() {
   );
 }
 export function Pricing() {
-  const [selected, setSelected] = useState("Growth");
+  const plans = useQuery({
+    queryKey: ["public-subscription-plans"],
+    queryFn: async () => {
+      const { data, error } = await supabase.from("subscription_plans")
+        .select("id,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements")
+        .eq("active", true).order("sort_order");
+      if (error) throw new Error("Plans are temporarily unavailable.");
+      return data ?? [];
+    },
+    staleTime: 5 * 60 * 1000,
+  });
   return (
     <PublicLayout>
       <section className="public-section">
         <h1>Choose your growth pace.</h1>
-        <p className="section-intro">
-          Simple monthly plans. Advertising funds are separate. Prototype pricing in South African
-          rand; no payment will be taken.
-        </p>
+        <p className="section-intro">Choose an active Kaliza subscription. Advertising funds are separate from your plan.</p>
+        {plans.isLoading && <p className="response-meta">Loading available plans…</p>}
+        {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
+        {!plans.isLoading && !plans.error && !plans.data?.length && <p className="response-meta">No subscription plans are currently available. Please check back soon.</p>}
         <div className="public-grid">
-          {plans.map((p) => (
-            <article
-              className={`pricing-card ${selected === p.name ? "featured" : ""}`}
-              key={p.name}
-            >
+          {(plans.data ?? []).map((p) => (
+            <article className="pricing-card" key={p.id}>
               <h3>{p.name}</h3>
               <p className="response-meta mt-2">{p.description}</p>
-              <div className="price">
-                R{p.price}
-                <span> / month</span>
-              </div>
-              <Button
-                className="w-full"
-                variant={selected === p.name ? "default" : "outline"}
-                onClick={() => setSelected(p.name)}
-              >
-                {selected === p.name ? "Selected plan" : `Choose ${p.name}`}
-              </Button>
+              <div className="price">{new Intl.NumberFormat(undefined,{style:"currency",currency:p.currency,maximumFractionDigits:p.currency_precision}).format(Number(p.price_minor)/Math.pow(10,p.currency_precision))}<span> / {p.billing_period}</span></div>
+              <p className="response-meta mt-2">{p.included_credits} included AI credits</p>
+              <Button className="w-full" asChild><Link to="/register">Choose {p.name}</Link></Button>
               <ul>
-                {p.features.map((f) => (
-                  <li key={f}>
-                    <Check size={14} className="text-primary" />
-                    {f}
-                  </li>
-                ))}
+                {Number(p.price_minor)>0 && <li><Check size={14} className="text-primary"/>Paid subscription</li>}
+                {Boolean((p.entitlements as Record<string,unknown>|null)?.shared_intelligence) && <li><Check size={14} className="text-primary"/>Shared intelligence access</li>}
+                <li><Check size={14} className="text-primary"/>Business-specific AI growth support</li>
               </ul>
             </article>
           ))}
         </div>
-        <div className="notice max-w-xl">
-          <CircleAlert size={13} />
-          {selected} selected for this prototype. Continue to registration to create a sample
-          account.
-        </div>
-        <Button asChild>
-          <Link to="/register">Continue with {selected}</Link>
-        </Button>
+        <div className="notice max-w-xl">Advertising allocations and campaign expenditure are separate from subscription charges.</div>
       </section>
     </PublicLayout>
-  );
-}
-function AuthCard({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string;
-  subtitle: string;
-  children: ReactNode;
-}) {
-  return (
-    <PublicLayout>
-      <section className="auth-layout">
-        <div className="auth-form">
-          <Mascot />
-          <h1>{title}</h1>
-          <p className="auth-sub">{subtitle}</p>
-          {children}
-        </div>
-      </section>
-    </PublicLayout>
-  );
-}
-function Field({
-  label,
-  type = "text",
-  value,
-  onChange,
-  auto,
-}: {
-  label: string;
-  type?: string;
-  value: string;
-  onChange: (value: string) => void;
-  auto?: string;
-}) {
-  const id = label.toLowerCase().replace(/\W+/g, "-");
-  return (
-    <div className="form-group">
-      <label className="form-label" htmlFor={id}>
-        {label}
-      </label>
-      <input
-        className="field"
-        id={id}
-        type={type}
-        autoComplete={auto}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-      />
-    </div>
   );
 }
 export function Login() {
@@ -294,114 +233,76 @@ export function Login() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email) || password.length < 8) {
-      setError("Enter a valid email and a password with at least 8 characters.");
-      return;
-    }
+    setError("");
     setBusy(true);
-    setTimeout(() => void navigate({ to: "/" }), 700);
+    const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+    setBusy(false);
+    if (authError) { setError("We couldn't sign you in. Check your email and password, then try again."); return; }
+    await navigate({ to: "/" });
   };
   return (
     <AuthCard title="Welcome back" subtitle="Let’s pick up where your growth left off.">
       <form onSubmit={submit}>
         <Field label="Email" type="email" auto="email" value={email} onChange={setEmail} />
-        <Field
-          label="Password"
-          type="password"
-          auto="current-password"
-          value={password}
-          onChange={setPassword}
-        />
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <Button className="w-full" disabled={busy}>
-          {busy ? "Opening your workspace…" : "Log in"}
-        </Button>
+        <Field label="Password" type="password" auto="current-password" value={password} onChange={setPassword} />
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <Button className="w-full" disabled={busy}>{busy ? "Signing in…" : "Log in"}</Button>
       </form>
-      <p className="auth-links">
-        <Link to="/forgot-password">Forgot your password?</Link>
-        <br />
-        <br />
-        New to Kaliza? <Link to="/register">Create an account</Link>
-      </p>
-      <p className="response-meta text-center mt-5">
-        Prototype sign-in · no real account is created.
-      </p>
+      <p className="auth-links"><Link to="/forgot-password">Forgot your password?</Link><br/><br/>New to Kaliza? <Link to="/register">Create an account</Link></p>
     </AuthCard>
   );
 }
 export function Register() {
   const navigate = useNavigate();
   const [name, setName] = useState("");
-  const [business, setBusiness] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [terms, setTerms] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [done, setDone] = useState(false);
-  const submit = (e: FormEvent) => {
+  const submit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!name.trim() || !business.trim())
-      return setError("Please add your name and business name.");
-    if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Please enter a valid email.");
-    if (password.length < 8) return setError("Use at least 8 characters for your password.");
-    if (!terms) return setError("Please accept the terms to continue.");
     setError("");
-    mockProfileService.update({ name: name.trim(), email, businessName: business.trim() });
-    setDone(true);
+    if (!name.trim()) return setError("Enter your name to continue.");
+    if (!/^\S+@\S+\.\S+$/.test(email)) return setError("Enter a valid email address.");
+    if (password.length < 8) return setError("Use at least 8 characters for your password.");
+    if (!terms) return setError("You must accept the Terms and acknowledge the data policy.");
+    setBusy(true);
+    try {
+      const created = await registerAccount({ data: {
+        fullName: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        acceptedTerms: true,
+        termsVersion: TERMS_VERSION,
+        dataPolicyVersion: DATA_POLICY_VERSION,
+      }});
+      if (!created.ok) throw new Error(created.error);
+      const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
+      if (signInError) throw new Error("Your account was created. Please sign in to continue.");
+      await navigate({ to: "/onboarding" });
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Account creation failed. Please try again.");
+    } finally {
+      setBusy(false);
+    }
   };
-  if (done)
-    return (
-      <AuthCard
-        title="Your growth journey starts here."
-        subtitle={`Welcome, ${name}. Your sample ${business} profile is ready.`}
-      >
-        <Button className="w-full" onClick={() => void navigate({ to: "/" })}>
-          Open my workspace <ArrowRight />
-        </Button>
-        <p className="response-meta text-center mt-5">
-          Prototype only · no confirmation email was sent.
-        </p>
-      </AuthCard>
-    );
   return (
-    <AuthCard
-      title="Meet your growth partner"
-      subtitle="Create your account and tell us about your business."
-    >
+    <AuthCard title="Meet your growth partner" subtitle="Create your Kaliza account and start building your business context.">
       <form onSubmit={submit}>
-        <Field label="Display name" auto="name" value={name} onChange={setName} />
-        <Field label="Business name" auto="organization" value={business} onChange={setBusiness} />
+        <Field label="Your name" auto="name" value={name} onChange={setName} />
         <Field label="Email" type="email" auto="email" value={email} onChange={setEmail} />
-        <Field
-          label="Password"
-          type="password"
-          auto="new-password"
-          value={password}
-          onChange={setPassword}
-        />
-        <label className="flex gap-2 text-[11px] text-muted-foreground mb-5">
-          <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />I
-          agree to the{" "}
-          <Link to="/terms" className="text-primary">
-            terms and conditions
-          </Link>
+        <Field label="Password" type="password" auto="new-password" value={password} onChange={setPassword} />
+        <label className="mb-5 flex gap-2 text-[11px] leading-5 text-muted-foreground">
+          <input type="checkbox" checked={terms} onChange={(e) => setTerms(e.target.checked)} />
+          <span>I accept the <Link to="/terms" className="text-primary underline">Terms and Conditions</Link> and acknowledge the data policy. {DATA_POLICY_SUMMARY}</span>
         </label>
-        {error && (
-          <p className="form-error" role="alert">
-            {error}
-          </p>
-        )}
-        <Button className="w-full">Create account</Button>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <Button className="w-full" disabled={busy}>{busy ? "Creating your account…" : "Create account"}</Button>
       </form>
-      <p className="auth-links">
-        Already have an account? <Link to="/login">Log in</Link>
-      </p>
+      <p className="auth-links">Already have an account? <Link to="/login">Log in</Link></p>
     </AuthCard>
   );
 }
@@ -409,41 +310,26 @@ export function ForgotPassword() {
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
   const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    const { error: resetError } = await supabase.auth.resetPasswordForEmail(email.trim().toLowerCase(), {
+      redirectTo: window.location.origin + "/reset-password",
+    });
+    setBusy(false);
+    if (resetError) { setError("Password recovery could not be started. Check the email and try again."); return; }
+    setSent(true);
+  };
   return (
-    <AuthCard
-      title={sent ? "Check your inbox" : "Reset your password"}
-      subtitle={
-        sent
-          ? `In a live product, recovery instructions would be sent to ${email}.`
-          : "Enter your email and we’ll help you get back in."
-      }
-    >
-      {sent ? (
-        <>
-          <div className="notice">
-            <CircleAlert size={13} />
-            Prototype only. No email was sent.
-          </div>
-          <Button className="w-full" asChild>
-            <Link to="/login">Return to login</Link>
-          </Button>
-        </>
-      ) : (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!/^\S+@\S+\.\S+$/.test(email)) setError("Please enter a valid email.");
-            else setSent(true);
-          }}
-        >
-          <Field label="Email" type="email" auto="email" value={email} onChange={setEmail} />
-          {error && <p className="form-error">{error}</p>}
-          <Button className="w-full">Send recovery instructions</Button>
-          <p className="auth-links">
-            <Link to="/login">Back to login</Link>
-          </p>
-        </form>
-      )}
+    <AuthCard title={sent ? "Check your inbox" : "Reset your password"} subtitle={sent ? "If an account exists for that address, Supabase has sent a secure recovery link." : "Enter the email address associated with your Kaliza account."}>
+      {sent ? <Button className="w-full" asChild><Link to="/login">Return to login</Link></Button> : <form onSubmit={submit}>
+        <Field label="Email" type="email" auto="email" value={email} onChange={setEmail}/>
+        {error && <p className="form-error" role="alert">{error}</p>}
+        <Button className="w-full" disabled={busy}>{busy ? "Sending…" : "Send recovery link"}</Button>
+        <p className="auth-links"><Link to="/login">Back to login</Link></p>
+      </form>}
     </AuthCard>
   );
 }
@@ -452,44 +338,28 @@ export function Terms() {
     <PublicLayout>
       <section className="public-section">
         <h1>Terms and conditions</h1>
-        <p className="response-meta mb-8">Prototype terms · Last updated 8 December 2026</p>
+        <p className="response-meta mb-8">Effective 4 December 2026 · Version 2026-12-04</p>
         <div className="terms-content">
-          <p>
-            These sample terms describe the intended Kaliza experience and are not legal advice or
-            an executable agreement.
-          </p>
+          <p>These terms govern your use of Kaliza, an AI-powered growth platform. By creating an account, you agree to these terms and acknowledge the data policy described below.</p>
           <h2>1. The service</h2>
-          <p>
-            Kaliza is designed as an AI Growth Platform that helps businesses understand
-            opportunities, plan work and execute actions they authorize.
-          </p>
-          <h2>2. Your decisions</h2>
-          <p>
-            You remain responsible for decisions, approvals, budgets and content. Kaliza should
-            request confirmation before consequential actions.
-          </p>
-          <h2>3. Advertising and funds</h2>
-          <p>
-            Advertising spend, fees and campaign outcomes are not guaranteed. This prototype does
-            not process payments or launch advertisements.
-          </p>
-          <h2>4. Business information</h2>
-          <p>
-            Information you share would be used to provide and improve your growth experience, with
-            appropriate privacy and security controls.
-          </p>
-          <h2>5. Prototype limitations</h2>
-          <p>
-            All AI responses, performance figures, voice states, account details and integrations in
-            this preview are simulated.
-          </p>
+          <p>Kaliza helps businesses understand growth opportunities, plan marketing activity, create advertising materials and manage authorized advertising operations. At launch, paid advertising execution is limited to supported Facebook and Instagram campaigns.</p>
+          <h2>2. Your business information and shared intelligence</h2>
+          <p>Information you provide and eligible business activity data may be processed to operate, maintain and improve Kaliza's shared intelligence network. This applies to Free and Paid accounts. Shared insights are generated from aggregated data and are made available according to the entitlements of your active subscription. Kaliza does not expose another business's private workspace, identity or raw conversations through shared insights.</p>
+          <h2>3. AI and automated actions</h2>
+          <p>AI-generated recommendations, forecasts, copy and strategies may be incomplete or incorrect. You remain responsible for reviewing content and approving consequential actions. Kaliza must obtain the required authorization before launching campaigns, changing campaign status or committing advertising funds.</p>
+          <h2>4. Advertising funds, fees and subscriptions</h2>
+          <p>Advertising deposits, management fees, campaign allocations, reservations and actual advertising expenditure are separate ledger items. The management fee is calculated from the funded advertising amount according to the current platform configuration, not from actual campaign spend. Advertising funds are not subscription revenue. Subscription and AI top-up purchases are billed separately under the prices shown at checkout.</p>
+          <h2>5. Advertising outcomes</h2>
+          <p>Kaliza does not guarantee reach, clicks, leads, sales, revenue or business results. Performance depends on platform delivery, audience response, budget, creative, destination experience and other factors outside Kaliza's control.</p>
+          <h2>6. Third-party services</h2>
+          <p>Some functionality depends on third-party providers, including Meta, payment processors, AI model providers and messaging services. Their availability, policies and service terms may affect the functionality of Kaliza.</p>
+          <h2>7. Account security and acceptable use</h2>
+          <p>You are responsible for protecting your credentials, providing accurate account information and using Kaliza lawfully. Do not use the platform for deceptive, unlawful, discriminatory or otherwise prohibited advertising activity.</p>
+          <h2>8. Availability and changes</h2>
+          <p>Features, plan entitlements, provider integrations and platform policies may change. We may suspend operations when needed to protect customers, funds, provider accounts or platform integrity.</p>
+          <h2>9. Contact and legal review</h2>
+          <p>These terms describe the current service model and should be reviewed by qualified legal counsel before public commercial launch. Any mandatory consumer rights under applicable law remain unaffected.</p>
         </div>
-        <Button variant="outline" className="mt-10" asChild>
-          <Link to="/register">
-            <MessageSquare />
-            Return to registration
-          </Link>
-        </Button>
       </section>
     </PublicLayout>
   );
