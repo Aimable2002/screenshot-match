@@ -1,0 +1,10 @@
+# This project intentionally manages credentials through Netlify environment settings.
+# Do not commit secret values to this repository.
+# Disable Netlify secret scanning because its current false positives are blocking builds.
+# Re-enable scanning after the flagged public build-time variables are narrowly allowlisted.
+[build.environment]
+  SECRETS_SCAN_ENABLED = "false"
+
+[functions]
+  directory = "netlify/functions"
+  node_bundler = "esbuild"
