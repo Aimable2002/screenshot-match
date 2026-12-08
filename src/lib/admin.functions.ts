@@ -1,0 +1,358 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { getAdminClient } from "./supabase-admin.server";
+import { requiredEnv } from "./provider-http.server";
+import { createClient } from "@supabase/supabase-js";
+import { fetchOpenRouterImageModels } from "./creatives.server";
+
+const tokenSchema = z.object({ accessToken: z.string().min(20) });
+export async function requireAdmin(accessToken: string) {
+  const client = createClient(
+    requiredEnv("KALIZA_SUPABASE_URL"),
+    requiredEnv("KALIZA_SUPABASE_PUBLISHABLE_KEY"),
+    { auth: { persistSession: false, autoRefreshToken: false } },
+  );
+  const { data, error } = await client.auth.getUser(accessToken);
+  if (error || !data.user) throw new Error("Your session has expired.");
+  const admin = getAdminClient();
+  const { data: role } = await admin
+    .from("user_roles")
+    .select("user_id")
+    .eq("user_id", data.user.id)
+    .eq("role", "admin")
+    .maybeSingle();
+  if (!role) throw new Error("Administrator access required.");
+  return { admin, user: data.user };
+}
+
+export const getAdminOperations = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin } = await requireAdmin(data.accessToken);
+    const [health, tasks, usage, audit, withdrawals, artifacts, payments, campaigns] =
+      await Promise.all([
+        admin.from("integration_health").select("*").order("provider"),
+        admin
+          .from("agent_tasks")
+          .select(
+            "id,business_id,user_id,status,input_text,result_text,actual_credits,provider_cost_usd,provider_usage_details,error_code,created_at,completed_at,businesses(name)",
+          )
+          .order("created_at", { ascending: false })
+          .limit(12),
+        admin
+          .from("ai_usage_events")
+          .select(
+            "id,business_id,user_id,provider_model,input_tokens,output_tokens,provider_cost_usd,retail_value_usd,credits_charged,metadata,created_at,task_type",
+          )
+          .order("created_at", { ascending: false })
+          .limit(20),
+        admin
+          .from("admin_audit_log")
+          .select("id,actor_user_id,action,entity_type,entity_id,details,created_at")
+          .order("created_at", { ascending: false })
+          .limit(20),
+        admin
+          .from("withdrawal_requests")
+          .select("id,business_id,user_id,requested_minor,approved_minor,currency,status,requested_at,admin_note,payout_reference,customer_message,businesses(name)")
+          .in("status", ["reconciling", "requested", "approved", "processing"])
+          .order("requested_at", { ascending: true })
+          .limit(50),
+        admin
+          .from("business_artifacts")
+          .select(
+            "id,business_id,uploaded_by,file_name,processing_status,provider_cost_usd,credits_charged,provider_usage_details,last_error,created_at,businesses(name)",
+          )
+          .order("created_at", { ascending: false })
+          .limit(12),
+        admin
+          .from("payment_intents")
+          .select(
+            "id,user_id,business_id,purpose,amount_minor,currency,currency_precision,status,provider_version,provider_status,provider_order_id,provider_charge_id,reference,created_at,updated_at,businesses(name)",
+          )
+          .in("status", ["pending", "processing"])
+          .order("created_at", { ascending: false })
+          .limit(50),
+        admin
+          .from("campaigns")
+          .select(
+            "id,business_id,created_by,name,status,pause_reason,provider_campaign_id,provider_data,created_at,businesses(name)",
+          )
+          .eq("status", "pending_approval")
+          .order("created_at", { ascending: false })
+          .limit(30),
+      ]);
+    for (const result of [health, tasks, usage, audit, withdrawals, artifacts, payments, campaigns])
+      if (result.error) throw new Error("Administrator operations data could not be loaded.");
+    return {
+      health: health.data ?? [],
+      tasks: tasks.data ?? [],
+      usage: usage.data ?? [],
+      audit: audit.data ?? [],
+      withdrawals: withdrawals.data ?? [],
+      artifacts: artifacts.data ?? [],
+      payments: payments.data ?? [],
+      campaigns: campaigns.data ?? [],
+    };
+  });
+
+export const listAdminUsers = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin } = await requireAdmin(data.accessToken);
+    const { data: authData, error: authError } = await admin.auth.admin.listUsers({
+      page: 1,
+      perPage: 100,
+    });
+    if (authError) throw new Error("User directory could not be loaded.");
+    const users = authData.users ?? [];
+    const ids = users.map((user) => user.id);
+    if (!ids.length) return [];
+    const [roles, businesses] = await Promise.all([
+      admin.from("user_roles").select("user_id,role").in("user_id", ids),
+      admin.from("businesses").select("id,owner_id,name").in("owner_id", ids),
+    ]);
+    if (roles.error || businesses.error)
+      throw new Error("User roles or business memberships could not be loaded.");
+    return users.map((user) => {
+      const userRoles = (roles.data ?? [])
+        .filter((item) => item.user_id === user.id)
+        .map((item) => item.role);
+      const owned = (businesses.data ?? []).filter((item) => item.owner_id === user.id);
+      return {
+        id: user.id,
+        email: user.email ?? "",
+        createdAt: user.created_at,
+        lastSignInAt: user.last_sign_in_at ?? null,
+        role: userRoles.includes("admin") ? "admin" : "user",
+        businesses: owned.map((item) => ({ id: item.id, name: item.name })),
+      };
+    });
+  });
+
+export const updateAdminUserRole = createServerFn({ method: "POST" })
+  .inputValidator((v) =>
+    tokenSchema
+      .extend({ targetUserId: z.string().uuid(), role: z.enum(["user", "admin"]) })
+      .parse(v),
+  )
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    if (data.role === "user") {
+      const { count, error: countError } = await admin
+        .from("user_roles")
+        .select("id", { count: "exact", head: true })
+        .eq("role", "admin");
+      if (countError) throw new Error("Administrator role count could not be verified.");
+      const { data: target } = await admin
+        .from("user_roles")
+        .select("id")
+        .eq("user_id", data.targetUserId)
+        .eq("role", "admin")
+        .maybeSingle();
+      if (target && Number(count ?? 0) <= 1)
+        throw new Error("The last administrator cannot be demoted.");
+      const { error: deleteError } = await admin
+        .from("user_roles")
+        .delete()
+        .eq("user_id", data.targetUserId)
+        .eq("role", "admin");
+      if (deleteError) throw new Error("Administrator role could not be removed.");
+      await admin
+        .from("user_roles")
+        .upsert(
+          { user_id: data.targetUserId, role: "user" },
+          { onConflict: "user_id,role", ignoreDuplicates: true },
+        );
+    } else {
+      const { data: target, error: targetError } = await admin.auth.admin.getUserById(
+        data.targetUserId,
+      );
+      if (targetError || !target.user) throw new Error("Target user was not found.");
+      const { error } = await admin.from("user_roles").upsert(
+        [
+          { user_id: data.targetUserId, role: "user" },
+          { user_id: data.targetUserId, role: "admin" },
+        ],
+        { onConflict: "user_id,role", ignoreDuplicates: true },
+      );
+      if (error) throw new Error("Administrator role could not be assigned.");
+    }
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "user_role_changed",
+      entity_type: "user",
+      entity_id: data.targetUserId,
+      details: { new_role: data.role },
+    });
+    return { ok: true as const };
+  });
+
+const platformConfigSchema = tokenSchema.extend({
+  marketing_fee_rate: z.number().min(0).max(0.9999),
+  min_deposit_minor: z.number().int().positive(),
+  min_active_balance_minor: z.number().int().nonnegative(),
+  daily_free_ai_credits: z.number().int().nonnegative(),
+  ai_credit_value_usd: z.number().positive(),
+  ai_retail_markup: z.number().min(1),
+  ai_input_cost_per_million_usd: z.number().positive(),
+  ai_output_cost_per_million_usd: z.number().positive(),
+  ai_embedding_model: z.string().min(3),
+  ai_embedding_cost_per_million_usd: z.number().positive(),
+  subscription_credit_rollover_enabled: z.boolean(),
+  ai_memory_recent_facts_limit: z.number().int().min(1).max(100),
+  ai_memory_semantic_matches: z.number().int().min(1).max(50),
+  ai_memory_backfill_per_task: z.number().int().min(0).max(10),
+  agent_max_tool_calls_per_task: z.number().int().min(1).max(12),
+  agent_max_conversation_messages: z.number().int().min(5).max(100),
+  agent_max_requests_per_business_per_hour: z.number().int().min(1).max(1000),
+  agent_max_concurrent_tasks_per_business: z.number().int().min(1).max(50),
+  business_artifact_max_size_bytes: z.number().int().min(1048576).max(20971520),
+  business_artifact_max_text_chars: z.number().int().min(1000).max(250000),
+  business_artifact_embedding_max_chars: z.number().int().min(1000).max(50000),
+  business_memory_retention_days: z.number().int().min(0).max(3650),
+  ai_max_reservation_credits: z.number().int().positive(),
+  ai_task_max_tokens: z.number().int().min(128).max(32000),
+  server_timezone: z.string().min(1),
+  campaign_default_duration_days: z.number().int().min(1).max(90),
+  campaign_optimizer_default_lookback_days: z.number().int().min(1).max(30),
+  campaign_optimizer_default_min_clicks: z.number().int().positive(),
+  campaign_optimizer_default_max_frequency: z.number().gt(1),
+  campaign_optimizer_default_cooldown_hours: z.number().int().min(1).max(168),
+  campaign_optimizer_default_min_results: z.number().int().positive(),
+  meta_sync_interval_minutes: z.number().int().min(5).max(1440),
+  meta_currency_minor_unit_factor: z.number().int().positive(),
+  image_default_model: z.string().min(3).nullable(),
+  image_generation_max_reservation_credits: z.number().int().positive(),
+  video_generation_max_reservation_credits: z.number().int().positive(),
+  ai_artifact_max_reservation_credits: z.number().int().positive(),
+  video_default_model: z.string().nullable(),
+  video_default_duration_seconds: z.number().int().min(1).max(300),
+  video_default_resolution: z.string().min(1),
+  video_default_aspect_ratio: z.string().min(1),
+  video_generate_audio: z.boolean(),
+  agent_enabled: z.boolean(),
+  payments_enabled: z.boolean(),
+  meta_execution_enabled: z.boolean(),
+  notifications_enabled: z.boolean(),
+  intelligence_enabled: z.boolean(),
+  intelligence_min_businesses: z.number().int().min(3).max(1000),
+  intelligence_min_campaign_days: z.number().int().min(1).max(365),
+  intelligence_lookback_days: z.number().int().min(7).max(730),
+  intelligence_pattern_ttl_days: z.number().int().min(1).max(180),
+  learning_min_completed_experiments: z.number().int().min(2).max(100),
+  learning_min_confidence: z.number().min(0.5).max(1),
+  learning_pattern_ttl_days: z.number().int().min(7).max(730),
+});
+export const savePlatformConfig = createServerFn({ method: "POST" })
+  .inputValidator((v) => platformConfigSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: data.server_timezone });
+    } catch {
+      throw new Error("The server reset timezone is invalid.");
+    }
+    if (
+      data.agent_enabled &&
+      (process.env["KALIZA_AGENT_ENABLED"] !== "true" ||
+        process.env["KALIZA_AGENT_BILLING_ENFORCED"] !== "true")
+    )
+      throw new Error(
+        "AI agent cannot be enabled until both deployment gates and server-side credit enforcement are enabled.",
+      );
+    if (data.image_default_model && process.env["OPENROUTER_API_KEY"]) {
+      const models = await fetchOpenRouterImageModels();
+      if (!models.some((model) => model["id"] === data.image_default_model))
+        throw new Error("Choose an image model currently available through OpenRouter.");
+    }
+    if (data.payments_enabled && process.env["KALIZA_PAYMENTS_ENABLED"] !== "true")
+      throw new Error(
+        "Payments cannot be enabled until the payment provider environment switch is enabled.",
+      );
+    if (data.meta_execution_enabled && process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
+      throw new Error(
+        "Meta execution cannot be enabled until the Superclerk environment switch is enabled.",
+      );
+    if (data.notifications_enabled && process.env["KALIZA_NOTIFICATIONS_ENABLED"] !== "true")
+      throw new Error(
+        "Notifications cannot be enabled until the Bird environment switch is enabled.",
+      );
+    if (data.intelligence_enabled) {
+      if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true" || !process.env["SUPERCLERK_API_KEY"])
+        throw new Error("Cross-business intelligence cannot be enabled until the Superclerk environment gate and API key are configured.");
+      const { data: superclerkHealth, error: healthError } = await admin
+        .from("integration_health")
+        .select("status,last_success_at")
+        .eq("provider", "superclerk")
+        .maybeSingle();
+      if (healthError || superclerkHealth?.status !== "healthy" || !superclerkHealth.last_success_at)
+        throw new Error("Cross-business intelligence requires a successful live Superclerk health check before publishing.");
+    }
+    const { error: bucketError } = await admin.storage.updateBucket("business-artifacts", {
+      public: false,
+      fileSizeLimit: data.business_artifact_max_size_bytes,
+      allowedMimeTypes: [
+        "application/pdf",
+        "text/plain",
+        "text/markdown",
+        "text/csv",
+        "application/json",
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+      ],
+    });
+    if (bucketError) throw new Error("The business document storage limit could not be updated.");
+    const { accessToken, ...config } = data;
+    const { error } = await admin
+      .from("platform_config")
+      .update({ ...config, updated_at: new Date().toISOString() })
+      .eq("id", true);
+    if (error) throw new Error("Platform configuration could not be saved.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "platform_config_updated",
+      entity_type: "platform_config",
+      details: {
+        agent_enabled: data.agent_enabled,
+        payments_enabled: data.payments_enabled,
+        meta_execution_enabled: data.meta_execution_enabled,
+        notifications_enabled: data.notifications_enabled,
+        marketing_fee_rate: data.marketing_fee_rate,
+        learning_min_completed_experiments: data.learning_min_completed_experiments,
+        learning_min_confidence: data.learning_min_confidence,
+        learning_pattern_ttl_days: data.learning_pattern_ttl_days,
+      },
+    });
+    return { ok: true as const };
+  });
+
+
+export const getAdminPlatformConfig = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin } = await requireAdmin(data.accessToken);
+    const { data: config, error } = await admin
+      .from("platform_config")
+      .select("*")
+      .eq("id", true)
+      .single();
+    if (error || !config) throw new Error("Platform configuration could not be loaded.");
+    return config;
+  });
+
+
+export const refreshIntelligencePatterns = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: refreshed, error } = await admin.rpc("refresh_intelligence_patterns");
+    if (error) throw new Error("Aggregate intelligence refresh failed.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "intelligence_patterns_refreshed",
+      entity_type: "intelligence_patterns",
+      details: { refreshed_patterns: Number(refreshed ?? 0) },
+    });
+    return { refreshed: Number(refreshed ?? 0) };
+  });

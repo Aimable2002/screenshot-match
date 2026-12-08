@@ -1,11 +1,568 @@
-import { createFileRoute } from "@tanstack/react-router";
-import { Billing } from "@/features/finance/billing";
-import { pageHead } from "@/features/public/public";
+import { createFileRoute, redirect } from "@tanstack/react-router";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
+import { CreditCard, LoaderCircle, RefreshCw, XCircle } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
+import { supabase } from "@/lib/supabase";
+import { formatMoney } from "@/lib/finance";
+import {
+  createPaymentIntent,
+  verifyMyPayment,
+  cancelMySubscription,
+} from "@/lib/payments.functions";
+
 export const Route = createFileRoute("/billing")({
-  head: () =>
-    pageHead(
-      "Billing & payments",
-      "Manage your Kaliza advertising allocation, subscription, AI allowance and sample payment history.",
-    ),
-  component: Billing,
+  ssr: false,
+  beforeLoad: async () => {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) throw redirect({ to: "/login" });
+  },
+  head: () => ({
+    meta: [
+      { title: "Billing and AI credits — Kaliza" },
+      { name: "description", content: "Manage Kaliza subscriptions, AI credits and usage." },
+    ],
+  }),
+  component: BillingPage,
 });
+
+function BillingPage() {
+  const qc = useQueryClient();
+  const [fullName, setFullName] = useState("");
+  const [phoneCountryCode, setPhoneCountryCode] = useState("250");
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [city, setCity] = useState("Kigali");
+  const [country, setCountry] = useState("RW");
+  const [line1, setLine1] = useState("");
+  const [postalCode, setPostalCode] = useState("");
+  const [state, setState] = useState("Kigali");
+  const [notice, setNotice] = useState<string | null>(null);
+  const [errorText, setErrorText] = useState<string | null>(null);
+  const checkoutRequestRef = useRef<{ key: string; id: string } | null>(null);
+
+  const billing = useQuery({
+    queryKey: ["billing-catalogue"],
+    queryFn: async () => {
+      const [plans, packages, account, subscription, usage, config] = await Promise.all([
+        supabase
+          .from("subscription_plans")
+          .select(
+            "id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements",
+          )
+          .eq("active", true)
+          .order("sort_order"),
+        supabase
+          .from("ai_credit_packages")
+          .select("id,code,name,description,price_minor,currency,currency_precision,credits")
+          .eq("active", true)
+          .order("sort_order"),
+        supabase
+          .from("ai_credit_accounts")
+          .select(
+            "daily_credits_remaining,daily_reset_on,subscription_credits,purchased_credits,reserved_credits",
+          )
+          .maybeSingle(),
+        supabase
+          .from("subscriptions")
+          .select(
+            "id,plan_id,status,current_period_start,current_period_end,created_at,subscription_plans(name,price_minor,currency,billing_period,included_credits,entitlements)",
+          )
+          .in("status", ["active", "past_due"])
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+        supabase
+          .from("ai_usage_events")
+          .select(
+            "id,task_type,provider_model,input_tokens,output_tokens,credits_charged,status,created_at",
+          )
+          .order("created_at", { ascending: false })
+          .limit(30),
+        supabase
+          .from("platform_config")
+          .select("currency,currency_precision")
+          .eq("id", true)
+          .single(),
+      ]);
+      for (const result of [plans, packages, account, subscription, usage, config])
+        if (result.error) throw new Error("Billing information could not be loaded.");
+      return {
+        plans: plans.data ?? [],
+        packages: packages.data ?? [],
+        account: account.data,
+        subscription: subscription.data,
+        usage: usage.data ?? [],
+        config: config.data,
+      };
+    },
+  });
+
+  useEffect(() => {
+    let cancelled = false;
+    void supabase.auth.getUser().then(({ data }) => {
+      if (cancelled) return;
+      setFullName(String(data.user?.user_metadata?.["full_name"] ?? ""));
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const verify = useMutation({
+    mutationFn: async (input: { paymentId: string; transactionId?: string }) => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return verifyMyPayment({
+        data: {
+          accessToken: session.session.access_token,
+          paymentIntentId: input.paymentId,
+          ...(input.transactionId ? { transactionId: input.transactionId } : {}),
+        },
+      });
+    },
+    onSuccess: async (result) => {
+      setErrorText(null);
+      setNotice(
+        result.ok && result.status === "succeeded"
+          ? "Payment verified. Your plan or AI credits are now updated."
+          : "Payment is still processing. Kaliza will allocate it only after Flutterwave confirms it.",
+      );
+      await qc.invalidateQueries({ queryKey: ["billing-catalogue"] });
+    },
+    onError: (error) =>
+      setErrorText(error instanceof Error ? error.message : "Payment verification failed."),
+  });
+
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const paymentId = params.get("payment");
+    if (!paymentId) return;
+    const transactionId = params.get("transaction_id");
+    void verify
+      .mutateAsync({ paymentId, ...(transactionId ? { transactionId } : {}) })
+      .then((result) => {
+        if (result.ok && result.status === "succeeded") {
+          const url = new URL(window.location.href);
+          url.searchParams.delete("payment");
+          url.searchParams.delete("transaction_id");
+          url.searchParams.delete("status");
+          window.history.replaceState({}, "", url.toString());
+        }
+      })
+      .catch(() => undefined);
+  }, []);
+
+  const checkout = useMutation({
+    mutationFn: async (input: {
+      purpose: "subscription" | "ai_topup";
+      planId?: string;
+      packageId?: string;
+    }) => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      const customer = {
+        fullName,
+        phoneCountryCode,
+        phoneNumber,
+        city,
+        country: country.toUpperCase(),
+        line1,
+        postalCode,
+        state,
+      };
+      const requestKey = JSON.stringify({
+        purpose: input.purpose,
+        planId: input.planId ?? null,
+        packageId: input.packageId ?? null,
+        customer,
+      });
+      if (!checkoutRequestRef.current || checkoutRequestRef.current.key !== requestKey)
+        checkoutRequestRef.current = { key: requestKey, id: crypto.randomUUID() };
+      const requestId = checkoutRequestRef.current.id;
+      const result = await createPaymentIntent({
+        data: {
+          accessToken: session.session.access_token,
+          requestId,
+          purpose: input.purpose,
+          paymentMethod: "card",
+          ...(input.planId ? { planId: input.planId } : {}),
+          ...(input.packageId ? { packageId: input.packageId } : {}),
+          customer,
+        },
+      });
+      if (!result.ok) throw new Error(result.message);
+      if (!result.checkoutUrl) throw new Error("Flutterwave did not return a checkout URL.");
+      return result;
+    },
+    onSuccess: (result) => {
+      checkoutRequestRef.current = null;
+      window.location.assign(result.checkoutUrl);
+    },
+    onError: (error) => {
+      const message = error instanceof Error ? error.message : "Checkout could not be started.";
+      if (
+        !/may have accepted|may have created|outcome.*unknown|reconciliation|same checkout request/i.test(
+          message,
+        )
+      )
+        checkoutRequestRef.current = null;
+      setErrorText(message);
+    },
+  });
+
+  const cancel = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return cancelMySubscription({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: async () => {
+      setNotice("Your recurring subscription has been cancelled.");
+      setErrorText(null);
+      await qc.invalidateQueries({ queryKey: ["billing-catalogue"] });
+    },
+    onError: (error) =>
+      setErrorText(error instanceof Error ? error.message : "Subscription cancellation failed."),
+  });
+
+  const customerReady =
+    fullName.trim().length >= 2 &&
+    phoneCountryCode.length >= 1 &&
+    phoneNumber.length >= 7 &&
+    city.trim().length >= 2 &&
+    country.length === 2 &&
+    line1.trim().length >= 3 &&
+    postalCode.trim().length >= 2 &&
+    state.trim().length >= 2;
+  const account = billing.data?.account;
+  const subscription = billing.data?.subscription;
+  const activePlan = subscription?.subscription_plans as {
+    name?: string;
+    price_minor?: number;
+    currency?: string;
+    billing_period?: string;
+    included_credits?: number;
+    entitlements?: { shared_intelligence?: boolean };
+  } | null;
+  return (
+    <div className="space-y-8 reference-workspace billing-page">
+      <PageHeader
+        title="Billing and AI credits"
+        description="Your daily allowance, subscription credits and purchased top-ups are separate balances."
+      />
+      {billing.isLoading ? (
+        <p className="text-sm text-muted-foreground">Loading billing information…</p>
+      ) : billing.isError ? (
+        <p role="alert" className="text-sm text-destructive">
+          Billing information could not be loaded. Refresh to try again.
+        </p>
+      ) : (
+        <>
+          <section className="grid gap-5 sm:grid-cols-3">
+            <div className="border-b border-border/70 pb-4 sm:border-b-0 sm:border-r sm:pr-5">
+              <p className="text-xs text-muted-foreground">Daily free credits</p>
+              <p className="num mt-2 text-3xl font-semibold">
+                {account?.daily_credits_remaining ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Reset date: {account?.daily_reset_on ?? "Next server reset"}
+              </p>
+            </div>
+            <div className="border-b border-border/70 pb-4 sm:border-b-0 sm:border-r sm:px-5">
+              <p className="text-xs text-muted-foreground">Subscription credits</p>
+              <p className="num mt-2 text-3xl font-semibold">
+                {account?.subscription_credits ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Granted each successful billing cycle
+              </p>
+            </div>
+            <div className="pb-4 sm:pl-5">
+              <p className="text-xs text-muted-foreground">Purchased credits</p>
+              <p className="num mt-2 text-3xl font-semibold">{account?.purchased_credits ?? 0}</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Remain until consumed or adjusted
+              </p>
+            </div>
+          </section>
+
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div>
+              <h2 className="text-xl font-semibold">Your subscription</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Kaliza uses Flutterwave v4 for secure card checkout. Subscription renewals are manual: complete a new card payment before your current billing period ends.
+              </p>
+            </div>
+            {subscription ? (
+              <div className="flex flex-wrap items-center justify-between gap-4 border-y border-border/70 py-5">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h3 className="font-semibold">{activePlan?.name ?? "Kaliza plan"}</h3>
+                    <StatusBadge status={subscription.status === "active" ? "active" : "pending"}>
+                      {subscription.status}
+                    </StatusBadge>
+                  </div>
+                  <p className="mt-1 text-sm text-muted-foreground">
+                    {activePlan?.price_minor != null
+                      ? formatMoney(activePlan.price_minor, activePlan.currency ?? "USD")
+                      : ""}{" "}
+                    / {activePlan?.billing_period ?? "billing cycle"} ·{" "}
+                    {activePlan?.included_credits ?? 0} credits per cycle
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    {Number(activePlan?.price_minor ?? 0) > 0 && activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
+                  </p>
+                  <p className="mt-1 text-xs text-muted-foreground">
+                    Current period ends{" "}
+                    {subscription.current_period_end
+                      ? new Date(subscription.current_period_end).toLocaleDateString()
+                      : "when provider confirms"}
+                  </p>
+                </div>
+                {["active", "past_due"].includes(subscription.status) && (
+                  <Button
+                    variant="outline"
+                    disabled={cancel.isPending}
+                    onClick={() => cancel.mutate()}
+                  >
+                    <XCircle className="mr-2 h-4 w-4" /> Cancel subscription
+                  </Button>
+                )}
+              </div>
+            ) : (
+              <EmptyState
+                icon={CreditCard}
+                title="No active subscription"
+                description="Choose a plan below to enable a recurring subscription allowance."
+              />
+            )}
+          </section>
+
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div>
+              <h2 className="text-xl font-semibold">Subscription plans</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Pay by card through Flutterwave v4. You will renew each billing period manually; credits are added only after payment verification.
+              </p>
+            </div>
+            {billing.data?.plans.length ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {billing.data.plans.map((plan) => (
+                  <article key={plan.id} className="space-y-3 border-b border-border/70 pb-5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold">{plan.name}</h3>
+                        <p className="mt-1 text-xs text-muted-foreground">{plan.description}</p>
+                      </div>
+                      <p className="num text-lg font-semibold">
+                        {formatMoney(plan.price_minor, plan.currency)}
+                      </p>
+                    </div>
+                    <p className="text-sm text-muted-foreground">
+                      {plan.included_credits} AI credits · {plan.billing_period} recurring
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      {Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
+                    </p>
+                    <Button
+                      onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id })}
+                      disabled={
+                        checkout.isPending || !customerReady || subscription?.status === "active"
+                      }
+                    >
+                      Subscribe with card
+                    </Button>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No subscription plans are currently available.
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div>
+              <h2 className="text-xl font-semibold">Buy more AI credits</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Purchased top-ups are separate from your subscription allowance.
+              </p>
+            </div>
+            {billing.data?.packages.length ? (
+              <div className="grid gap-4 md:grid-cols-2">
+                {billing.data.packages.map((pack) => (
+                  <article
+                    key={pack.id}
+                    className="flex items-center justify-between gap-4 border-b border-border/70 pb-4"
+                  >
+                    <div>
+                      <h3 className="font-semibold">{pack.name}</h3>
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        {pack.credits} credits · {pack.description}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="num font-semibold">
+                        {formatMoney(pack.price_minor, pack.currency)}
+                      </p>
+                      <Button
+                        size="sm"
+                        className="mt-2"
+                        onClick={() => checkout.mutate({ purpose: "ai_topup", packageId: pack.id })}
+                        disabled={checkout.isPending || !customerReady}
+                      >
+                        Buy credits
+                      </Button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">
+                No AI credit packages are currently available.
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div>
+              <h2 className="text-xl font-semibold">Cardholder details</h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Flutterwave requires billing details for recurring card subscriptions and top-ups.
+                Card numbers and CVV are entered only on Flutterwave's hosted checkout.
+              </p>
+            </div>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-1">
+                <Label htmlFor="bill-name">Full name</Label>
+                <Input
+                  id="bill-name"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  autoComplete="name"
+                />
+              </div>
+              <div className="grid grid-cols-[0.4fr_0.6fr] gap-3">
+                <div className="space-y-1">
+                  <Label htmlFor="bill-code">Dial code</Label>
+                  <Input
+                    id="bill-code"
+                    value={phoneCountryCode}
+                    onChange={(e) => setPhoneCountryCode(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label htmlFor="bill-phone">Phone number</Label>
+                  <Input
+                    id="bill-phone"
+                    value={phoneNumber}
+                    onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))}
+                  />
+                </div>
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="bill-city">City</Label>
+                <Input id="bill-city" value={city} onChange={(e) => setCity(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="bill-country">Country code</Label>
+                <Input
+                  id="bill-country"
+                  maxLength={2}
+                  value={country}
+                  onChange={(e) => setCountry(e.target.value.toUpperCase())}
+                />
+              </div>
+              <div className="space-y-1 md:col-span-2">
+                <Label htmlFor="bill-address">Address</Label>
+                <Input id="bill-address" value={line1} onChange={(e) => setLine1(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="bill-state">State / Province</Label>
+                <Input id="bill-state" value={state} onChange={(e) => setState(e.target.value)} />
+              </div>
+              <div className="space-y-1">
+                <Label htmlFor="bill-postal">Postal code</Label>
+                <Input
+                  id="bill-postal"
+                  value={postalCode}
+                  onChange={(e) => setPostalCode(e.target.value)}
+                />
+              </div>
+            </div>
+            {!customerReady && (
+              <p className="text-xs text-muted-foreground">
+                Complete all billing details to enable checkout.
+              </p>
+            )}
+          </section>
+
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold">Recent AI usage</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Usage shows credits charged and the model selected by OpenRouter Auto Router.
+                  Provider cost is not exposed.
+                </p>
+              </div>
+              <Button
+                variant="outline"
+                size="sm"
+                onClick={() => billing.refetch()}
+                disabled={billing.isFetching}
+              >
+                <RefreshCw className="mr-2 h-4 w-4" /> Refresh
+              </Button>
+            </div>
+            {billing.data?.usage.length ? (
+              <div className="divide-y divide-border/70 border-y border-border/70">
+                {billing.data.usage.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex flex-wrap items-center justify-between gap-3 py-3 text-sm"
+                  >
+                    <div>
+                      <p className="font-medium">{item.task_type.replaceAll("_", " ")}</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.provider_model ?? "OpenRouter Auto Router"} ·{" "}
+                        {new Date(item.created_at).toLocaleString()}
+                      </p>
+                    </div>
+                    <div className="text-right">
+                      <p className="num font-semibold">{item.credits_charged} credits</p>
+                      <p className="text-xs text-muted-foreground">
+                        {item.input_tokens + item.output_tokens} tokens · {item.status}
+                      </p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-sm text-muted-foreground">No AI usage recorded yet.</p>
+            )}
+          </section>
+        </>
+      )}
+      {notice && (
+        <p role="status" className="text-sm text-muted-foreground">
+          {notice}
+        </p>
+      )}
+      {errorText && (
+        <p role="alert" className="text-sm text-destructive">
+          {errorText}
+        </p>
+      )}
+      {checkout.isPending && (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <LoaderCircle className="h-4 w-4 animate-spin" /> Preparing secure checkout…
+        </p>
+      )}
+    </div>
+  );
+}

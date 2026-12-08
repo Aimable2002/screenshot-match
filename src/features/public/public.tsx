@@ -452,44 +452,28 @@ export function Terms() {
     <PublicLayout>
       <section className="public-section">
         <h1>Terms and conditions</h1>
-        <p className="response-meta mb-8">Prototype terms · Last updated 8 December 2026</p>
+        <p className="response-meta mb-8">Effective 4 December 2026 · Version 2026-12-04</p>
         <div className="terms-content">
-          <p>
-            These sample terms describe the intended Kaliza experience and are not legal advice or
-            an executable agreement.
-          </p>
+          <p>These terms govern your use of Kaliza, an AI-powered growth platform. By creating an account, you agree to these terms and acknowledge the data policy described below.</p>
           <h2>1. The service</h2>
-          <p>
-            Kaliza is designed as an AI Growth Platform that helps businesses understand
-            opportunities, plan work and execute actions they authorize.
-          </p>
-          <h2>2. Your decisions</h2>
-          <p>
-            You remain responsible for decisions, approvals, budgets and content. Kaliza should
-            request confirmation before consequential actions.
-          </p>
-          <h2>3. Advertising and funds</h2>
-          <p>
-            Advertising spend, fees and campaign outcomes are not guaranteed. This prototype does
-            not process payments or launch advertisements.
-          </p>
-          <h2>4. Business information</h2>
-          <p>
-            Information you share would be used to provide and improve your growth experience, with
-            appropriate privacy and security controls.
-          </p>
-          <h2>5. Prototype limitations</h2>
-          <p>
-            All AI responses, performance figures, voice states, account details and integrations in
-            this preview are simulated.
-          </p>
+          <p>Kaliza helps businesses understand growth opportunities, plan marketing activity, create advertising materials and manage authorized advertising operations. At launch, paid advertising execution is limited to supported Facebook and Instagram campaigns.</p>
+          <h2>2. Your business information and shared intelligence</h2>
+          <p>Information you provide and eligible business activity data may be processed to operate, maintain and improve Kaliza's shared intelligence network. This applies to Free and Paid accounts. Shared insights are generated from aggregated data and are made available according to the entitlements of your active subscription. Kaliza does not expose another business's private workspace, identity or raw conversations through shared insights.</p>
+          <h2>3. AI and automated actions</h2>
+          <p>AI-generated recommendations, forecasts, copy and strategies may be incomplete or incorrect. You remain responsible for reviewing content and approving consequential actions. Kaliza must obtain the required authorization before launching campaigns, changing campaign status or committing advertising funds.</p>
+          <h2>4. Advertising funds, fees and subscriptions</h2>
+          <p>Advertising deposits, management fees, campaign allocations, reservations and actual advertising expenditure are separate ledger items. The management fee is calculated from the funded advertising amount according to the current platform configuration, not from actual campaign spend. Advertising funds are not subscription revenue. Subscription and AI top-up purchases are billed separately under the prices shown at checkout.</p>
+          <h2>5. Advertising outcomes</h2>
+          <p>Kaliza does not guarantee reach, clicks, leads, sales, revenue or business results. Performance depends on platform delivery, audience response, budget, creative, destination experience and other factors outside Kaliza's control.</p>
+          <h2>6. Third-party services</h2>
+          <p>Some functionality depends on third-party providers, including Meta, payment processors, AI model providers and messaging services. Their availability, policies and service terms may affect the functionality of Kaliza.</p>
+          <h2>7. Account security and acceptable use</h2>
+          <p>You are responsible for protecting your credentials, providing accurate account information and using Kaliza lawfully. Do not use the platform for deceptive, unlawful, discriminatory or otherwise prohibited advertising activity.</p>
+          <h2>8. Availability and changes</h2>
+          <p>Features, plan entitlements, provider integrations and platform policies may change. We may suspend operations when needed to protect customers, funds, provider accounts or platform integrity.</p>
+          <h2>9. Contact and legal review</h2>
+          <p>These terms describe the current service model and should be reviewed by qualified legal counsel before public commercial launch. Any mandatory consumer rights under applicable law remain unaffected.</p>
         </div>
-        <Button variant="outline" className="mt-10" asChild>
-          <Link to="/register">
-            <MessageSquare />
-            Return to registration
-          </Link>
-        </Button>
       </section>
     </PublicLayout>
   );

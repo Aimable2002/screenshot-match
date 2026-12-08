@@ -1,0 +1,78 @@
+export type ProviderJson = Record<string, unknown>;
+
+export class ProviderRequestError extends Error {
+  readonly status: number | null;
+  readonly outcomeUnknown: boolean;
+  constructor(message: string, status: number | null, outcomeUnknown: boolean) {
+    super(message);
+    this.name = "ProviderRequestError";
+    this.status = status;
+    this.outcomeUnknown = outcomeUnknown;
+  }
+}
+
+export async function providerJson<T extends object = ProviderJson>(
+  url: string,
+  init: RequestInit,
+  options: { outcomeUnknownOnNetwork?: boolean; outcomeUnknownOnHttpError?: boolean } = {},
+): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30000) });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Provider network request failed.";
+    throw new ProviderRequestError(message, null, options.outcomeUnknownOnNetwork ?? false);
+  }
+  let text: string;
+  try {
+    text = await response.text();
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Provider response could not be read.";
+    throw new ProviderRequestError(
+      message,
+      response.status,
+      options.outcomeUnknownOnHttpError ?? false,
+    );
+  }
+  let payload: unknown = {};
+  let parseFailed = false;
+  try {
+    payload = text ? JSON.parse(text) : {};
+  } catch {
+    parseFailed = true;
+    payload = { message: text.slice(0, 500) };
+  }
+  if (parseFailed && response.ok) {
+    throw new ProviderRequestError(
+      "Provider accepted the request but returned an unreadable response.",
+      response.status,
+      options.outcomeUnknownOnHttpError ?? false,
+    );
+  }
+  if (!response.ok) {
+    const message =
+      typeof payload === "object" && payload && "message" in payload
+        ? String((payload as { message?: unknown }).message)
+        : `Provider request failed (${response.status})`;
+    const outcomeUnknown = response.status >= 500 && (options.outcomeUnknownOnHttpError ?? false);
+    throw new ProviderRequestError(message.slice(0, 500), response.status, outcomeUnknown);
+  }
+  return payload as T;
+}
+
+export function requestId() {
+  return crypto.randomUUID().replace(/-/g, "");
+}
+
+export function requiredEnv(name: string) {
+  const value = process.env[name]?.trim();
+  if (!value) throw new Error(`Missing server environment variable: ${name}`);
+  return value;
+}
+
+export function constantTimeEqual(a: string | null, b: string) {
+  if (!a || a.length !== b.length) return false;
+  let mismatch = 0;
+  for (let i = 0; i < a.length; i++) mismatch |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return mismatch === 0;
+}
