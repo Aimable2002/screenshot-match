@@ -1,4 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { CreditCard, LoaderCircle, RefreshCw, XCircle } from "lucide-react";
@@ -30,7 +31,7 @@ export const Route = createFileRoute("/billing")({
       { name: "description", content: "Manage Kaliza subscriptions, AI credits and usage." },
     ],
   }),
-  component: BillingPage,
+  component: () => <ShellPage title="Plan & AI billing"><BillingPage /></ShellPage>,
 });
 
 function BillingPage() {

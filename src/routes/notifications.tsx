@@ -1,4 +1,5 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
+import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, CheckCheck } from "lucide-react";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
@@ -18,7 +19,7 @@ export const Route = createFileRoute("/notifications")({
       { name: "description", content: "Payment, campaign, balance and withdrawal updates." },
     ],
   }),
-  component: NotificationsPage,
+  component: () => <ShellPage title="Notifications"><NotificationsPage /></ShellPage>,
 });
 
 function NotificationsPage() {

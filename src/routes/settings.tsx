@@ -1,4 +1,5 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
+import { ShellPage } from "@/components/app/app-shell";
 import { useEffect, useState } from "react";
 import { useMutation } from "@tanstack/react-query";
 import { Check, LoaderCircle, UserRound } from "lucide-react";
@@ -39,7 +40,7 @@ export const Route = createFileRoute("/settings")({
       { name: "description", content: "Manage your account and notification preferences." },
     ],
   }),
-  component: SettingsPage,
+  component: () => <ShellPage title="Settings"><SettingsPage /></ShellPage>,
 });
 
 function SettingsPage() {

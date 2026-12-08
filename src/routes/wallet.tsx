@@ -1,4 +1,5 @@
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
+import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -34,7 +35,7 @@ export const Route = createFileRoute("/wallet")({
       },
     ],
   }),
-  component: WalletPage,
+  component: () => <ShellPage title="Advertising funds"><WalletPage /></ShellPage>,
 });
 
 /** Gross deposits, Kaliza fee and net ad allocation remain separate. */

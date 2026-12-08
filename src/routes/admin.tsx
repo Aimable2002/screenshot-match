@@ -1,4 +1,5 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
+import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Building2, Check, LoaderCircle, Save, ShieldCheck } from "lucide-react";
@@ -136,7 +137,7 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "Platform operations and configurable commercial policy." },
     ],
   }),
-  component: AdminPage,
+  component: () => <ShellPage title="Admin console"><AdminPage /></ShellPage>,
 });
 
 function AdminPage() {
