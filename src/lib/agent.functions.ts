@@ -100,6 +100,11 @@ const updateBusinessProfileSchema = z.object({
 }).refine((value) => Object.values(value).some((field) => field !== undefined), {
   message: "At least one business profile field must be provided.",
 });
+const reviewKnowledgeSchema = z.object({
+  knowledgeId: z.string().uuid(),
+  status: z.enum(["confirmed", "assumption", "needs_confirmation", "conflicted", "stale"]),
+  note: z.string().trim().max(1000).optional(),
+});
 const saveKnowledgeSchema = z.object({
   category: z.string().trim().min(2).max(60),
   key: z.string().trim().min(2).max(100),
@@ -246,6 +251,23 @@ const agentTools = [
           challenges: { type: "string", maxLength: 4000 },
           brand_preferences: { type: "string", maxLength: 4000 },
         },
+        additionalProperties: false,
+      },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "review_business_knowledge",
+      description: "Update the review status of an existing business fact only after discussing it with the owner. Use confirmed only after explicit confirmation, conflicted when the owner disputes it, stale when it is outdated, and needs_confirmation when it remains uncertain.",
+      parameters: {
+        type: "object",
+        properties: {
+          knowledgeId: { type: "string", format: "uuid" },
+          status: { type: "string", enum: ["confirmed", "assumption", "needs_confirmation", "conflicted", "stale"] },
+          note: { type: "string", maxLength: 1000 },
+        },
+        required: ["knowledgeId", "status"],
         additionalProperties: false,
       },
     },
@@ -750,6 +772,18 @@ async function executeAgentTool(input: {
       fields: Object.keys(parsed),
       message: "The confirmed business profile details were saved.",
     };
+  }
+  if (name === "review_business_knowledge") {
+    const parsed = reviewKnowledgeSchema.parse(args);
+    const { error } = await admin.rpc("kaliza_review_business_knowledge", {
+      p_business_id: businessId,
+      p_knowledge_id: parsed.knowledgeId,
+      p_actor_user_id: userId,
+      p_new_status: parsed.status,
+      p_note: parsed.note ?? null,
+    });
+    if (error) throw new Error(error.message || "Business knowledge review could not be saved.");
+    return { reviewed: true, knowledgeId: parsed.knowledgeId, status: parsed.status };
   }
   if (name === "save_business_knowledge") {
     const parsed = saveKnowledgeSchema.parse(args);
@@ -1301,7 +1335,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         .maybeSingle(),
       admin
         .from("business_knowledge")
-        .select("category,knowledge_key,value,fact_status,confidence")
+        .select("id,category,knowledge_key,value,fact_status,confidence")
         .eq("business_id", business.id)
         .in("fact_status", ["confirmed", "assumption", "needs_confirmation"])
         .order("updated_at", { ascending: false })
@@ -1475,7 +1509,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       .map(
         (item) =>
           "[" +
-          item.fact_status +
+          item.id + "; " + item.fact_status +
           "; confidence " +
           item.confidence +
           "] " +
@@ -1525,6 +1559,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       "- The current builder supports standard traffic campaigns only. If the campaign falls under employment, financial services, housing, politics or another special category, do not launch it through the standard workflow.\n" +
       "- Save stable business facts only when explicitly stated or corrected by the owner. Use confirmed for direct owner statements, assumption only for clearly labelled hypotheses, and needs_confirmation for uncertain facts. Do not silently overwrite history.\n" +
       "- Update structured business profile fields with update_business_profile only when the owner explicitly supplies or confirms exact values. Do not overwrite fields with guesses; use save_business_knowledge for additional facts and preferences.\n" +
+      "- Use review_business_knowledge to update an existing fact only after the owner explicitly confirms, disputes or corrects it. Use needs_confirmation when the owner is unsure; never mark an assumption confirmed without direct confirmation.\n" +
       "- Be clear about tool outcomes, including failures and pending reconciliation.\n" +
       "- Build useful pre-campaign strategies from this business's profile, knowledge and clearly labelled hypotheses; campaign history is not required to plan.\n" +
       "- Save an opportunity only when the owner asks to save or track it, using save_growth_opportunity.\n" +

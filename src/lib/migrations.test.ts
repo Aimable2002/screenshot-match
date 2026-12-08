@@ -389,6 +389,8 @@ describe("operations migration contract", () => {
     const workspace = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
     expect(agent).toContain('name: "update_business_profile"');
     expect(agent).toContain('if (name === "update_business_profile")');
+    expect(agent).toContain('name: "review_business_knowledge"');
+    expect(agent).toContain('if (name === "review_business_knowledge")');
     expect(agent).toContain("BUSINESS DOCUMENTS");
     expect(agent).toContain('.from("business_artifacts")');
     expect(workspace).toContain("uploadDocument");
