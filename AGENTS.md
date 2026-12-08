@@ -34,3 +34,4 @@ use the editor.
 - Keep mock records, models and service behavior in `src/features/agent`, separate from reusable contextual reports and workspace orchestration, so real integrations can replace the mock services.
 - Prototype account profiles and conversation changes stay in memory; do not create real accounts, launch campaigns, charge funds, or claim connected audio services.
 - Voice simulation uses cancellable state transitions and shares conversation messages with text; interrupts cancel the active generation and truncate its response.
+- Visual system lives in src/styles.css and .lovable/design.md; the empty workspace uses `data-empty` on `.workspace` to center greeting and composer, so keep starters rendered after the composer.

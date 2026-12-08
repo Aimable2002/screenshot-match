@@ -287,7 +287,7 @@ export function Workspace() {
           <div className="brand-caption">Your AI Growth Partner</div>
           <Button className="side-new" onClick={reset}>
             <Plus size={16} />
-            New conversation<span className="ml-auto opacity-60 text-[10px]">⌘ N</span>
+            New conversation
           </Button>
           <Button variant="ghost" className="side-item" onClick={() => setModal("search")}>
             <Search />
@@ -296,7 +296,7 @@ export function Workspace() {
           <div className="history">
             {["Today", "Yesterday", "Previous 7 days"].map((group) => (
               <div key={group}>
-                <div className="side-label">{group.toUpperCase()}</div>
+                <div className="side-label">{group}</div>
                 {history
                   .filter((c) => c.group === group)
                   .map((c) => (
@@ -306,7 +306,6 @@ export function Workspace() {
                       className={`side-item ${c.id === current.id ? "active" : ""}`}
                       onClick={() => openConversation(c)}
                     >
-                      <MessageSquare size={14} />
                       <span>{c.title}</span>
                     </Button>
                   ))}
@@ -324,8 +323,8 @@ export function Workspace() {
                   <Coffee size={16} />
                 </span>
                 <span className="text-left">
-                  <strong className="block text-[11px] font-semibold">{business?.name}</strong>
-                  <span className="block text-[9px] text-muted-foreground mt-1">
+                  <strong className="block text-[13px] font-semibold">{business?.name}</strong>
+                  <span className="block text-xs text-muted-foreground mt-0.5">
                     Your business workspace
                   </span>
                 </span>
@@ -341,7 +340,7 @@ export function Workspace() {
               }}
             >
               <Wallet />
-              Wallet<span className="ml-auto text-[10px]">R12,500</span>
+              Wallet<span className="ml-auto text-xs tabular-nums">R12,500</span>
             </Button>
             <Button variant="ghost" className="side-item" onClick={() => setModal("settings")}>
               <Settings />
@@ -368,8 +367,8 @@ export function Workspace() {
                 onClick={() => setModal("settings")}
               >
                 <span>
-                  <strong className="block text-[11px]">{name}</strong>
-                  <span className="block text-[9px] text-muted-foreground mt-1">
+                  <strong className="block text-[13px]">{name}</strong>
+                  <span className="block text-xs text-muted-foreground mt-0.5">
                     Growth plan <span className="text-primary">✦</span>
                   </span>
                 </span>
@@ -379,7 +378,7 @@ export function Workspace() {
           </div>
         </aside>
       )}
-      <main className="workspace">
+      <main className="workspace" data-empty={current.messages.length === 0 || undefined}>
         <header className="workspace-header">
           <div className="flex items-center gap-3">
             <Button
@@ -402,10 +401,15 @@ export function Workspace() {
               <PanelLeftClose />
             </Button>
             <span className="agent-indicator">
-              <span className="font-semibold">Kaliza Agent</span>
-              <span className="text-border mx-1">/</span>
-              <span className="dot" />
-              <span className="text-muted-foreground">Your growth partner</span>
+              {current.messages.length ? (
+                <span className="truncate font-semibold">{current.title}</span>
+              ) : (
+                <>
+                  <span className="dot" />
+                  <span className="font-semibold">Kaliza</span>
+                  <span className="text-muted-foreground desktop-only">Growth agent</span>
+                </>
+              )}
             </span>
           </div>
           <div className="flex items-center gap-2">
@@ -442,61 +446,10 @@ export function Workspace() {
             <div className="welcome">
               <div className="welcome-intro">
                 <Mascot />
-                <p className="welcome-eyebrow">A little clarity. A lot of possibility.</p>
-                <h1>What’s next for your business?</h1>
+                <h1>What’s next for {business?.name ?? "your business"}?</h1>
                 <p className="welcome-sub">
-                  Let’s figure it out, together. Share a goal, ask a question,
-                  <br className="desktop-only" /> or start with something below.
+                  Share a goal or ask a question. I’ll handle the thinking with you.
                 </p>
-              </div>
-              <div className="context-label">
-                <span>
-                  <Coffee size={12} />
-                  Working with{" "}
-                  <strong className="font-semibold text-foreground">{business?.name}</strong>
-                </span>
-                <span className="flex items-center gap-1">
-                  <Check size={11} className="text-success" /> Business context ready
-                </span>
-              </div>
-              <div className="starter-grid">
-                {starters.map((s) => (
-                  <Button
-                    key={s.title}
-                    variant="ghost"
-                    className="starter-card"
-                    onClick={() => action(s.prompt)}
-                  >
-                    <span className={`starter-icon ${s.tone}`}>
-                      <s.icon size={15} />
-                    </span>
-                    <strong className="flex justify-between w-full gap-2">
-                      {s.title}
-                      <ArrowUpRight size={12} className="text-muted-foreground shrink-0" />
-                    </strong>
-                    <p>{s.description}</p>
-                  </Button>
-                ))}
-              </div>
-              <div className="momentum">
-                <span className="momentum-icon">
-                  <TrendingUp size={18} />
-                </span>
-                <div>
-                  <strong>A little momentum worth noticing</strong>
-                  <p>
-                    Your morning coffee campaign is reaching more people this week.
-                    <br className="desktop-only" /> Let’s look at what’s working and where to go
-                    next.
-                  </p>
-                  <Button
-                    variant="link"
-                    className="momentum-link"
-                    onClick={() => action("How is my morning coffee campaign performing?")}
-                  >
-                    Take a closer look <ArrowRight size={11} />
-                  </Button>
-                </div>
               </div>
             </div>
           ) : (
@@ -590,14 +543,24 @@ export function Workspace() {
                 </article>
               ))}
               {busy && (
-                <div className="agent-message-head">
-                  <img src={mascotUrl} alt="" />
-                  <span>Kaliza is thinking</span>
-                  <div className="typing">
-                    <i />
-                    <i />
-                    <i />
+                <div className="thinking" role="status" aria-label="Kaliza is working">
+                  <div className="agent-message-head">
+                    <img src={mascotUrl} alt="" />
+                    <span>Kaliza</span>
+                    <div className="typing">
+                      <i />
+                      <i />
+                      <i />
+                    </div>
                   </div>
+                  <ol className="thinking-steps">
+                    <li className="done">
+                      <Check size={12} /> Reading {business?.name ?? "business"} context
+                    </li>
+                    <li>
+                      <span className="spinner" /> Reviewing sample data
+                    </li>
+                  </ol>
                 </div>
               )}
               {error && (
@@ -725,9 +688,51 @@ export function Workspace() {
                 </Button>
               </div>
             </form>
+            {current.messages.length === 0 && (
+              <div className="welcome-extras">
+                <div className="starter-grid">
+                  {starters.map((s) => (
+                    <Button
+                      key={s.title}
+                      variant="ghost"
+                      className="starter-card"
+                      onClick={() => action(s.prompt)}
+                    >
+                      <span className={`starter-icon ${s.tone}`}>
+                        <s.icon size={15} />
+                      </span>
+                      <span className="starter-text">
+                        <strong>{s.title}</strong>
+                        <span>{s.description}</span>
+                      </span>
+                      <ArrowUpRight size={14} className="starter-arrow" />
+                    </Button>
+                  ))}
+                </div>
+                <div className="momentum">
+                  <span className="momentum-icon">
+                    <TrendingUp size={15} />
+                  </span>
+                  <p>
+                    <strong>Worth noticing:</strong> your morning coffee campaign is reaching more
+                    people this week.
+                  </p>
+                  <Button
+                    variant="link"
+                    className="momentum-link"
+                    onClick={() => action("How is my morning coffee campaign performing?")}
+                  >
+                    Take a look <ArrowRight size={12} />
+                  </Button>
+                </div>
+                <div className="context-label">
+                  <Check size={12} className="text-success" />
+                  Business context ready · sample data
+                </div>
+              </div>
+            )}
             <p className="composer-footnote">
-              Your goals. Your decisions. Kaliza by your side. <span className="mx-1">·</span>{" "}
-              Prototype · sample data
+              Kaliza proposes, you decide. Prototype with sample data — nothing launches or charges.
             </p>
           </div>
         </div>
