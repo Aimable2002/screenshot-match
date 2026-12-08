@@ -1,0 +1,68 @@
+# Kaliza agent service deployment
+
+## Runtime flow
+
+The authenticated application creates a business-scoped conversation and queues an agent task. The protected Netlify background function `/.netlify/functions/kaliza-agent-task` verifies `KALIZA_WORKER_SECRET` and invokes the server-side agent processor. The processor revalidates the Supabase access token and selected business ownership, reserves credits, loads only that business's profile and knowledge, uses OpenRouter Auto Router, records tool executions and settles or releases the reservation.
+
+The browser polls the task status and loads the persisted assistant response after completion. The client never supplies its own credit amount, provider cost or retail price.
+
+The scheduled function `kaliza-maintenance-scheduled` dispatches the longer-running `kaliza-maintenance` background worker every 5 minutes (UTC). It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. Netlify scheduled functions run automatically only on published deploys; use the Netlify Functions UI **Run now** action for a manual check on a deploy preview.
+
+## Database
+
+Apply these migrations in numeric order before enabling the agent:
+
+1. `db/migrations/0001_core.sql`
+2. `db/migrations/0002_business_agent_memory.sql`
+3. `db/migrations/0003_operations_engine.sql`
+4. `db/migrations/0004_security_hardening.sql`
+5. `db/migrations/0005_invoker_role_check.sql`
+6. `db/migrations/0006_video_duration_model_range.sql`
+7. `db/migrations/0007_video_job_leases.sql`
+8. `db/migrations/0008_document_processing_limits.sql`
+9. `db/migrations/0009_ai_usage_metadata.sql`
+10. `db/migrations/0010_private_challenge_policy.sql`
+11. `db/migrations/0011_rls_performance_hardening.sql`
+12. `db/migrations/0012_artifact_size_limit.sql`
+13. `db/migrations/0013_image_edit_provenance.sql`
+14. `db/migrations/0014_business_rate_limits.sql`
+15. `db/migrations/0015_rate_limit_concurrency_leases.sql`
+
+The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. Confirm that every migration succeeds in the intended Supabase project.
+
+## Local environment
+
+Copy `.environment.example` to `.environment` and populate the project-specific values. The real `.environment` file is ignored by Git. Never commit it or paste secret values into source control or chat.
+
+## Required server variables
+
+- `KALIZA_SUPABASE_URL`
+- `KALIZA_SUPABASE_PUBLISHABLE_KEY`
+- `KALIZA_SUPABASE_SERVICE_ROLE_KEY`
+- `OPENROUTER_API_KEY`
+- `KALIZA_APP_URL`
+- `KALIZA_WORKER_SECRET`
+
+Provider credentials are additionally required for the specific workflow being enabled: Superclerk for Meta, Flutterwave for payments, and Bird for SMS.
+
+## Feature gates
+
+Keep all gates disabled until the matching migrations, provider credentials, admin configuration and live end-to-end tests have been verified:
+
+- `KALIZA_AGENT_ENABLED=false`
+- `KALIZA_AGENT_BILLING_ENFORCED=false`
+- `KALIZA_PAYMENTS_ENABLED=false`
+- `KALIZA_META_EXECUTION_ENABLED=false`
+- `KALIZA_NOTIFICATIONS_ENABLED=false`
+
+Both the environment gate and the matching `platform_config` switch must be enabled. The agent must not be enabled unless credit reservation and settlement are active.
+
+## Safety
+
+- All business data and retrieval are scoped by `business_id`.
+- The service-role key and provider keys are server-only.
+- Worker requests require the shared secret and user access tokens are independently revalidated.
+- Payment allocation occurs only after server-side provider verification.
+- Meta campaign execution requires explicit owner intent and a confirmed wallet reservation.
+- Provider credentials alone do not prove that a provider connection is healthy.
+- A green build does not verify the Supabase schema, Netlify background functions or live provider credentials.

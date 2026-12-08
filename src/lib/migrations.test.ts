@@ -39,6 +39,9 @@ const allMigrations = [
   "0032_cross_business_intelligence.sql",
   "0033_intelligence_source_refresh_triggers.sql",
   "0034_intelligence_opportunity_evidence.sql",
+  "0035_growth_learning_engine.sql",
+  "0036_growth_learning_fk_indexes.sql",
+  "0037_growth_agent_tool_idempotency.sql",
   "0038_universal_contribution_paid_intelligence_access.sql",
   "0039_private_shared_intelligence_entitlement_lookup.sql",
   "0040_free_plan_cannot_access_shared_intelligence.sql",
@@ -137,7 +140,7 @@ describe("operations migration contract", () => {
     expect(selectorMigration).toContain("grant select (id) on public.platform_config to authenticated");
     expect(configMigration).not.toContain("grant select on public.platform_config to authenticated");
     const admin = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
-    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/app.admin.tsx"), "utf8");
+    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
     expect(admin).toContain("export const getAdminPlatformConfig");
     expect(admin).toContain("const { admin } = await requireAdmin(data.accessToken)");
     expect(adminRoute).toContain("getAdminPlatformConfig");
@@ -245,10 +248,10 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "db/migrations/0027_customer_read_column_security.sql"),
       "utf8",
     );
-    const agent = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
-    const billing = readFileSync(resolve(process.cwd(), "src/routes/app.billing.tsx"), "utf8");
-    const wallet = readFileSync(resolve(process.cwd(), "src/routes/app.wallet.tsx"), "utf8");
-    const admin = readFileSync(resolve(process.cwd(), "src/routes/app.admin.tsx"), "utf8");
+    const agent = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
+    const billing = readFileSync(resolve(process.cwd(), "src/routes/billing.tsx"), "utf8");
+    const wallet = readFileSync(resolve(process.cwd(), "src/routes/wallet.tsx"), "utf8");
+    const admin = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
     expect(readMigration).toContain("revoke select on public.ai_usage_events from anon, authenticated");
     expect(readMigration).not.toContain("provider_cost_usd");
     expect(readMigration).toContain("customer_message");
@@ -269,7 +272,7 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "db/migrations/0026_customer_write_privilege_hardening.sql"),
       "utf8",
     );
-    const businessRoute = readFileSync(resolve(process.cwd(), "src/routes/app.business.tsx"), "utf8");
+    const businessRoute = readFileSync(resolve(process.cwd(), "src/routes/onboarding.tsx"), "utf8");
     expect(businessWriteMigration).toContain("revoke insert, update on public.businesses from authenticated");
     expect(businessWriteMigration).toContain("grant update (");
     expect(businessWriteMigration).not.toContain("marketing_status,");
@@ -284,7 +287,7 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "db/migrations/0023_business_onboarding_drafts.sql"),
       "utf8",
     );
-    const onboarding = readFileSync(resolve(process.cwd(), "src/routes/app.onboarding.tsx"), "utf8");
+    const onboarding = readFileSync(resolve(process.cwd(), "src/routes/onboarding.tsx"), "utf8");
     expect(draftMigration).toContain("user_id uuid not null unique references auth.users(id)");
     expect(draftMigration).toContain("enable row level security");
     expect(draftMigration).toContain("user_id = (select auth.uid())");
@@ -297,7 +300,7 @@ describe("operations migration contract", () => {
     expect(onboarding).toContain("Your AI growth manager will then ask relevant follow-up questions one at a time");
     expect(onboarding).toContain("initial_budget_currency: budget === null ? null : currency");
     expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
-    const agentPage = readFileSync(resolve(process.cwd(), "src/routes/app.agent.tsx"), "utf8");
+    const agentPage = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
     const agentFunctions = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(agentPage).toContain('.get("onboarding") !== "1"');
     expect(agentPage).toContain("single most useful next question");
@@ -363,7 +366,7 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "db/migrations/0040_free_plan_cannot_access_shared_intelligence.sql"),
       "utf8",
     );
-    const intelligence = readFileSync(resolve(process.cwd(), "src/routes/app.intelligence.tsx"), "utf8");
+    const intelligence = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     const billing = readFileSync(resolve(process.cwd(), "src/lib/admin-billing.functions.ts"), "utf8");
     expect(migration).toContain("kaliza_has_shared_intelligence_access");
@@ -374,9 +377,8 @@ describe("operations migration contract", () => {
     expect(privateGate).toContain("auth.uid() is not null");
     expect(privateGate).toContain("set search_path = ''");
     expect(paidOnly).toContain("sp.price_minor > 0");
-    expect(intelligence).toContain('rpc("kaliza_has_shared_intelligence_access")');
-    expect(intelligence).toContain("Universal contribution, premium access");
-    expect(intelligence).toContain("Premium network intelligence is locked");
+    expect(agent).toContain('name: "get_shared_intelligence"');
+    expect(agent).toContain("Premium shared intelligence is available only on an active paid plan");
     expect(agent).toContain('name: "get_shared_intelligence"');
     expect(agent).toContain('["shared_intelligence"] === true');
     expect(billing).toContain("entitlements: { shared_intelligence: data.sharedIntelligence }");
