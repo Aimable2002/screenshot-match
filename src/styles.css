@@ -34,6 +34,14 @@
   --color-info: var(--info);
   --color-info-soft: var(--info-soft);
   --color-surface: var(--surface);
+  /* Aliases used by account and operations pages, mapped onto the Kaliza palette */
+  --font-display: "Newsreader", ui-serif, Georgia, serif;
+  --color-midnight: var(--primary);
+  --color-cloud: var(--primary-foreground);
+  --color-mint: oklch(0.88 0.07 155);
+  --color-warning: var(--amber);
+  --shadow-card: 0 1px 2px oklch(0.3 0.02 150 / 0.05), 0 6px 20px -12px oklch(0.3 0.02 150 / 0.12);
+  --shadow-soft: 0 12px 32px -18px oklch(0.3 0.02 150 / 0.22);
 }
 :root {
   --radius: 10px;
@@ -1600,3 +1608,24 @@ select.compact {
   box-shadow: 0 0 0 1px var(--border);
   mix-blend-mode: normal;
 }
+
+/* Account and operations pages (billing, wallet, settings, onboarding, admin) */
+.reference-workspace { max-width: 72rem; margin-inline: auto; padding: 2rem 1.25rem 4rem; }
+@media (min-width: 768px) { .reference-workspace { padding: 2.75rem 2.5rem 5rem; } }
+.workspace-page-header { position: relative; padding-bottom: 1.5rem; border-bottom: 1px solid var(--border); }
+.workspace-page-header h1 { font-family: var(--font-serif); font-weight: 500; letter-spacing: -0.01em; }
+.workspace-page-header p { color: var(--muted-foreground); max-width: 42rem; }
+.workspace-header-row { display: grid; grid-template-columns: minmax(0,1fr); gap: 1rem; align-items: start; }
+@media (min-width: 640px) { .workspace-header-row { display: flex; justify-content: space-between; } }
+.workspace-header-icon { display: grid; place-items: center; width: 2.75rem; height: 2.75rem; flex-shrink: 0; border-radius: 999px; background: var(--accent); color: var(--primary); }
+.workspace-header-tagline { display: inline-block; margin-top: .75rem; font-family: var(--font-serif); font-style: italic; color: var(--primary); }
+.workspace-page-header-banner { border-bottom: 0; }
+.workspace-header-banner { margin-top: 1.25rem; border-radius: 1rem; background: var(--surface, var(--muted)); padding: 1.25rem; }
+.workspace-tabs { display: flex; gap: .25rem; overflow-x: auto; border-bottom: 1px solid var(--border); scrollbar-width: none; }
+.workspace-tab { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; padding: .7rem .85rem; margin-bottom: -1px; border-bottom: 2px solid transparent; font-size: .875rem; font-weight: 500; color: var(--muted-foreground); transition: color .15s, border-color .15s; }
+.workspace-tab:hover { color: var(--foreground); }
+.workspace-tab[aria-selected="true"] { color: var(--primary); border-bottom-color: var(--primary); }
+.workspace-panel h2 { letter-spacing: -0.005em; }
+.kit-progress-bar { height: .4rem; width: 100%; overflow: hidden; border-radius: 999px; background: var(--muted); }
+.kit-progress-value { height: 100%; border-radius: inherit; background: var(--primary); transition: width .3s; }
+.reference-workspace h2 { letter-spacing: -0.005em; }

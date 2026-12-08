@@ -184,7 +184,7 @@ function Onboarding() {
       </div>
 
       <div className="space-y-3">
-        <h1 className="text-3xl font-semibold tracking-tight">Tell me what we're growing.</h1>
+        <h1 className="font-serif text-3xl font-medium tracking-tight">Tell me what we're growing.</h1>
         <p className="max-w-xl text-sm leading-6 text-muted-foreground">
           Start with your business name. If you know the type of business or what you offer, add it too.
           Your AI growth manager will then ask relevant follow-up questions one at a time, based on your answers.

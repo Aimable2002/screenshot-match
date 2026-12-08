@@ -242,7 +242,7 @@ export function ProductionWorkspace() {
   if (!businesses.length) return <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6">
     <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Bot /></div>
     <p className="text-sm font-semibold text-primary">Your growth partner</p>
-    <h1 className="mt-2 text-3xl font-semibold tracking-tight">Let's start with your business.</h1>
+    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Let's start with your business.</h1>
     <p className="mt-3 text-sm leading-6 text-muted-foreground">Create your business workspace first. After that, tell Kaliza what you want to achieve and it will learn the details through conversation.</p>
     <Button className="mt-6 w-fit" onClick={() => { window.location.assign("/onboarding"); }}>Set up my business</Button>
     <button className="mt-5 w-fit text-sm text-muted-foreground underline" onClick={signOut}>Sign out</button>
@@ -286,7 +286,7 @@ export function ProductionWorkspace() {
         <div className="mb-8">
           <div className="mb-3 flex h-10 w-10 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Bot size={22}/></div>
           <p className="text-sm font-medium text-primary">Kaliza · Growth partner</p>
-          <h1 className="mt-2 text-3xl font-semibold tracking-tight sm:text-4xl">{messages.length ? "Let's keep growing." : "What would you like to grow?"}</h1>
+          <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight sm:text-4xl">{messages.length ? "Let's keep growing." : "What would you like to grow?"}</h1>
           <p className="mt-3 max-w-2xl text-sm leading-6 text-muted-foreground">Tell me what you're working toward. I'll use your business context and verified account data to plan the next step, and ask before taking consequential action.</p>
         </div>
         <div className="flex-1 space-y-5 pb-6">
