@@ -164,27 +164,6 @@ export const trends = [
   { day: "Sat", clicks: 370, spend: 740 },
   { day: "Sun", clicks: 290, spend: 580 },
 ];
-export const wallet = { balance: 12500, available: 8500, reserved: 4000, spend: 3840, fees: 384 };
-export const transactions = [
-  { id: "t1", title: "Wallet top-up", date: "4 Dec 2026", amount: 15000, type: "Credit" },
-  {
-    id: "t2",
-    title: "Morning coffee campaign",
-    date: "5 Dec 2026",
-    amount: -1840,
-    type: "Advertising",
-  },
-  { id: "t3", title: "Flowers campaign", date: "6 Dec 2026", amount: -1260, type: "Advertising" },
-  {
-    id: "t4",
-    title: "Weekend brunch campaign",
-    date: "7 Dec 2026",
-    amount: -740,
-    type: "Advertising",
-  },
-  { id: "t5", title: "Management fee", date: "7 Dec 2026", amount: -384, type: "Fee" },
-  { id: "t6", title: "Opening balance", date: "1 Dec 2026", amount: 1724, type: "Credit" },
-];
 export const plans = [
   {
     name: "Starter",

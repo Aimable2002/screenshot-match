@@ -1,7 +1,6 @@
 # Kaliza prototype
-- [x] Design system, mascot and sample creative assets
-- [x] Agent workspace, history, search, business switcher and settings
-- [x] Campaigns, performance, opportunities, wallet and campaign creation conversations
-- [x] Simulated interruptible voice conversation
-- [x] Public website and simulated account screens
-- [x] Responsive and end-to-end checks
+- [x] Existing conversational workspace, public pages and simulated accounts
+- [x] Shared, internally consistent financial ledger and configurable prototype rules
+- [x] Customer billing, deposits, withdrawals, plans, AI credits and receipts
+- [x] Internal admin console, operational queues, controls and audit trail
+- [x] Desktop/mobile workflow checks and financial rule tests

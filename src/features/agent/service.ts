@@ -1,12 +1,5 @@
-import {
-  businesses,
-  campaigns,
-  conversations,
-  opportunities,
-  trends,
-  wallet,
-  transactions,
-} from "./mock-data";
+import { businesses, campaigns, conversations, opportunities, trends } from "./mock-data";
+import { currentWallet, financeSnapshot } from "@/features/finance/store";
 import type { CampaignDraft, Message } from "./models";
 export const money = (value: number) =>
   `R${value.toLocaleString("en-ZA", { maximumFractionDigits: 0 })}`;
@@ -18,8 +11,15 @@ export const mockAgentService = {
     conversations.map((c) => ({ ...c, messages: c.messages.map((m) => ({ ...m })) })),
   getOpportunities: () => opportunities,
   getTrends: () => trends,
-  getWallet: () => wallet,
-  getTransactions: () => transactions,
+  getWallet: currentWallet,
+  getTransactions: () =>
+    financeSnapshot().payments.map((p) => ({
+      id: p.id,
+      title: p.kind,
+      date: p.date,
+      amount: p.amount,
+      type: p.status,
+    })),
   async reply(text: string, businessId: string): Promise<Omit<Message, "id" | "role">> {
     await new Promise((resolve) => setTimeout(resolve, 600));
     const prompt = text.toLowerCase();
@@ -38,7 +38,7 @@ export const mockAgentService = {
       };
     if (/wallet|budget|money|fund|balance|spend/.test(prompt))
       return {
-        text: "You have R8,500 available for new campaign allocations. Another R4,000 is reserved for existing proposals. Here’s your sample wallet breakdown.",
+        text: `You have ${money(currentWallet().available)} available for new campaign allocations. ${money(currentWallet().reserved)} is reserved, and ${money(currentWallet().pending)} is pending return. Here’s your sample wallet breakdown.`,
         kind: "wallet",
       };
     if (/campaign|pause/.test(prompt))

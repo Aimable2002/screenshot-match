@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { Link } from "@tanstack/react-router";
+import { useFinance } from "@/features/finance/store";
+import { balances } from "@/features/finance/model";
 import {
   ArrowUpRight,
   Check,
@@ -109,13 +112,11 @@ export function PerformanceResponse() {
     { spent: 0, clicks: 0, impressions: 0, reach: 0 },
   );
   const factor = period === "30" ? 3.5 : 1;
-  const series = mockAgentService
-    .getTrends()
-    .map((point) => ({
-      ...point,
-      clicks: Math.round(point.clicks * factor),
-      spend: Math.round(point.spend * factor),
-    }));
+  const series = mockAgentService.getTrends().map((point) => ({
+    ...point,
+    clicks: Math.round(point.clicks * factor),
+    spend: Math.round(point.spend * factor),
+  }));
   return (
     <div className="response response-card">
       <div className="response-heading">
@@ -295,7 +296,8 @@ export function ExperimentResponse({ id, onAsk }: { id?: string; onAsk: (text: s
   );
 }
 export function WalletResponse({ onAsk }: { onAsk: (text: string) => void }) {
-  const w = mockAgentService.getWallet();
+  const finance = useFinance();
+  const w = balances(finance);
   return (
     <div className="response response-card">
       <div className="response-heading">
@@ -311,6 +313,7 @@ export function WalletResponse({ onAsk }: { onAsk: (text: string) => void }) {
         <Metric label="Reserved funds" value={money(w.reserved)} />
         <Metric label="Advertising spend" value={money(w.spend)} />
         <Metric label="Management fees" value={money(w.fees)} />
+        <Metric label="Pending returns" value={money(w.pending)} />
       </div>
       <div className="notice">
         <CircleAlert size={13} />
@@ -320,20 +323,22 @@ export function WalletResponse({ onAsk }: { onAsk: (text: string) => void }) {
         <h3>Transaction history</h3>
         <span className="response-meta">Sample ledger</span>
       </div>
-      {mockAgentService.getTransactions().map((t) => (
+      {finance.payments.map((t) => (
         <div className="transaction" key={t.id}>
           <div>
-            {t.title}
+            {t.kind}
             <small>
-              {t.date} · {t.type}
+              {t.date} · {t.status}
             </small>
           </div>
-          <strong className={t.amount > 0 ? "text-success" : ""}>
-            {t.amount > 0 ? "+" : "−"}
-            {money(Math.abs(t.amount))}
-          </strong>
+          <strong>{money(Math.abs(t.amount))}</strong>
         </div>
       ))}
+      <Button variant="outline" className="mt-4" asChild>
+        <Link to="/billing">
+          Manage billing & payments <ArrowUpRight />
+        </Link>
+      </Button>
       <Button
         variant="link"
         size="sm"

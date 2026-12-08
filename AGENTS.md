@@ -1,4 +1,5 @@
 <!-- LOVABLE:BEGIN -->
+
 > [!IMPORTANT]
 > This project is connected to [Lovable](https://lovable.dev). Avoid rewriting
 > published git history — force pushing, or rebasing/amending/squashing commits
@@ -27,11 +28,16 @@ use the editor.
   `LOVABLE_API_KEY`. When Lovable does not provide one, users can bring their
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
+
 <!-- LOVABLE:END -->
 
 ## Kaliza frontend architecture
-- Keep the agent as the sole functional workspace at `/`; public website and sample account screens have dedicated routes because business tools are conversational workflows.
+
+- Keep the agent as the customer growth workspace at `/`; billing at `/billing` is a supporting account experience and `/admin` is a distinct internal prototype console.
 - Keep mock records, models and service behavior in `src/features/agent`, separate from reusable contextual reports and workspace orchestration, so real integrations can replace the mock services.
 - Prototype account profiles and conversation changes stay in memory; do not create real accounts, launch campaigns, charge funds, or claim connected audio services.
 - Voice simulation uses cancellable state transitions and shares conversation messages with text; interrupts cancel the active generation and truncate its response.
 - Visual system lives in src/styles.css and .lovable/design.md; the empty workspace uses `data-empty` on `.workspace` to center greeting and composer, so keep starters rendered after the composer.
+- Use the in-memory finance store for billing, wallet reports, campaign status and admin reconciliation so simulated financial actions cannot create contradictory balances; financial rule calculations live in a pure model with tests.
+- Admin roles are explicit simulation controls, never authentication; real administrative access must be validated server-side before introducing private data or live actions.
+- Financial and operational styles use a separate token-based stylesheet loaded by the root head so account and internal screens do not change the agent canvas.

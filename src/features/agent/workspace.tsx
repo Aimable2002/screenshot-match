@@ -45,6 +45,8 @@ import type { CampaignDraft, Conversation, Message } from "./models";
 import { mockProfileService } from "./profile";
 import { ContextualResponse } from "./responses";
 import { VoicePanel } from "./voice";
+import { useFinance, financeActions } from "@/features/finance/store";
+import { balances, currency } from "@/features/finance/model";
 const starters = [
   {
     title: "Find my next growth opportunity",
@@ -86,7 +88,8 @@ export function Workspace() {
     messages: [],
   });
   const [businessId, setBusinessId] = useState("bloom");
-  const [campaigns, setCampaigns] = useState(mockAgentService.getCampaigns);
+  const finance = useFinance();
+  const campaigns = finance.campaigns;
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -340,7 +343,16 @@ export function Workspace() {
               }}
             >
               <Wallet />
-              Wallet<span className="ml-auto text-xs tabular-nums">R12,500</span>
+              Wallet
+              <span className="ml-auto text-xs tabular-nums">
+                {currency(balances(finance).balance)}
+              </span>
+            </Button>
+            <Button variant="ghost" className="side-item" asChild>
+              <Link to="/billing">
+                <Wallet />
+                Billing & payments
+              </Link>
             </Button>
             <Button variant="ghost" className="side-item" onClick={() => setModal("settings")}>
               <Settings />
@@ -369,7 +381,7 @@ export function Workspace() {
                 <span>
                   <strong className="block text-[13px]">{name}</strong>
                   <span className="block text-xs text-muted-foreground mt-0.5">
-                    Growth plan <span className="text-primary">✦</span>
+                    {finance.plan} plan <span className="text-primary">✦</span>
                   </span>
                 </span>
                 <ChevronDown size={12} className="ml-auto" />
@@ -476,13 +488,7 @@ export function Workspace() {
                         createMessageId={createMessageId}
                         approved={approved}
                         onPause={(id) => {
-                          setCampaigns((cs) =>
-                            cs.map((c) =>
-                              c.id === id
-                                ? { ...c, status: c.status === "Active" ? "Paused" : "Active" }
-                                : c,
-                            ),
-                          );
+                          financeActions.toggleCampaign(id);
                           setToast("Sample campaign status updated. No real campaign was changed.");
                         }}
                         onAsk={action}
