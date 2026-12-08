@@ -15,15 +15,15 @@ import { Route as BillingRouteImport } from './routes/billing'
 import { Route as ForgotPasswordRouteImport } from './routes/forgot-password'
 import { Route as HowItWorksRouteImport } from './routes/how-it-works'
 import { Route as LoginRouteImport } from './routes/login'
+import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as PricingRouteImport } from './routes/pricing'
 import { Route as RegisterRouteImport } from './routes/register'
-import { Route as TermsRouteImport } from './routes/terms'
-import { Route as WebsiteRouteImport } from './routes/website'
-import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
-import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as SettingsRouteImport } from './routes/settings'
-import { Route as NotificationsRouteImport } from './routes/notifications'
+import { Route as TermsRouteImport } from './routes/terms'
+import { Route as WalletRouteImport } from './routes/wallet'
+import { Route as WebsiteRouteImport } from './routes/website'
 import { Route as ApiWebhooksFlutterwaveRouteImport } from './routes/api.webhooks.flutterwave'
 
 const IndexRoute = IndexRouteImport.update({
@@ -56,6 +56,16 @@ const LoginRoute = LoginRouteImport.update({
   path: '/login',
   getParentRoute: () => rootRouteImport,
 } as any)
+const NotificationsRoute = NotificationsRouteImport.update({
+  id: '/notifications',
+  path: '/notifications',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const OnboardingRoute = OnboardingRouteImport.update({
+  id: '/onboarding',
+  path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PricingRoute = PricingRouteImport.update({
   id: '/pricing',
   path: '/pricing',
@@ -66,29 +76,9 @@ const RegisterRoute = RegisterRouteImport.update({
   path: '/register',
   getParentRoute: () => rootRouteImport,
 } as any)
-const TermsRoute = TermsRouteImport.update({
-  id: '/terms',
-  path: '/terms',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WebsiteRoute = WebsiteRouteImport.update({
-  id: '/website',
-  path: '/website',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const OnboardingRoute = OnboardingRouteImport.update({
-  id: '/onboarding',
-  path: '/onboarding',
-  getParentRoute: () => rootRouteImport,
-} as any)
 const ResetPasswordRoute = ResetPasswordRouteImport.update({
   id: '/reset-password',
   path: '/reset-password',
-  getParentRoute: () => rootRouteImport,
-} as any)
-const WalletRoute = WalletRouteImport.update({
-  id: '/wallet',
-  path: '/wallet',
   getParentRoute: () => rootRouteImport,
 } as any)
 const SettingsRoute = SettingsRouteImport.update({
@@ -96,9 +86,19 @@ const SettingsRoute = SettingsRouteImport.update({
   path: '/settings',
   getParentRoute: () => rootRouteImport,
 } as any)
-const NotificationsRoute = NotificationsRouteImport.update({
-  id: '/notifications',
-  path: '/notifications',
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WalletRoute = WalletRouteImport.update({
+  id: '/wallet',
+  path: '/wallet',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const WebsiteRoute = WebsiteRouteImport.update({
+  id: '/website',
+  path: '/website',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiWebhooksFlutterwaveRoute = ApiWebhooksFlutterwaveRouteImport.update({
@@ -114,15 +114,15 @@ export interface FileRoutesByFullPath {
   '/forgot-password': typeof ForgotPasswordRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
+  '/onboarding': typeof OnboardingRoute
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
-  '/terms': typeof TermsRoute
-  '/website': typeof WebsiteRoute
-  '/onboarding': typeof OnboardingRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/wallet': typeof WalletRoute
   '/settings': typeof SettingsRoute
-  '/notifications': typeof NotificationsRoute
+  '/terms': typeof TermsRoute
+  '/wallet': typeof WalletRoute
+  '/website': typeof WebsiteRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRoutesByTo {
@@ -132,15 +132,15 @@ export interface FileRoutesByTo {
   '/forgot-password': typeof ForgotPasswordRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
+  '/onboarding': typeof OnboardingRoute
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
-  '/terms': typeof TermsRoute
-  '/website': typeof WebsiteRoute
-  '/onboarding': typeof OnboardingRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/wallet': typeof WalletRoute
   '/settings': typeof SettingsRoute
-  '/notifications': typeof NotificationsRoute
+  '/terms': typeof TermsRoute
+  '/wallet': typeof WalletRoute
+  '/website': typeof WebsiteRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRoutesById {
@@ -151,15 +151,15 @@ export interface FileRoutesById {
   '/forgot-password': typeof ForgotPasswordRoute
   '/how-it-works': typeof HowItWorksRoute
   '/login': typeof LoginRoute
+  '/notifications': typeof NotificationsRoute
+  '/onboarding': typeof OnboardingRoute
   '/pricing': typeof PricingRoute
   '/register': typeof RegisterRoute
-  '/terms': typeof TermsRoute
-  '/website': typeof WebsiteRoute
-  '/onboarding': typeof OnboardingRoute
   '/reset-password': typeof ResetPasswordRoute
-  '/wallet': typeof WalletRoute
   '/settings': typeof SettingsRoute
-  '/notifications': typeof NotificationsRoute
+  '/terms': typeof TermsRoute
+  '/wallet': typeof WalletRoute
+  '/website': typeof WebsiteRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRouteTypes {
@@ -171,15 +171,15 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/how-it-works'
     | '/login'
+    | '/notifications'
+    | '/onboarding'
     | '/pricing'
     | '/register'
-    | '/terms'
-    | '/website'
-    | '/onboarding'
     | '/reset-password'
-    | '/wallet'
     | '/settings'
-    | '/notifications'
+    | '/terms'
+    | '/wallet'
+    | '/website'
     | '/api/webhooks/flutterwave'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -189,15 +189,15 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/how-it-works'
     | '/login'
+    | '/notifications'
+    | '/onboarding'
     | '/pricing'
     | '/register'
-    | '/terms'
-    | '/website'
-    | '/onboarding'
     | '/reset-password'
-    | '/wallet'
     | '/settings'
-    | '/notifications'
+    | '/terms'
+    | '/wallet'
+    | '/website'
     | '/api/webhooks/flutterwave'
   id:
     | '__root__'
@@ -207,15 +207,15 @@ export interface FileRouteTypes {
     | '/forgot-password'
     | '/how-it-works'
     | '/login'
+    | '/notifications'
+    | '/onboarding'
     | '/pricing'
     | '/register'
-    | '/terms'
-    | '/website'
-    | '/onboarding'
     | '/reset-password'
-    | '/wallet'
     | '/settings'
-    | '/notifications'
+    | '/terms'
+    | '/wallet'
+    | '/website'
     | '/api/webhooks/flutterwave'
   fileRoutesById: FileRoutesById
 }
@@ -226,15 +226,15 @@ export interface RootRouteChildren {
   ForgotPasswordRoute: typeof ForgotPasswordRoute
   HowItWorksRoute: typeof HowItWorksRoute
   LoginRoute: typeof LoginRoute
+  NotificationsRoute: typeof NotificationsRoute
+  OnboardingRoute: typeof OnboardingRoute
   PricingRoute: typeof PricingRoute
   RegisterRoute: typeof RegisterRoute
-  TermsRoute: typeof TermsRoute
-  WebsiteRoute: typeof WebsiteRoute
-  OnboardingRoute: typeof OnboardingRoute
   ResetPasswordRoute: typeof ResetPasswordRoute
-  WalletRoute: typeof WalletRoute
   SettingsRoute: typeof SettingsRoute
-  NotificationsRoute: typeof NotificationsRoute
+  TermsRoute: typeof TermsRoute
+  WalletRoute: typeof WalletRoute
+  WebsiteRoute: typeof WebsiteRoute
   ApiWebhooksFlutterwaveRoute: typeof ApiWebhooksFlutterwaveRoute
 }
 
@@ -282,6 +282,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof LoginRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notifications': {
+      id: '/notifications'
+      path: '/notifications'
+      fullPath: '/notifications'
+      preLoaderRoute: typeof NotificationsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/onboarding': {
+      id: '/onboarding'
+      path: '/onboarding'
+      fullPath: '/onboarding'
+      preLoaderRoute: typeof OnboardingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/pricing': {
       id: '/pricing'
       path: '/pricing'
@@ -296,39 +310,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RegisterRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/terms': {
-      id: '/terms'
-      path: '/terms'
-      fullPath: '/terms'
-      preLoaderRoute: typeof TermsRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/website': {
-      id: '/website'
-      path: '/website'
-      fullPath: '/website'
-      preLoaderRoute: typeof WebsiteRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/onboarding': {
-      id: '/onboarding'
-      path: '/onboarding'
-      fullPath: '/onboarding'
-      preLoaderRoute: typeof OnboardingRouteImport
-      parentRoute: typeof rootRouteImport
-    }
     '/reset-password': {
       id: '/reset-password'
       path: '/reset-password'
       fullPath: '/reset-password'
       preLoaderRoute: typeof ResetPasswordRouteImport
-      parentRoute: typeof rootRouteImport
-    }
-    '/wallet': {
-      id: '/wallet'
-      path: '/wallet'
-      fullPath: '/wallet'
-      preLoaderRoute: typeof WalletRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/settings': {
@@ -338,11 +324,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SettingsRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/notifications': {
-      id: '/notifications'
-      path: '/notifications'
-      fullPath: '/notifications'
-      preLoaderRoute: typeof NotificationsRouteImport
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/wallet': {
+      id: '/wallet'
+      path: '/wallet'
+      fullPath: '/wallet'
+      preLoaderRoute: typeof WalletRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/website': {
+      id: '/website'
+      path: '/website'
+      fullPath: '/website'
+      preLoaderRoute: typeof WebsiteRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/webhooks/flutterwave': {
@@ -362,15 +362,15 @@ const rootRouteChildren: RootRouteChildren = {
   ForgotPasswordRoute: ForgotPasswordRoute,
   HowItWorksRoute: HowItWorksRoute,
   LoginRoute: LoginRoute,
+  NotificationsRoute: NotificationsRoute,
+  OnboardingRoute: OnboardingRoute,
   PricingRoute: PricingRoute,
   RegisterRoute: RegisterRoute,
-  TermsRoute: TermsRoute,
-  WebsiteRoute: WebsiteRoute,
-  OnboardingRoute: OnboardingRoute,
   ResetPasswordRoute: ResetPasswordRoute,
-  WalletRoute: WalletRoute,
   SettingsRoute: SettingsRoute,
-  NotificationsRoute: NotificationsRoute,
+  TermsRoute: TermsRoute,
+  WalletRoute: WalletRoute,
+  WebsiteRoute: WebsiteRoute,
   ApiWebhooksFlutterwaveRoute: ApiWebhooksFlutterwaveRoute,
 }
 export const routeTree = rootRouteImport
