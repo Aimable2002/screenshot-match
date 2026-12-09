@@ -262,11 +262,15 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
           metrics: metricsSnapshot,
           status: "succeeded",
         });
-      } else if (decision === "pause" && (!canPause || campaign.manually_paused)) {
+      } else if (decision === "pause") {
         decision = "approval_required";
         status = "approval_required";
         approvalStatus = "pending";
-        result.analysis.recommendedNextStep = "Review Kaliza's pause recommendation. Automatic pausing is currently disabled or the campaign has a manual pause lock.";
+        result.analysis.recommendedNextStep = !canPause
+          ? "Review and approve this pause recommendation. Automatic campaign pausing is disabled in your agent permissions."
+          : campaign.manually_paused
+            ? "This campaign has a manual pause lock. Review the recommendation without overriding the owner's control."
+            : "Review and approve this pause recommendation. The agent did not meet the confidence threshold for an automatic pause.";
       }
 
       const completedAt = new Date().toISOString();
@@ -303,12 +307,18 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
       completed++;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Campaign monitoring failed.";
+      const failedAt = new Date();
       await admin.from("campaign_monitoring_runs").update({
         status: "failed",
         error_message: message.slice(0, 1000),
         lease_expires_at: null,
-        updated_at: new Date().toISOString(),
+        updated_at: failedAt.toISOString(),
       }).eq("id", run.id);
+      // Back off failed analyses so a transient provider issue does not trigger
+      // another paid model request on every five-minute maintenance tick.
+      await admin.from("campaigns").update({
+        last_agent_monitor_at: new Date(failedAt.getTime() - intervalHours * 3600000 + 15 * 60000).toISOString(),
+      }).eq("id", run.campaign_id).eq("status", "active");
       console.error("Campaign monitoring run failed", run.id, error);
     }
   }
