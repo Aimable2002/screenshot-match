@@ -254,7 +254,7 @@ export default async function maintenance(request: Request) {
   const staleTaskBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
   const { data: staleTasks } = await admin
     .from("agent_tasks")
-    .select("id,request_id")
+    .select("id,request_id,active_rate_limit_request_id")
     .in("status", ["queued", "processing"])
     .lt("updated_at", staleTaskBefore)
     .limit(50);
@@ -272,6 +272,7 @@ export default async function maintenance(request: Request) {
         error_code: "stale_tool_execution_unknown",
         completed_at: checkedAt,
         lease_expires_at: null,
+        active_rate_limit_request_id: null,
         updated_at: checkedAt,
       } : {
         status: "paused",
@@ -280,12 +281,15 @@ export default async function maintenance(request: Request) {
         error_code: "stale_worker_interruption",
         completed_at: null,
         lease_expires_at: null,
+        active_rate_limit_request_id: null,
         updated_at: checkedAt,
       })
       .eq("id", task.id)
       .in("status", ["queued", "processing"]);
   }
-  const staleRequestIds = (staleTasks ?? []).map((task) => task.request_id).filter(Boolean);
+  const staleRequestIds = (staleTasks ?? [])
+    .map((task) => task.active_rate_limit_request_id ?? task.request_id)
+    .filter(Boolean);
   if (staleRequestIds.length) {
     await admin.from("business_rate_limit_events").update({ completed_at: checkedAt })
       .in("request_id", staleRequestIds).eq("bucket_key", "agent").is("completed_at", null);
