@@ -137,7 +137,7 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "Platform operations and configurable commercial policy." },
     ],
   }),
-  component: () => <ShellPage title="Admin console"><AdminPage /></ShellPage>,
+  component: () => <ShellPage title="Admin console"><div className="admin-layout"><AdminJumpNav /><div className="min-w-0"><AdminPage /></div></div></ShellPage>,
 });
 
 function AdminPage() {
@@ -874,7 +874,7 @@ function AdminPage() {
     );
 
   return (
-    <div className="admin-control-page mx-auto max-w-5xl space-y-9">
+    <div className="admin-control-page space-y-6">
       <header className="workspace-page-header">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           <ShieldCheck className="h-4 w-4" /> Platform administration
@@ -916,7 +916,7 @@ function AdminPage() {
         </p>
       ) : (
         <>
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Advertising wallet policy</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -965,7 +965,7 @@ function AdminPage() {
             </p>
           </section>
 
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-ai-credits-and-usage-pricing" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">AI credits and usage pricing</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1103,7 +1103,7 @@ function AdminPage() {
             </p>
           </section>
 
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-business-memory-and-agent-limits" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Business memory and agent limits</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1227,7 +1227,7 @@ function AdminPage() {
             </div>
           </section>
 
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-campaign-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Campaign policy</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1325,7 +1325,7 @@ function AdminPage() {
             </div>
           </section>
 
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-creative-generation-limits" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Creative generation limits</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1486,7 +1486,7 @@ function AdminPage() {
             </label>
           </section>
 
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-cross-business-intelligence-network" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Cross-business intelligence network</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1526,7 +1526,7 @@ function AdminPage() {
             </div>
           </section>
 
-          <section className="space-y-5 border-t border-border/70 pt-7">
+          <section id="admin-business-learning-engine" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Business learning engine</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1550,7 +1550,7 @@ function AdminPage() {
             <p className="text-xs text-muted-foreground">These thresholds affect future business-local learning patterns. Changing them recalculates existing eligible patterns; no cross-business sharing is enabled by these settings.</p>
           </section>
 
-          <section className="space-y-4 border-t border-border/70 pt-7">
+          <section id="admin-service-switches" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Service switches</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1604,7 +1604,7 @@ function AdminPage() {
           </div>
         </>
       )}
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-provider-health" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Provider health</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1654,7 +1654,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-user-and-business-access" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">User and business access</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1701,7 +1701,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-agent-task-monitoring" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Agent task monitoring</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1754,7 +1754,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-meta-campaign-reconciliation" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Meta campaign reconciliation</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1800,7 +1800,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-withdrawal-review" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Withdrawal review</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1911,7 +1911,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-payment-reconciliation" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Payment reconciliation</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1957,7 +1957,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-business-document-processing" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Business document processing</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2023,7 +2023,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-recent-ai-usage" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Recent AI usage</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2080,7 +2080,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-administrator-audit-log" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Administrator audit log</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2111,7 +2111,7 @@ function AdminPage() {
       </section>
 
 
-      <section className="space-y-5 border-t border-border/70 pt-7">
+      <section id="admin-subscription-plan-intelligence-access" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Subscription plan intelligence access</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2170,5 +2170,18 @@ function AdminPage() {
         </p>
       )}
     </div>
+  );
+}
+
+const adminSections = [{"label": "Advertising wallet policy", "id": "admin-advertising-wallet-policy"}, {"label": "AI credits and usage pricing", "id": "admin-ai-credits-and-usage-pricing"}, {"label": "Business memory and agent limits", "id": "admin-business-memory-and-agent-limits"}, {"label": "Campaign policy", "id": "admin-campaign-policy"}, {"label": "Creative generation limits", "id": "admin-creative-generation-limits"}, {"label": "Cross-business intelligence network", "id": "admin-cross-business-intelligence-network"}, {"label": "Business learning engine", "id": "admin-business-learning-engine"}, {"label": "Service switches", "id": "admin-service-switches"}, {"label": "Provider health", "id": "admin-provider-health"}, {"label": "User and business access", "id": "admin-user-and-business-access"}, {"label": "Agent task monitoring", "id": "admin-agent-task-monitoring"}, {"label": "Meta campaign reconciliation", "id": "admin-meta-campaign-reconciliation"}, {"label": "Withdrawal review", "id": "admin-withdrawal-review"}, {"label": "Payment reconciliation", "id": "admin-payment-reconciliation"}, {"label": "Business document processing", "id": "admin-business-document-processing"}, {"label": "Recent AI usage", "id": "admin-recent-ai-usage"}, {"label": "Administrator audit log", "id": "admin-administrator-audit-log"}, {"label": "Subscription plan intelligence access", "id": "admin-subscription-plan-intelligence-access"}];
+
+function AdminJumpNav() {
+  return (
+    <nav className="admin-jump" aria-label="Admin sections">
+      <p className="admin-jump-title">Sections</p>
+      {adminSections.map((s) => (
+        <a key={s.id} href={`#${s.id}`}>{s.label}</a>
+      ))}
+    </nav>
   );
 }
