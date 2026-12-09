@@ -45,6 +45,7 @@ const allMigrations = [
   "0038_universal_contribution_paid_intelligence_access.sql",
   "0039_private_shared_intelligence_entitlement_lookup.sql",
   "0040_free_plan_cannot_access_shared_intelligence.sql",
+  "0041_agent_credit_reservation_extension.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -397,6 +398,21 @@ describe("operations migration contract", () => {
     expect(workspace).toContain("retryBusinessArtifact");
     expect(workspace).toContain('.from("business_artifacts")');
     expect(workspace).not.toContain("mockAgentService");
+  });
+
+  it("lets agent execution continue through adaptive model and research steps", () => {
+    const reservation = readFileSync(
+      resolve(process.cwd(), "db/migrations/0041_agent_credit_reservation_extension.sql"),
+      "utf8",
+    );
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(reservation).toContain("kaliza_extend_ai_reservation");
+    expect(reservation).toContain("least(p_requested_credits, available)");
+    expect(agent).toContain("while (true)");
+    expect(agent).toContain("kaliza_extend_ai_reservation");
+    expect(agent).not.toContain("maxTokensPerCall");
+    expect(agent).not.toContain("max_uses");
+    expect(agent).not.toContain("max_total_results");
   });
 
 });
