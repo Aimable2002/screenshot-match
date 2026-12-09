@@ -1895,8 +1895,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       !Number.isFinite(markup) ||
       markup < 1 ||
       !Number.isInteger(reservationCredits) ||
-      reservationCredits < 1 ||
-      !config.ai_embedding_model
+      reservationCredits < 1
     ) {
       return {
         ok: false as const,
@@ -2186,7 +2185,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         if (executionStage === "prepare") {
         const embedded = await createOpenRouterEmbedding(
           latestUserMessage.content,
-          String(config.ai_embedding_model),
+          embeddingModel,
         );
         totalInputTokens += embedded.inputTokens;
         totalProviderCost += embedded.providerCost;
@@ -2258,7 +2257,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
                 String(fact.knowledge_key) +
                 " " +
                 JSON.stringify(fact.value).slice(0, 4000),
-              String(config.ai_embedding_model),
+              embeddingModel,
             );
             const { error: indexError } = await admin
               .from("business_knowledge")
