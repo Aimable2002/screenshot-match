@@ -1,6 +1,6 @@
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
-import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
+import { createOpenRouterEmbedding, getOpenRouterEmbeddingModel, vectorLiteral } from "./embeddings.server";
 import { notifyKalizaUser } from "./notifications.server";
 
 const bucket = "business-artifacts";
@@ -174,7 +174,7 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
       const { data: config, error: configError } = await admin
         .from("platform_config")
         .select(
-          "ai_credit_value_usd,ai_retail_markup,ai_embedding_model,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars",
+          "ai_credit_value_usd,ai_retail_markup,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars",
         )
         .eq("id", true)
         .single();
@@ -248,7 +248,7 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
             0,
             Number(config.business_artifact_embedding_max_chars),
           ),
-          String(config.ai_embedding_model),
+          embeddingModel,
         );
         embeddingVector = vectorLiteral(embedding.vector);
         embeddingModel = embedding.model;
