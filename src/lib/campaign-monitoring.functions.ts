@@ -76,7 +76,7 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
     const user = await resolveUser(data.accessToken);
     const admin = getAdminClient();
     const { data: run, error } = await admin.from("campaign_monitoring_runs")
-      .select("id,campaign_id,business_id,approval_status,status,proposed_action,analysis,action_taken")
+      .select("id,campaign_id,business_id,approval_status,status,decision,proposed_action,analysis,metrics_snapshot,action_taken")
       .eq("id", data.runId).maybeSingle();
     if (error || !run) throw new Error("This recommendation could not be found.");
     const { data: business } = await admin.from("businesses").select("id").eq("id", run.business_id).eq("owner_id", user.id).maybeSingle();
@@ -140,7 +140,7 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
       await admin.from("campaign_optimization_events").insert({
         business_id: run.business_id, campaign_id: campaign.id, action: "pause",
         reason: String((analysis.reason as string) ?? "Owner approved the campaign agent's pause recommendation."),
-        metrics: run.id ? {} : {}, status: "succeeded",
+        metrics: run.metrics_snapshot ?? {}, status: "succeeded",
       });
       const { error: finalError } = await admin.from("campaign_monitoring_runs").update({
         status: "completed", action_taken: "paused", approval_status: "approved", execution_error: null,
