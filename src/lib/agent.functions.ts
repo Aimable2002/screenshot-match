@@ -674,14 +674,6 @@ async function settleAgentReservation(input: {
   const retailValue = input.providerCost * input.markup;
   const calculatedCredits =
     input.providerCost === 0 ? 0 : Math.max(1, Math.ceil(retailValue / input.creditValue));
-  const extension = calculatedCredits > input.reservedCredits
-    ? await input.admin.rpc("kaliza_extend_ai_reservation", {
-        p_reservation_id: input.reservationId,
-        p_requested_credits: calculatedCredits - input.reservedCredits,
-      })
-    : { data: 0, error: null };
-  const totalReservedCredits =
-    input.reservedCredits + Math.max(0, Number(extension.data ?? 0));
   const { error } = await input.admin.rpc("kaliza_settle_ai_credits_with_metadata", {
     p_reservation_id: input.reservationId,
     p_actual_credits: calculatedCredits,
@@ -699,8 +691,7 @@ async function settleAgentReservation(input: {
     retailValue,
     calculatedCredits,
     actualCredits: calculatedCredits,
-    debtCredits: Math.max(0, calculatedCredits - totalReservedCredits),
-    reservationExtensionError: extension.error?.message ?? null,
+    debtCredits: Math.max(0, calculatedCredits - input.reservedCredits),
   };
 }
 
