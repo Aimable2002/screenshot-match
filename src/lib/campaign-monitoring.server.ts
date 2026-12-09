@@ -310,17 +310,24 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
       }).eq("id", run.id);
       if (saveError) throw new Error("Campaign monitoring analysis could not be saved.");
       await admin.from("campaigns").update({ last_agent_monitor_at: completedAt }).eq("id", campaign.id);
+      const observationText = result.analysis.observations.length
+        ? " Observed: " + result.analysis.observations.slice(0, 4).join(" ")
+        : "";
+      const nextStepText = result.analysis.recommendedNextStep
+        ? " Next: " + result.analysis.recommendedNextStep
+        : "";
+      const reportBody = actionTaken === "paused"
+        ? result.analysis.summary + observationText + " Kaliza paused the campaign after verifying the status with Meta." + nextStepText
+        : approvalStatus === "pending"
+          ? result.analysis.summary + observationText + " Your review is required before a material change." + nextStepText
+          : result.analysis.summary + observationText + nextStepText;
       await notifyKalizaUser({
         admin,
         userId: campaign.created_by,
         businessId: campaign.business_id,
         category: "campaign",
         title: actionTaken === "paused" ? "Kaliza paused a campaign to protect your budget" : approvalStatus === "pending" ? "Campaign review needs your approval" : "Campaign monitoring update",
-        body: actionTaken === "paused"
-          ? result.analysis.summary + " Kaliza paused the campaign after verifying the status with Meta. Review the observations and recommended next step in your campaign history."
-          : approvalStatus === "pending"
-            ? result.analysis.summary + " Review the proposed next step before Kaliza makes any material change."
-            : result.analysis.summary + (result.analysis.recommendedNextStep ? " Next: " + result.analysis.recommendedNextStep : ""),
+        body: reportBody.slice(0, 1800),
         idempotencyKey: "campaign-monitor:" + run.id + ":report",
       });
       completed++;
