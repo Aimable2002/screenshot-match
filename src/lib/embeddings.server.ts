@@ -6,13 +6,12 @@ export type EmbeddingResult = {
   requestId: string | null;
   inputTokens: number;
   providerCost: number;
-  costSource: "provider" | "estimated";
+  costSource: "provider" | "unavailable";
 };
 
 export async function createOpenRouterEmbedding(
   input: string,
   model: string,
-  fallbackRate: number,
 ) {
   const response = await fetch("https://openrouter.ai/api/v1/embeddings", {
     method: "POST",
@@ -45,12 +44,12 @@ export async function createOpenRouterEmbedding(
   const inputTokens = Number(
     payload.usage?.prompt_tokens ?? payload.usage?.total_tokens ?? Math.ceil(input.length / 4),
   );
-  const costSource =
-    typeof payload.usage?.cost === "number" && payload.usage.cost >= 0 ? "provider" : "estimated";
-  const providerCost =
-    costSource === "provider"
-      ? Number(payload.usage?.cost)
-      : (inputTokens * fallbackRate) / 1_000_000;
+  const hasProviderCost =
+    typeof payload.usage?.cost === "number" &&
+    Number.isFinite(payload.usage.cost) &&
+    payload.usage.cost >= 0;
+  const costSource = hasProviderCost ? "provider" : "unavailable";
+  const providerCost = hasProviderCost ? Number(payload.usage?.cost) : 0;
   return {
     vector,
     model: payload.model ?? model,
