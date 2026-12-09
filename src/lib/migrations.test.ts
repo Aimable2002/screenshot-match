@@ -47,6 +47,7 @@ const allMigrations = [
   "0040_free_plan_cannot_access_shared_intelligence.sql",
   "0041_agent_credit_reservation_extension.sql",
   "0042_ai_credit_debt_rollover.sql",
+  "0043_secure_ai_debt_guard.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -426,6 +427,7 @@ describe("operations migration contract", () => {
     expect(debtMigration).toContain("kaliza_recover_ai_credit_debt");
     expect(debtMigration).toContain("ai-debt-recovery:");
     expect(debtMigration).toContain("outstanding AI credit debt");
+    expect(debtMigration).toContain("security invoker");
     expect(debtMigration).toContain("p.purpose = 'ai_topup'");
     expect(debtMigration).toContain("p.purpose = 'subscription'");
     expect(agent).toContain("p_actual_credits: calculatedCredits");
