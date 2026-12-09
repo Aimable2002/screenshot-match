@@ -49,6 +49,7 @@ const allMigrations = [
   "0042_ai_credit_debt_rollover.sql",
   "0043_secure_ai_debt_guard.sql",
   "0044_allow_ai_tasks_on_negative_balance.sql",
+  "0045_gate_new_ai_tasks_only.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -439,6 +440,14 @@ describe("operations migration contract", () => {
     expect(negativeBalanceMigration).toContain("check (reserved_credits >= 0)");
     expect(negativeBalanceMigration).toContain("reserve_amount := least(p_amount, available)");
     expect(negativeBalanceMigration).not.toContain("outstanding AI credit debt");
+    const newTaskGate = readFileSync(
+      resolve(process.cwd(), "db/migrations/0045_gate_new_ai_tasks_only.sql"),
+      "utf8",
+    );
+    expect(newTaskGate).toContain("coalesce(acct.debt_credits, 0) > 0 or available <= 0");
+    expect(newTaskGate).toContain("new tasks require a positive balance and no outstanding debt");
+    expect(newTaskGate).toContain("Existing in-flight tasks do not call this reservation RPC again");
+    expect(newTaskGate).toContain("p_actual_credits");
   });
 
 });
