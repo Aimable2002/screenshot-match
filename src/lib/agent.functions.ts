@@ -1377,6 +1377,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         .update({
           status: "failed",
           error_code: "message_storage",
+          active_rate_limit_request_id: null,
           completed_at: new Date().toISOString(),
         })
         .eq("id", data.requestId);
@@ -1406,6 +1407,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         .update({
           status: "failed",
           error_code: "dispatch",
+          active_rate_limit_request_id: null,
           completed_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
