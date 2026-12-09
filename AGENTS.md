@@ -41,3 +41,4 @@ use the editor.
 - Use the in-memory finance store for billing, wallet reports, campaign status and admin reconciliation so simulated financial actions cannot create contradictory balances; financial rule calculations live in a pure model with tests.
 - Admin roles are explicit simulation controls, never authentication; real administrative access must be validated server-side before introducing private data or live actions.
 - Financial and operational styles use a separate token-based stylesheet loaded by the root head so account and internal screens do not change the agent canvas.
+- Signed-in screens render inside `AppShell` (src/components/app/app-shell.tsx), the original Kaliza sidebar, so navigation is consistent; account routes wrap their page in `ShellPage`.

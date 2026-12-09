@@ -327,7 +327,7 @@ function WalletPage() {
         />
       ) : (
         <>
-          <section className="grid items-center gap-5 rounded-2xl bg-[linear-gradient(110deg,var(--color-midnight),oklch(0.3_0.12_285))] px-6 py-6 text-cloud shadow-card sm:px-8 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,18rem)]">
+          <section className="grid items-center gap-5 rounded-2xl bg-[linear-gradient(110deg,var(--color-midnight),oklch(0.3_0.05_165))] px-6 py-6 text-cloud shadow-card sm:px-8 md:grid-cols-[auto_minmax(0,1fr)_minmax(0,18rem)]">
             <span className="hidden h-16 w-16 place-items-center rounded-2xl bg-primary text-primary-foreground md:grid"><WalletIcon className="h-8 w-8" /></span>
             <div className="min-w-0">
             <p className="text-lg font-bold text-cloud">
