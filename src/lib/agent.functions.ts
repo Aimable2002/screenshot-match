@@ -2428,7 +2428,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         .eq("id", data.requestId);
       return { ok: true as const, conversationId, reply, creditsUsed: 0, needsAttention: true };
     }
-    const overrun = settled.overrun;
+    const overrun = settled.debtCredits > 0;
     const actualCredits = settled.actualCredits;
 
     await admin
@@ -2460,7 +2460,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       creditsUsed: actualCredits,
       actions: toolCallsLog,
       needsAttention: false,
-      creditLimitReached: overrun,
+      creditDebtCreated: overrun,
+      creditDebtCredits: settled.debtCredits,
     };
   });
 
