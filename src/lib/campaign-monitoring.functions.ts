@@ -105,7 +105,7 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
 
     try {
       const { data: campaign, error: campaignError } = await admin.from("campaigns")
-        .select("id,business_id,created_by,status,provider_campaign_id,manually_paused")
+        .select("id,business_id,created_by,status,provider_campaign_id,manually_paused,reserved_minor")
         .eq("id", run.campaign_id).eq("business_id", run.business_id).maybeSingle();
       if (campaignError || !campaign) throw new Error("The campaign could not be loaded.");
       if (campaign.status !== "active" && campaign.status !== "paused")
@@ -125,11 +125,13 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
       }
       if (!["PAUSED","ARCHIVED","DISABLED","CAMPAIGN_PAUSED","ADSET_PAUSED","AD_PAUSED"].includes(verifiedStatus))
         throw new Error("Meta has not confirmed the pause. The action needs reconciliation.");
-      const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
-        p_campaign_id: campaign.id,
-        p_reason: "Owner approved Kaliza's campaign pause recommendation.",
-      });
-      if (releaseError) throw new Error("Meta confirmed the pause, but Kaliza could not release the unused advertising reservation. This needs reconciliation.");
+      if (Number(campaign.reserved_minor ?? 0) > 0) {
+        const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
+          p_campaign_id: campaign.id,
+          p_reason: "Owner approved Kaliza's campaign pause recommendation.",
+        });
+        if (releaseError) throw new Error("Meta confirmed the pause, but Kaliza could not release the unused advertising reservation. This needs reconciliation.");
+      }
       const completedAt = new Date().toISOString();
       const { error: localError } = await admin.from("campaigns").update({
         status: "paused",
