@@ -96,8 +96,17 @@ export async function getOpenRouterEmbeddingModel(
     );
   });
 
-  const current = eligible.find((model) => model.id === profile?.active_model);
-  if (current) {
+  const current = catalog.find((model) => {
+    if (model.id !== profile?.active_model) return false;
+    const inputs = Array.isArray(model.architecture?.input_modalities)
+      ? model.architecture.input_modalities
+      : [];
+    const outputs = Array.isArray(model.architecture?.output_modalities)
+      ? model.architecture.output_modalities
+      : [];
+    return inputs.includes("text") && outputs.includes("embeddings");
+  });
+  if (current && Number(profile?.dimensions) === EMBEDDING_DIMENSIONS) {
     const { error } = await admin
       .from("platform_provider_profiles")
       .update({ catalog_checked_at: new Date().toISOString(), updated_at: new Date().toISOString() })
