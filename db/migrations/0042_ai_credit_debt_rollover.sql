@@ -133,6 +133,10 @@ declare
   sub_used integer;
   purchased_used integer;
   unspent integer;
+  extra_needed integer;
+  extra_daily_used integer;
+  extra_sub_used integer;
+  extra_purchased_used integer;
   debt_increment integer;
 begin
   if coalesce(current_setting('request.jwt.claim.role', true), '') <> 'service_role' then
@@ -172,7 +176,20 @@ begin
   );
 
   unspent := greatest(0, r.reserved_credits - p_actual_credits);
-  debt_increment := greatest(0, p_actual_credits - r.reserved_credits);
+  extra_needed := greatest(0, p_actual_credits - r.reserved_credits);
+  extra_daily_used := least(a.daily_credits_remaining, extra_needed);
+  extra_sub_used := least(
+    a.subscription_credits,
+    greatest(0, extra_needed - extra_daily_used)
+  );
+  extra_purchased_used := least(
+    a.purchased_credits,
+    greatest(0, extra_needed - extra_daily_used - extra_sub_used)
+  );
+  debt_increment := greatest(
+    0,
+    extra_needed - extra_daily_used - extra_sub_used - extra_purchased_used
+  );
 
   daily_release := case
     when (now() at time zone cfg.server_timezone)::date =
@@ -184,9 +201,9 @@ begin
   purchased_release := r.purchased_bucket - purchased_used;
 
   update public.ai_credit_accounts
-  set daily_credits_remaining = daily_credits_remaining + daily_release,
-      subscription_credits = subscription_credits + sub_release,
-      purchased_credits = purchased_credits + purchased_release,
+  set daily_credits_remaining = daily_credits_remaining + daily_release - extra_daily_used,
+      subscription_credits = subscription_credits + sub_release - extra_sub_used,
+      purchased_credits = purchased_credits + purchased_release - extra_purchased_used,
       reserved_credits = greatest(0, reserved_credits - r.reserved_credits),
       debt_credits = debt_credits + debt_increment,
       updated_at = now()
