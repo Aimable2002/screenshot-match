@@ -50,6 +50,10 @@ const allMigrations = [
   "0043_secure_ai_debt_guard.sql",
   "0044_allow_ai_tasks_on_negative_balance.sql",
   "0045_gate_new_ai_tasks_only.sql",
+  "0046_durable_agent_task_resume.sql",
+  "0047_idempotent_agent_task_credit_reservation.sql",
+  "0048_resume_unstarted_agent_tasks.sql",
+  "0049_serialize_agent_task_credit_reservations.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -412,11 +416,35 @@ describe("operations migration contract", () => {
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(reservation).toContain("kaliza_extend_ai_reservation");
     expect(reservation).toContain("least(p_requested_credits, available)");
-    expect(agent).toContain("while (true)");
+    expect(agent).toContain('while (executionStage !== "final_ready")');
     expect(agent).toContain("p_actual_credits: calculatedCredits");
     expect(agent).not.toContain("maxTokensPerCall");
     expect(agent).not.toContain("max_uses");
     expect(agent).not.toContain("max_total_results");
+  });
+
+  it("persists and resumes agent tasks without reserving or replaying completed work", () => {
+    const resumeMigration = readFileSync(resolve(process.cwd(), "db/migrations/0046_durable_agent_task_resume.sql"), "utf8");
+    const idempotentReservation = readFileSync(resolve(process.cwd(), "db/migrations/0047_idempotent_agent_task_credit_reservation.sql"), "utf8");
+    const workerRecovery = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"), "utf8");
+    const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const workspace = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
+    expect(resumeMigration).toContain("execution_checkpoint jsonb");
+    expect(resumeMigration).toContain("'paused'");
+    expect(resumeMigration).toContain("kaliza_queue_agent_task_resume");
+    expect(idempotentReservation).toContain("ai_credit_reservations_one_active_task_idx");
+    expect(idempotentReservation).toContain("pg_advisory_xact_lock");
+    expect(agent).toContain("existingTask?.reservation_id");
+    expect(agent).toContain("execution_checkpoint: checkpoint");
+    expect(agent).toContain("pendingToolCalls");
+    expect(agent).toContain("export const resumeBusinessAgentTask");
+    expect(agent).toContain("kaliza_queue_agent_task_resume");
+    expect(workspace).toContain("resumeBusinessAgentTask");
+    expect(workspace).toContain("Continue task");
+    expect(workerRecovery).toContain('status: "paused"');
+    expect(workerRecovery).toContain('status: "needs_attention"');
+    expect(worker).toContain('status: "paused"');
   });
 
   it("records AI task overages as debt and recovers them from the next AI credit deposit", () => {
