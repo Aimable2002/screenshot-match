@@ -276,8 +276,8 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
         providerCost <= 0
           ? 0
           : Math.max(1, Math.ceil(retailValue / Number(config.ai_credit_value_usd)));
-      actualCredits = Math.min(calculated, reservationCredits);
-      let needsAttention = calculated > reservationCredits || providerOutcomeUnknown;
+      actualCredits = calculated;
+      let needsAttention = providerOutcomeUnknown;
       if (!providerOutcomeUnknown) {
         const { error: settleError } = await admin.rpc("kaliza_settle_ai_credits_with_metadata", {
           p_reservation_id: reservationId,
