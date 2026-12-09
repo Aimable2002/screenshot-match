@@ -98,19 +98,25 @@ export default async function processAgentTask(request: Request) {
       });
     }
   } finally {
+    const leaseRequestId = payload.rateLimitRequestId ?? payload.requestId;
     const { error: rateLimitUpdateError } = releaseRateLimitLease
       ? await admin
           .from("business_rate_limit_events")
           .update({ completed_at: new Date().toISOString() })
-          .eq("request_id", payload.requestId)
+          .eq("request_id", leaseRequestId)
           .eq("bucket_key", "agent")
           .is("completed_at", null)
       : { error: null };
     if (rateLimitUpdateError) {
       console.error("Could not close agent rate-limit event", {
-        requestId: payload.requestId,
+        requestId: leaseRequestId,
         error: rateLimitUpdateError.message,
       });
+    } else if (releaseRateLimitLease) {
+      await admin.from("agent_tasks")
+        .update({ active_rate_limit_request_id: null })
+        .eq("id", payload.requestId)
+        .eq("active_rate_limit_request_id", leaseRequestId);
     }
   }
 
