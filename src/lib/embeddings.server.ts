@@ -31,7 +31,7 @@ function catalogModelDimensions(model: EmbeddingCatalogModel) {
   if (typeof model.dimensions === "number") return model.dimensions;
   if (typeof model.output_dimensions === "number") return model.output_dimensions;
   const description = typeof model.description === "string" ? model.description : "";
-  const match = description.match(/\\b(\\d{3,5})[- ]dimensional\\b/i);
+  const match = description.match(/\b(\d{3,5})[- ]dimensional\b/i);
   return match ? Number(match[1]) : null;
 }
 
