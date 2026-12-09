@@ -13,7 +13,7 @@ import { notifyKalizaUser } from "./notifications.server";
 import { formatMoney } from "./finance";
 import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
 import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
-import { classifyRecoverableAgentError, restoreAgentCheckpoint } from "./agent-task-recovery";
+import { classifyRecoverableAgentError, getCompletedAgentToolOutput, restoreAgentCheckpoint } from "./agent-task-recovery";
 
 const manageConversationSchema = z.object({
   accessToken: z.string().min(20),
@@ -2409,8 +2409,9 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
             .select("status,output,error_message")
             .eq("idempotency_key", eventKey)
             .maybeSingle();
-          if (existingEvent?.status === "succeeded" && existingEvent.output) {
-            const output = existingEvent.output as Record<string, unknown>;
+          const completedToolOutput = getCompletedAgentToolOutput(existingEvent);
+          if (completedToolOutput) {
+            const output = completedToolOutput;
             toolResults.push(toJsonObject({ tool: call.function.name, output }));
             toolCallsLog.push(
               toJsonObject({ tool: call.function.name, status: "succeeded", output }),
