@@ -71,10 +71,7 @@ type Config = {
   daily_free_ai_credits: number;
   ai_credit_value_usd: number;
   ai_retail_markup: number;
-  ai_input_cost_per_million_usd: number | null;
-  ai_output_cost_per_million_usd: number | null;
   ai_embedding_model: string | null;
-  ai_embedding_cost_per_million_usd: number | null;
   subscription_credit_rollover_enabled: boolean;
   ai_memory_recent_facts_limit: number;
   ai_memory_semantic_matches: number;
@@ -471,12 +468,9 @@ function AdminPage() {
   const [dailyCredits, setDailyCredits] = useState("5");
   const [creditValue, setCreditValue] = useState("0.01");
   const [markup, setMarkup] = useState("3");
-  const [inputRate, setInputRate] = useState("");
-  const [outputRate, setOutputRate] = useState("");
   const [maxReservation, setMaxReservation] = useState("50");
   const [maxTokens, setMaxTokens] = useState("1200");
   const [embeddingModel, setEmbeddingModel] = useState("");
-  const [embeddingRate, setEmbeddingRate] = useState("");
   const [memoryRecentLimit, setMemoryRecentLimit] = useState("30");
   const [memorySemanticMatches, setMemorySemanticMatches] = useState("12");
   const [memoryBackfill, setMemoryBackfill] = useState("3");
@@ -520,20 +514,9 @@ function AdminPage() {
     setDailyCredits(String(c.daily_free_ai_credits));
     setCreditValue(String(c.ai_credit_value_usd));
     setMarkup(String(c.ai_retail_markup));
-    setInputRate(
-      c.ai_input_cost_per_million_usd == null ? "" : String(c.ai_input_cost_per_million_usd),
-    );
-    setOutputRate(
-      c.ai_output_cost_per_million_usd == null ? "" : String(c.ai_output_cost_per_million_usd),
-    );
     setMaxReservation(String(c.ai_max_reservation_credits));
     setMaxTokens(String(c.ai_task_max_tokens));
     setEmbeddingModel(c.ai_embedding_model ?? "");
-    setEmbeddingRate(
-      c.ai_embedding_cost_per_million_usd == null
-        ? ""
-        : String(c.ai_embedding_cost_per_million_usd),
-    );
     setMemoryRecentLimit(String(c.ai_memory_recent_facts_limit));
     setMemorySemanticMatches(String(c.ai_memory_semantic_matches));
     setMemoryBackfill(String(c.ai_memory_backfill_per_task));
@@ -605,10 +588,7 @@ function AdminPage() {
       const daily = Number(dailyCredits),
         value = Number(creditValue),
         retail = Number(markup);
-      const input = Number(inputRate),
-        output = Number(outputRate),
-        embedding = Number(embeddingRate),
-        reservation = Number(maxReservation),
+      const reservation = Number(maxReservation),
         tokens = Number(maxTokens);
       const memRecent = Number(memoryRecentLimit),
         memMatches = Number(memorySemanticMatches),
@@ -647,18 +627,8 @@ function AdminPage() {
         throw new Error("Daily free credits must be a non-negative whole number.");
       if (!Number.isFinite(value) || value <= 0 || !Number.isFinite(retail) || retail < 1)
         throw new Error("Credit value must be positive and retail markup must be at least 1×.");
-      if (
-        !Number.isFinite(input) ||
-        input <= 0 ||
-        !Number.isFinite(output) ||
-        output <= 0 ||
-        !Number.isFinite(embedding) ||
-        embedding <= 0 ||
-        !embeddingModel.trim()
-      )
-        throw new Error(
-          "OpenRouter text and embedding models and their cost rates must be configured.",
-        );
+      if (!embeddingModel.trim())
+        throw new Error("Choose an OpenRouter embedding model for business memory.");
       if (
         !Number.isInteger(reservation) ||
         reservation < 1 ||
@@ -792,10 +762,7 @@ function AdminPage() {
           daily_free_ai_credits: daily,
           ai_credit_value_usd: value,
           ai_retail_markup: retail,
-          ai_input_cost_per_million_usd: input,
-          ai_output_cost_per_million_usd: output,
           ai_embedding_model: embeddingModel.trim(),
-          ai_embedding_cost_per_million_usd: embedding,
           subscription_credit_rollover_enabled: subscriptionRollover,
           ai_memory_recent_facts_limit: memRecent,
           ai_memory_semantic_matches: memMatches,
@@ -969,8 +936,8 @@ function AdminPage() {
             <div>
               <h2 className="text-xl font-semibold">AI credits and usage pricing</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                OpenRouter Auto Router remains the model selector. Configure your provider cost
-                inputs and Kaliza's retail policy here.
+                OpenRouter Auto Router selects the model. Kaliza applies its retail markup to the
+                actual usage cost returned by OpenRouter.
               </p>
             </div>
             <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
@@ -1005,28 +972,6 @@ function AdminPage() {
                   step="0.1"
                   value={markup}
                   onChange={(e) => setMarkup(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="input-rate">Input cost / 1M tokens (USD)</Label>
-                <Input
-                  id="input-rate"
-                  type="number"
-                  min="0"
-                  step="0.000001"
-                  value={inputRate}
-                  onChange={(e) => setInputRate(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="output-rate">Output cost / 1M tokens (USD)</Label>
-                <Input
-                  id="output-rate"
-                  type="number"
-                  min="0"
-                  step="0.000001"
-                  value={outputRate}
-                  onChange={(e) => setOutputRate(e.target.value)}
                 />
               </div>
               <div className="space-y-2">
@@ -1069,17 +1014,6 @@ function AdminPage() {
                   placeholder="openai/text-embedding-3-small"
                 />
               </div>
-              <div className="space-y-2">
-                <Label htmlFor="embedding-rate">Embedding cost / 1M tokens (USD)</Label>
-                <Input
-                  id="embedding-rate"
-                  type="number"
-                  min="0.000001"
-                  step="0.000001"
-                  value={embeddingRate}
-                  onChange={(e) => setEmbeddingRate(e.target.value)}
-                />
-              </div>
             </div>
             <label className="flex items-center justify-between gap-4 border-y border-border/70 py-3 text-sm">
               <span>
@@ -1096,8 +1030,8 @@ function AdminPage() {
               />
             </label>
             <p className="text-xs text-muted-foreground">
-              No inference runs until provider rates, credit value and markup are valid and the
-              admin enables the agent. Daily reset uses this server timezone, never the browser
+              AI usage is charged from provider-reported costs multiplied by the retail markup.
+              Requests without a confirmed provider cost are held for reconciliation. Daily reset uses this server timezone, never the browser
               timezone. Embedding models must return 1536-dimensional vectors for the current vector
               index.
             </p>
