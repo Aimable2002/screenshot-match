@@ -5,7 +5,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
 import { supabase } from "@/lib/supabase";
 import { businessesQuery, useActiveBusiness } from "@/lib/business";
-import { resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
+import { getPausedBusinessAgentTask, resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
 import { retryBusinessArtifact } from "@/lib/artifacts.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -100,13 +100,13 @@ export function ProductionWorkspace() {
     enabled: !!active && !!conversationId && !pendingTaskId,
     refetchInterval: 12000,
     queryFn: async () => {
-      const { data, error } = await supabase.from("agent_tasks")
-        .select("id,pause_reason,paused_at,input_text")
-        .eq("business_id", active!.id).eq("conversation_id", conversationId!)
-        .eq("status", "paused").order("updated_at", { ascending: false })
-        .limit(1).maybeSingle();
-      if (error) throw new Error("Paused agent tasks could not be loaded.");
-      return data;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) return null;
+      return getPausedBusinessAgentTask({ data: {
+        accessToken: session.session.access_token,
+        businessId: active!.id,
+        conversationId: conversationId!,
+      }});
     },
   });
   const resume = useMutation({
