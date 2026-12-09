@@ -10,7 +10,7 @@ The scheduled function `kaliza-maintenance-scheduled` dispatches the longer-runn
 
 ## Database
 
-Apply every SQL file in `db/migrations` in ascending numeric order before enabling the agent. This includes `0041_agent_credit_reservation_extension.sql`, `0042_ai_credit_debt_rollover.sql`, `0043_secure_ai_debt_guard.sql`, and `0044_allow_ai_tasks_on_negative_balance.sql`. A successful task is settled atomically for its full actual usage. Any remaining daily, subscription, and purchased credits are consumed first; only the amount beyond all available credits is recorded as account debt. The next verified AI credit top-up or subscription credit grant automatically repays that debt before remaining credits become available. Advertising deposits remain segregated and are never diverted to AI debt. New AI tasks are not blocked by an outstanding debt. The reservation records whatever credits are available (including zero), and the full task usage is settled after execution; any unpaid amount increases the negative balance until the next AI top-up or subscription credit grant. The agent is not stopped by per-response token, tool-call, or research-result ceilings.
+Apply every SQL file in `db/migrations` in ascending numeric order before enabling the agent. This includes `0041_agent_credit_reservation_extension.sql`, `0042_ai_credit_debt_rollover.sql`, `0043_secure_ai_debt_guard.sql`, and `0044_allow_ai_tasks_on_negative_balance.sql`. A successful task is settled atomically for its full actual usage. Any remaining daily, subscription, and purchased credits are consumed first; only the amount beyond all available credits is recorded as account debt. The next verified AI credit top-up or subscription credit grant automatically repays that debt before remaining credits become available. Advertising deposits remain segregated and are never diverted to AI debt. New AI tasks require a strictly positive spendable AI credit balance and no outstanding debt. Existing in-flight tasks continue using their original reservation, and full actual usage is settled after execution; any unpaid overage increases debt until the next AI top-up or subscription credit grant. The agent is not stopped by per-response token, tool-call, or research-result ceilings.
 
 1. `db/migrations/0001_core.sql`
 2. `db/migrations/0002_business_agent_memory.sql`
@@ -28,7 +28,15 @@ Apply every SQL file in `db/migrations` in ascending numeric order before enabli
 14. `db/migrations/0014_business_rate_limits.sql`
 15. `db/migrations/0015_rate_limit_concurrency_leases.sql`
 
-The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. Confirm that every migration succeeds in the intended Supabase project.
+The operations migration includes atomic credit reservation/settlement/release functions, business knowledge and embeddings, agent task lifecycle, campaigns, wallet ledger, payment intents, subscriptions, withdrawals, creative jobs, phone verification and notification records. The migration directory is the source of truth: apply every numbered SQL migration in ascending order and confirm that each succeeds in the intended Supabase project.
+
+### Durable task continuation
+
+Agent tasks are durable for both free and paid accounts. The worker checkpoints model messages, completed tool outputs, usage totals and provider metadata as execution progresses. Recoverable provider funding, rate-limit and availability failures pause the existing task while retaining its original AI reservation. The owner can continue it from the Agent workspace after the blocker clears. Continuation reuses that reservation and checkpoint; it does not create a new task or charge a second reservation.
+
+A new task still requires positive spendable AI credits and no outstanding AI usage debt. An already-started task can finish against its original reservation; any overage is settled through the existing debt accounting. Advertising wallet funds are separate and never repay AI debt. A provider's API balance is also independent of the customer's AI credit balance.
+
+If a worker stops while a tool event is still marked running, maintenance flags the task for reconciliation rather than replaying an external action with an unknown outcome. Stale tasks with no ambiguous running tool event are paused and made resumable.
 
 ## Local environment
 
