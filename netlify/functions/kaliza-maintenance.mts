@@ -8,6 +8,7 @@ import {
 } from "../../src/lib/campaigns.functions";
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
+import { runCampaignMonitoringCycle } from "../../src/lib/campaign-monitoring.server";
 
 export const config = { background: true };
 
@@ -137,6 +138,14 @@ export default async function maintenance(request: Request) {
       error instanceof Error ? error.message : "Low advertising balance enforcement failed.";
     results["lowAdvertisingBalance"] = { status: "degraded", error: message };
     console.error("Kaliza low-balance enforcement failed", error);
+  }
+
+  try {
+    results["campaignAgentMonitoring"] = await runCampaignMonitoringCycle(admin);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Campaign agent monitoring failed.";
+    results["campaignAgentMonitoring"] = { status: "degraded", error: message };
+    console.error("Kaliza campaign agent monitoring failed", error);
   }
 
   const { data: memoryPolicy } = await admin
