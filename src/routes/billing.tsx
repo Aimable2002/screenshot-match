@@ -67,7 +67,7 @@ function BillingPage() {
         supabase
           .from("ai_credit_accounts")
           .select(
-            "daily_credits_remaining,daily_reset_on,subscription_credits,purchased_credits,reserved_credits",
+            "daily_credits_remaining,daily_reset_on,subscription_credits,purchased_credits,reserved_credits,debt_credits",
           )
           .maybeSingle(),
         supabase
@@ -256,7 +256,7 @@ function BillingPage() {
     <div className="space-y-8 reference-workspace billing-page">
       <PageHeader
         title="Billing and AI credits"
-        description="Your daily allowance, subscription credits and purchased top-ups are separate balances."
+        description="Your AI credits, outstanding usage balance and automatic repayment are tracked separately from advertising funds."
         actions={<div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link to="/wallet">Advertising funds</Link></Button><Button variant="ghost" asChild><Link to="/">Back to agent</Link></Button></div>}
       />
       {billing.isLoading ? (
@@ -267,7 +267,7 @@ function BillingPage() {
         </p>
       ) : (
         <>
-          <section className="grid gap-5 sm:grid-cols-3">
+          <section className="grid gap-5 sm:grid-cols-2 xl:grid-cols-4">
             <div className="border-b border-border/70 pb-4 sm:border-b-0 sm:border-r sm:pr-5">
               <p className="text-xs text-muted-foreground">Daily free credits</p>
               <p className="num mt-2 text-3xl font-semibold">
@@ -291,6 +291,17 @@ function BillingPage() {
               <p className="num mt-2 text-3xl font-semibold">{account?.purchased_credits ?? 0}</p>
               <p className="mt-1 text-xs text-muted-foreground">
                 Remain until consumed or adjusted
+              </p>
+            </div>
+            <div className="border-t border-border/70 pt-4 sm:col-span-2 xl:border-l xl:border-t-0 xl:pl-5">
+              <p className="text-xs text-muted-foreground">Outstanding AI usage balance</p>
+              <p className={`num mt-2 text-3xl font-semibold ${Number(account?.debt_credits ?? 0) > 0 ? "text-destructive" : ""}`}>
+                {account?.debt_credits ?? 0}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {Number(account?.debt_credits ?? 0) > 0
+                  ? "Automatically deducted from your next AI top-up or subscription credits."
+                  : "No unpaid AI usage. Advertising funds are kept separate."}
               </p>
             </div>
           </section>
