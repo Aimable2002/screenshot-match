@@ -142,6 +142,15 @@ const recordGrowthOutcomeSchema = z.object({
   confidence: z.number().min(0).max(1).default(0.7),
 });
 const pauseSchema = z.object({ campaignId: z.string().uuid() });
+const externalResearchSchema = z.object({
+  researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"]),
+  topic: z.string().trim().min(4).max(500),
+  location: z.string().trim().max(200).optional(),
+  competitors: z.array(z.string().trim().min(1).max(120)).max(8).optional(),
+  timeframe: z.enum(["last_30_days", "last_90_days", "last_year", "current"]).default("current"),
+  objective: z.string().trim().max(1000).optional(),
+  sourcePreference: z.enum(["balanced", "official_sources", "community_sources"]).default("balanced"),
+});
 const resumeSchema = z.object({ campaignId: z.string().uuid() });
 const imageSchema = z.object({
   prompt: z.string().min(10).max(4000),
@@ -207,6 +216,27 @@ const agentTools = [
       description:
         "Fetch current Meta campaign insights and reconcile provider spend into the advertising ledger. Use when the user asks for current or latest campaign results.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "research_external_market",
+      description: "Research current external evidence for marketing decisions: competitor offers and positioning, market trends, customer discussions and pain points, demand signals, pricing comparisons, and growth opportunities. Use whenever the answer depends on current external facts or competitor/customer/market evidence. Return findings with source URLs and dates; separate verified evidence from interpretation and hypotheses. Do not use for routine questions answerable from the business workspace alone.",
+      parameters: {
+        type: "object",
+        properties: {
+          researchType: { type: "string", enum: ["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"] },
+          topic: { type: "string", minLength: 4, maxLength: 500 },
+          location: { type: "string", maxLength: 200 },
+          competitors: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 8 },
+          timeframe: { type: "string", enum: ["last_30_days", "last_90_days", "last_year", "current"] },
+          objective: { type: "string", maxLength: 1000 },
+          sourcePreference: { type: "string", enum: ["balanced", "official_sources", "community_sources"] },
+        },
+        required: ["researchType", "topic"],
+        additionalProperties: false,
+      },
     },
   },
   {
@@ -528,6 +558,92 @@ async function openRouterCompletion(
     );
   }
 }
+
+type OpenRouterResearchResponse = {
+  id?: string;
+  model?: string;
+  output?: Array<{ type?: string; content?: Array<{ type?: string; text?: string; annotations?: unknown[] }> }>;
+  output_text?: string;
+  usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; cost?: number };
+};
+
+async function openRouterResearch(input: { key: string; prompt: string; inputRate: number; outputRate: number }) {
+  let response: Response;
+  try {
+    response = await fetch("https://openrouter.ai/api/v1/responses", {
+      method: "POST",
+      headers: {
+        Authorization: "Bearer " + input.key,
+        "Content-Type": "application/json",
+        ...(process.env["KALIZA_APP_URL"] ? { "HTTP-Referer": process.env["KALIZA_APP_URL"] } : {}),
+        "X-Title": "Kaliza Research",
+      },
+      body: JSON.stringify({
+        model: "openrouter/auto",
+        input: input.prompt,
+        max_output_tokens: 2400,
+        tools: [{
+          type: "openrouter:web_search",
+          parameters: { engine: "perplexity", max_results: 5, max_uses: 4, max_total_results: 16, search_context_size: "high" },
+        }],
+      }),
+      signal: AbortSignal.timeout(90000),
+    });
+  } catch {
+    throw new Error("External research did not return a confirmed result. Usage remains held for reconciliation.");
+  }
+  if (!response.ok) {
+    const detail = await response.text().catch(() => "");
+    console.error("OpenRouter research request failed", response.status, detail.slice(0, 500));
+    if (response.status >= 500) throw new Error("External research returned an uncertain provider error. Usage remains held for reconciliation.");
+    throw new Error("External research was rejected by the provider (" + response.status + ").");
+  }
+  let payload: OpenRouterResearchResponse;
+  try { payload = (await response.json()) as OpenRouterResearchResponse; }
+  catch { throw new Error("The research provider returned an unreadable result. Usage remains held for reconciliation."); }
+  const citations: Array<{ title: string; url: string; content?: string }> = [];
+  const textParts: string[] = [];
+  for (const item of payload.output ?? []) {
+    if (item.type !== "message") continue;
+    for (const part of item.content ?? []) {
+      if (part.type === "output_text" && part.text) textParts.push(part.text);
+      for (const raw of part.annotations ?? []) {
+        if (!raw || typeof raw !== "object") continue;
+        const annotation = raw as Record<string, unknown>;
+        const rawCitation = annotation["url_citation"];
+        if (!rawCitation || typeof rawCitation !== "object") continue;
+        const citation = rawCitation as Record<string, unknown>;
+        const url = typeof citation["url"] === "string" ? citation["url"] : "";
+        if (!url.startsWith("https://") && !url.startsWith("http://")) continue;
+        citations.push({
+          title: typeof citation["title"] === "string" ? citation["title"] : new URL(url).hostname,
+          url,
+          ...(typeof citation["content"] === "string" ? { content: citation["content"].slice(0, 1200) } : {}),
+        });
+      }
+    }
+  }
+  const findings = (textParts.join("\n\n") || payload.output_text || "").trim();
+  if (!findings) throw new Error("The research provider returned no usable findings.");
+  const uniqueCitations = Array.from(new Map(citations.map(x => [x.url, x])).values()).slice(0, 24);
+  const inputTokens = Number(payload.usage?.input_tokens ?? 0);
+  const outputTokens = Number(payload.usage?.output_tokens ?? 0);
+  const hasProviderCost = typeof payload.usage?.cost === "number" && payload.usage.cost >= 0;
+  const providerCost = hasProviderCost ? Number(payload.usage?.cost)
+    : (inputTokens * input.inputRate + outputTokens * input.outputRate) / 1_000_000 + 0.02;
+  return {
+    findings: findings.slice(0, 18000),
+    citations: uniqueCitations,
+    researchEngine: "OpenRouter web search / Perplexity",
+    _usage: {
+      providerCost, inputTokens, outputTokens, requestId: payload.id ?? null,
+      model: payload.model ?? "openrouter/auto",
+      costSource: hasProviderCost ? "provider" as const : "estimated" as const,
+      componentType: "external_research",
+    },
+  };
+}
+
 function completionUsage(payload: Completion, inputRate: number, outputRate: number) {
   const input = Number(payload.usage?.prompt_tokens ?? 0);
   const output = Number(payload.usage?.completion_tokens ?? 0);
@@ -595,6 +711,8 @@ async function executeAgentTool(input: {
   currency: string;
   embeddingModel: string;
   embeddingRate: number;
+  inputRate: number;
+  outputRate: number;
   idempotencyKey: string;
 }): Promise<Record<string, unknown>> {
   const {
@@ -609,8 +727,31 @@ async function executeAgentTool(input: {
     currency,
     embeddingModel,
     embeddingRate,
+    inputRate,
+    outputRate,
     idempotencyKey,
   } = input;
+  if (name === "research_external_market") {
+    const parsed = externalResearchSchema.parse(args);
+    const { data: businessContext } = await admin.from("businesses")
+      .select("name,business_type,description,location,website,products,pricing,target_customers,goals")
+      .eq("id", businessId).eq("owner_id", userId).maybeSingle();
+    const prompt = [
+      "You are Kaliza's external marketing research analyst. Use web search for evidence. Current date: " + new Date().toISOString().slice(0, 10) + ".",
+      "Research type: " + parsed.researchType,
+      "Research question: " + parsed.topic,
+      "Business context: " + JSON.stringify(businessContext ?? {}),
+      "Geography: " + (parsed.location || businessContext?.location || "Use the business location if known; otherwise state what geography can be verified."),
+      "Named competitors: " + ((parsed.competitors ?? []).join(", ") || "Identify relevant competitors; do not invent names."),
+      "Timeframe: " + parsed.timeframe,
+      "Decision objective: " + (parsed.objective || "Improve marketing strategy and creative decisions."),
+      "Source preference: " + parsed.sourcePreference,
+      "Research method: Search multiple distinct queries where useful. Prefer primary sources for company facts and pricing, credible industry sources for market data, and public customer discussions/reviews for customer voice. Check dates, distinguish current from historical evidence, and cross-check important claims.",
+      "Required output: executive summary; key findings; competitor comparison where relevant; customer pain points, demand signals or price/offer evidence where relevant; implications for this business; three practical marketing actions or experiments; limitations and unanswered questions; sources with title, publisher/domain, publication date when available, and direct URL.",
+      "Evidence rules: Cite factual claims. Label VERIFIED EVIDENCE, INTERPRETATION and HYPOTHESIS. Include date and geography for time-sensitive evidence. Never invent statistics, quotes, prices, sources or dates. State when evidence is weak. Search interest does not prove willingness to pay.",
+    ].join("\n\n");
+    return await openRouterResearch({ key: requiredEnv("OPENROUTER_API_KEY"), prompt, inputRate, outputRate });
+  }
   if (name === "get_shared_intelligence") {
     const { data: subscriptions, error: subscriptionError } = await admin
       .from("subscriptions")
@@ -2102,6 +2243,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               currency: config.currency,
               embeddingModel: String(config.ai_embedding_model),
               embeddingRate,
+              inputRate,
+              outputRate,
               idempotencyKey: eventKey,
             });
             if (output["_needsAttention"] === true) providerOutcomeUnknown = true;
@@ -2112,6 +2255,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
                   requestId?: string | null;
                   model?: string;
                   costSource?: "provider" | "estimated";
+                  outputTokens?: number;
+                  componentType?: string;
                 }
               | undefined;
             if (embeddingUsage) {
@@ -2120,11 +2265,11 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               if (embeddingUsage.costSource !== "provider") providerOutcomeUnknown = true;
               providerUsageDetails.push(
                 toJsonObject({
-                  component_type: "embedding",
+                  component_type: embeddingUsage.componentType ?? "embedding",
                   provider_model: embeddingUsage.model ?? config.ai_embedding_model,
                   provider_request_id: embeddingUsage.requestId ?? null,
                   input_tokens: Number(embeddingUsage.inputTokens ?? 0),
-                  output_tokens: 0,
+                  output_tokens: Number(embeddingUsage.outputTokens ?? 0),
                   provider_cost_usd: Number(embeddingUsage.providerCost ?? 0),
                   cost_source: embeddingUsage.costSource ?? "estimated",
                 }),
