@@ -176,6 +176,25 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
       console.error("Could not queue campaign monitoring", campaign.id, error.message);
   }
 
+  // Recover abandoned workers before claiming queued runs.
+  const { data: expiredRuns, error: expiredError } = await admin
+    .from("campaign_monitoring_runs")
+    .select("id")
+    .eq("status", "processing")
+    .lt("lease_expires_at", now.toISOString())
+    .limit(20);
+  if (expiredError) throw new Error("Expired campaign monitoring leases could not be recovered.");
+  for (const expired of expiredRuns ?? []) {
+    await admin.from("campaign_monitoring_runs").update({
+      status: "queued",
+      scheduled_at: now.toISOString(),
+      started_at: null,
+      lease_expires_at: null,
+      error_message: "Recovered after a background worker lease expired.",
+      updated_at: now.toISOString(),
+    }).eq("id", expired.id).eq("status", "processing");
+  }
+
   const { data: runs, error: runsError } = await admin
     .from("campaign_monitoring_runs")
     .select("id,campaign_id,business_id,user_id,scheduled_at")
