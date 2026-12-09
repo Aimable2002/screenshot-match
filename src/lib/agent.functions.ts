@@ -1401,8 +1401,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         status: "queued" as const,
       };
     } catch (error) {
-      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", data.requestId).eq("bucket_key", "agent");
-      await admin
+      const { data: failedBeforeStart } = await admin
         .from("agent_tasks")
         .update({
           status: "failed",
@@ -1411,12 +1410,27 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
           completed_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         })
-        .eq("id", data.requestId);
+        .eq("id", data.requestId)
+        .eq("status", "queued")
+        .select("id")
+        .maybeSingle();
+      if (failedBeforeStart) {
+        await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() })
+          .eq("request_id", data.requestId).eq("bucket_key", "agent");
+        return {
+          ok: false as const,
+          code: "dispatch" as const,
+          conversationId,
+          message: error instanceof Error ? error.message : "The agent could not be started.",
+        };
+      }
+      // A timeout can occur after Netlify has already accepted the background task.
+      // Keep polling rather than telling the owner it failed while a worker may be active.
       return {
-        ok: false as const,
-        code: "dispatch" as const,
+        ok: true as const,
         conversationId,
-        message: error instanceof Error ? error.message : "The agent could not be started.",
+        taskId: data.requestId,
+        status: "processing" as const,
       };
     }
   });
@@ -1505,21 +1519,26 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
       });
       return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "queued" as const };
     } catch (error) {
-      await admin.from("agent_tasks").update({
+      const { data: pausedBeforeStart } = await admin.from("agent_tasks").update({
         status: "paused",
         pause_reason: "worker_interruption",
         paused_at: new Date().toISOString(),
         error_code: "resume_dispatch",
         active_rate_limit_request_id: null,
         updated_at: new Date().toISOString(),
-      }).eq("id", task.id).eq("status", "queued");
-      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() })
-        .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent");
-      return {
-        ok: false as const,
-        code: "dispatch" as const,
-        message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused and can be resumed again.",
-      };
+      }).eq("id", task.id).eq("status", "queued").select("id").maybeSingle();
+      if (pausedBeforeStart) {
+        await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() })
+          .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent");
+        return {
+          ok: false as const,
+          code: "dispatch" as const,
+          message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused and can be resumed again.",
+        };
+      }
+      // Netlify may have accepted the task even though the dispatch response timed out.
+      // Leave the lease active and let the worker or stale-task recovery close it.
+      return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "processing" as const };
     }
   });
 
