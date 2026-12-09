@@ -2327,6 +2327,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           calls = assistant?.tool_calls ?? [];
           if (!calls.length) {
             reply = assistant?.content?.trim() ?? "";
+            await saveExecutionCheckpoint("final_ready");
             break;
           }
           messages.push({
