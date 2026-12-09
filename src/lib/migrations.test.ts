@@ -448,7 +448,7 @@ describe("operations migration contract", () => {
     expect(newTaskGate).toContain("new tasks require a positive balance and no outstanding debt");
     expect(newTaskGate).toContain("Existing in-flight tasks do not call this reservation RPC again");
     expect(newTaskGate).toContain("create or replace function public.kaliza_reserve_ai_credits");
-    expect(newTaskGate).not.toContain("kaliza_settle_ai_reservation");
+    expect(newTaskGate).not.toContain("kaliza_settle_ai_credits");
   });
 
 });
