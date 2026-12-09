@@ -294,8 +294,7 @@ export async function generateBusinessImage(input: {
       needsAttention = true;
     } else {
       const calculated = calculateCredits(providerCost, markup, creditValue);
-      actualCredits = Math.min(calculated, reservationCredits);
-      needsAttention = calculated > reservationCredits;
+      actualCredits = calculated;
       const { error: settleError } = await admin.rpc("kaliza_settle_ai_credits", {
         p_reservation_id: reservationId,
         p_actual_credits: actualCredits,
@@ -888,8 +887,7 @@ export async function processPendingVideoJobs(admin: ReturnType<typeof getAdminC
           Number(config.ai_retail_markup),
           Number(config.ai_credit_value_usd),
         );
-        actualCredits = Math.min(calculated, reservationCredits);
-        needsAttention = calculated > reservationCredits;
+        actualCredits = calculated;
         const { error: settleError } = await admin.rpc("kaliza_settle_ai_credits", {
           p_reservation_id: job.reservation_id,
           p_actual_credits: actualCredits,
