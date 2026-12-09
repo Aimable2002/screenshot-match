@@ -1,6 +1,7 @@
 import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
 import { processBusinessAgentRequest, type AgentRequest } from "../../src/lib/agent.functions";
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
+import { canAutomaticallyResumeTask, classifyRecoverableAgentError } from "../../src/lib/agent-task-recovery";
 
 export const config = { background: true };
 
@@ -66,15 +67,10 @@ export default async function processAgentTask(request: Request) {
     // succeeded. Keep credits/actions for reconciliation instead of falsely
     // marking the task failed or refunding it.
     const message = error instanceof Error ? error.message : "Unknown worker failure";
-    const lower = message.toLowerCase();
-    const pauseReason =
-      /\b402\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(lower) ? "provider_funding" :
-      /\b429\b|rate.?limit|too many requests|temporarily throttled/.test(lower) ? "provider_rate_limit" :
-      /\b5\d{2}\b|provider unavailable|service unavailable|temporarily unavailable/.test(lower) ? "provider_unavailable" :
-      /network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(lower) ? "network_interruption" : null;
+    const pauseReason = classifyRecoverableAgentError(message);
     const { data: runningToolEvent } = await admin.from("agent_task_events")
       .select("id").eq("task_id", payload.requestId).eq("status", "running").limit(1).maybeSingle();
-    const safelyResumable = Boolean(pauseReason) && !runningToolEvent;
+    const safelyResumable = canAutomaticallyResumeTask(pauseReason, runningToolEvent ? 1 : 0);
     const { error: taskUpdateError } = await admin
       .from("agent_tasks")
       .update(safelyResumable ? {
