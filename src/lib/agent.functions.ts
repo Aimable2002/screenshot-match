@@ -40,6 +40,11 @@ const resumeAgentTaskSchema = z.object({
   accessToken: z.string().min(20),
   taskId: z.string().uuid(),
 });
+const pausedAgentTaskLookupSchema = z.object({
+  accessToken: z.string().min(20),
+  businessId: z.string().uuid(),
+  conversationId: z.string().uuid(),
+});
 export type AgentRequest = z.infer<typeof agentSchema>;
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
@@ -1457,6 +1462,27 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
         message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused and can be resumed again.",
       };
     }
+  });
+
+export const getPausedBusinessAgentTask = createServerFn({ method: "POST" })
+  .inputValidator((value) => pausedAgentTaskLookupSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: business } = await admin.from("businesses")
+      .select("id").eq("id", data.businessId).eq("owner_id", user.id).maybeSingle();
+    if (!business) return null;
+    const { data: task, error } = await admin.from("agent_tasks")
+      .select("id,pause_reason,paused_at")
+      .eq("business_id", business.id)
+      .eq("user_id", user.id)
+      .eq("conversation_id", data.conversationId)
+      .eq("status", "paused")
+      .order("updated_at", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    if (error) throw new Error("Paused agent tasks could not be loaded.");
+    return task ? { id: task.id, pauseReason: task.pause_reason, pausedAt: task.paused_at } : null;
   });
 
 export const processBusinessAgentRequest = createServerFn({ method: "POST" })
