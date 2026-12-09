@@ -72,9 +72,12 @@ export default async function processAgentTask(request: Request) {
       /\b429\b|rate.?limit|too many requests|temporarily throttled/.test(lower) ? "provider_rate_limit" :
       /\b5\d{2}\b|provider unavailable|service unavailable|temporarily unavailable/.test(lower) ? "provider_unavailable" :
       /network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(lower) ? "network_interruption" : null;
+    const { data: runningToolEvent } = await admin.from("agent_task_events")
+      .select("id").eq("task_id", payload.requestId).eq("status", "running").limit(1).maybeSingle();
+    const safelyResumable = Boolean(pauseReason) && !runningToolEvent;
     const { error: taskUpdateError } = await admin
       .from("agent_tasks")
-      .update(pauseReason ? {
+      .update(safelyResumable ? {
         status: "paused",
         pause_reason: pauseReason,
         paused_at: completedAt,
