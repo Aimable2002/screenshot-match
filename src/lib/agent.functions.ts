@@ -13,6 +13,7 @@ import { notifyKalizaUser } from "./notifications.server";
 import { formatMoney } from "./finance";
 import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
 import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
+import { classifyRecoverableAgentError, restoreAgentCheckpoint } from "./agent-task-recovery";
 
 const manageConversationSchema = z.object({
   accessToken: z.string().min(20),
@@ -645,22 +646,6 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
       componentType: "external_research",
     },
   };
-}
-
-function classifyRecoverableAgentError(message: string):
-  | "provider_funding"
-  | "provider_rate_limit"
-  | "provider_unavailable"
-  | "network_interruption"
-  | "recoverable_tool_error"
-  | null {
-  const value = message.toLowerCase();
-  if (/reserved credits remain held|did not confirm whether|unreadable response|outcome unknown/.test(value)) return null;
-  if (/\b402\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(value)) return "provider_funding";
-  if (/\b429\b|rate.?limit|too many requests|temporarily throttled/.test(value)) return "provider_rate_limit";
-  if (/\b5\d{2}\b|provider unavailable|service unavailable|temporarily unavailable/.test(value)) return "provider_unavailable";
-  if (/network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(value)) return "network_interruption";
-  return null;
 }
 
 function completionUsage(payload: Completion, inputRate: number, outputRate: number) {
@@ -1909,12 +1894,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       ...history,
       { role: "user", content: latestUserMessage.content },
     ].slice(-(Number(config.agent_max_conversation_messages) + 2));
-    const savedCheckpoint = existingTask?.execution_checkpoint && typeof existingTask.execution_checkpoint === "object"
-      ? existingTask.execution_checkpoint as Record<string, unknown>
-      : {};
-    let messages: Record<string, unknown>[] = Array.isArray(savedCheckpoint.messages)
-      ? savedCheckpoint.messages as Record<string, unknown>[]
-      : baseMessages;
+    const savedCheckpoint = restoreAgentCheckpoint(existingTask?.execution_checkpoint, baseMessages);
+    let messages: Record<string, unknown>[] = savedCheckpoint.messages;
     const estimatedInputTokens = Math.max(
       1,
       Math.ceil(messages.reduce((sum, m) => sum + String(m["content"] ?? "").length, 0) / 4),
@@ -2072,17 +2053,17 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       .update({ reservation_id: reservationId })
       .eq("id", data.requestId);
 
-    const toolResults: JsonObject[] = Array.isArray(savedCheckpoint.toolResults) ? savedCheckpoint.toolResults as JsonObject[] : [];
-    const toolCallsLog: JsonObject[] = Array.isArray(savedCheckpoint.toolCallsLog) ? savedCheckpoint.toolCallsLog as JsonObject[] : [];
-    let totalInputTokens = Number(savedCheckpoint.totalInputTokens ?? 0);
-    let totalOutputTokens = Number(savedCheckpoint.totalOutputTokens ?? 0);
-    let totalProviderCost = Number(savedCheckpoint.totalProviderCost ?? 0);
-    let providerOutcomeUnknown = savedCheckpoint.providerOutcomeUnknown === true;
-    const providerUsageDetails: JsonObject[] = Array.isArray(savedCheckpoint.providerUsageDetails) ? savedCheckpoint.providerUsageDetails as JsonObject[] : [];
-    let firstProviderRequestId: string | null = typeof savedCheckpoint.firstProviderRequestId === "string" ? savedCheckpoint.firstProviderRequestId : null;
-    let lastModel = typeof savedCheckpoint.lastModel === "string" ? savedCheckpoint.lastModel : "openrouter/auto";
-    let reply = typeof savedCheckpoint.reply === "string" ? savedCheckpoint.reply : "";
-    let executionStage = typeof savedCheckpoint.stage === "string" ? savedCheckpoint.stage : "prepare";
+    const toolResults: JsonObject[] = savedCheckpoint.toolResults as JsonObject[];
+    const toolCallsLog: JsonObject[] = savedCheckpoint.toolCallsLog as JsonObject[];
+    let totalInputTokens = savedCheckpoint.totalInputTokens;
+    let totalOutputTokens = savedCheckpoint.totalOutputTokens;
+    let totalProviderCost = savedCheckpoint.totalProviderCost;
+    let providerOutcomeUnknown = savedCheckpoint.providerOutcomeUnknown;
+    const providerUsageDetails: JsonObject[] = savedCheckpoint.providerUsageDetails as JsonObject[];
+    let firstProviderRequestId: string | null = savedCheckpoint.firstProviderRequestId;
+    let lastModel = savedCheckpoint.lastModel;
+    let reply = savedCheckpoint.reply;
+    let executionStage = savedCheckpoint.stage;
     const saveExecutionCheckpoint = async (stage = executionStage) => {
       executionStage = stage;
       const checkpoint = {
