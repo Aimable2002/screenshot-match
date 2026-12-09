@@ -137,11 +137,11 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
 
   const { data: config, error: configError } = await admin
     .from("platform_config")
-    .select("meta_execution_enabled,campaign_agent_monitor_interval_hours,currency,currency_precision")
+    .select("meta_execution_enabled,agent_enabled,campaign_agent_monitor_interval_hours,currency,currency_precision")
     .eq("id", true)
     .single();
   if (configError || !config) throw new Error("Campaign agent monitoring configuration is unavailable.");
-  if (!config.meta_execution_enabled) return { queued: 0, completed: 0, paused: 0, skipped: true as const };
+  if (!config.meta_execution_enabled || !config.agent_enabled) return { queued: 0, completed: 0, paused: 0, skipped: true as const };
 
   const now = new Date();
   const intervalHours = Math.max(1, Math.min(168, Number(config.campaign_agent_monitor_interval_hours ?? 6)));
