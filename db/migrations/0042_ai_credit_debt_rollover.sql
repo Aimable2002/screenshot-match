@@ -77,34 +77,6 @@ revoke all on function public.kaliza_recover_ai_credit_debt(uuid, uuid)
 grant execute on function public.kaliza_recover_ai_credit_debt(uuid, uuid)
   to service_role;
 
--- A task that is already running may create debt at settlement. New tasks wait until
--- a later AI credit top-up or subscription grant clears that debt.
-create or replace function public.kaliza_block_new_ai_tasks_with_debt()
-returns trigger
-language plpgsql
-security invoker
-set search_path = public
-as $$
-declare outstanding bigint;
-begin
-  select debt_credits into outstanding
-  from public.ai_credit_accounts
-  where user_id = new.user_id
-  for update;
-
-  if coalesce(outstanding, 0) > 0 then
-    raise exception 'outstanding AI credit debt';
-  end if;
-
-  return new;
-end;
-$$;
-
-drop trigger if exists ai_credit_reservations_debt_guard on public.ai_credit_reservations;
-create trigger ai_credit_reservations_debt_guard
-before insert on public.ai_credit_reservations
-for each row execute function public.kaliza_block_new_ai_tasks_with_debt();
-
 -- Replace the original settlement routine so actual usage can exceed the reservation.
 -- Reserved buckets are consumed first; any remainder is recorded as account debt.
 create or replace function public.kaliza_settle_ai_credits(
