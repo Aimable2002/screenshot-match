@@ -410,7 +410,7 @@ describe("operations migration contract", () => {
     expect(reservation).toContain("kaliza_extend_ai_reservation");
     expect(reservation).toContain("least(p_requested_credits, available)");
     expect(agent).toContain("while (true)");
-    expect(agent).toContain("kaliza_extend_ai_reservation");
+    expect(agent).toContain("p_actual_credits: calculatedCredits");
     expect(agent).not.toContain("maxTokensPerCall");
     expect(agent).not.toContain("max_uses");
     expect(agent).not.toContain("max_total_results");
