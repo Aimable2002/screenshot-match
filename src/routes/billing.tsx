@@ -296,7 +296,7 @@ function BillingPage() {
             <div className="border-t border-border/70 pt-4 sm:col-span-2 xl:border-l xl:border-t-0 xl:pl-5">
               <p className="text-xs text-muted-foreground">Outstanding AI usage balance</p>
               <p className={`num mt-2 text-3xl font-semibold ${Number(account?.debt_credits ?? 0) > 0 ? "text-destructive" : ""}`}>
-                {account?.debt_credits ?? 0}
+                -{account?.debt_credits ?? 0}
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {Number(account?.debt_credits ?? 0) > 0
