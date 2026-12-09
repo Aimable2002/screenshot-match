@@ -216,6 +216,7 @@ const platformConfigSchema = tokenSchema.extend({
   campaign_optimizer_default_cooldown_hours: z.number().int().min(1).max(168),
   campaign_optimizer_default_min_results: z.number().int().positive(),
   meta_sync_interval_minutes: z.number().int().min(5).max(1440),
+  campaign_agent_monitor_interval_hours: z.number().int().min(1).max(168),
   meta_currency_minor_unit_factor: z.number().int().positive(),
   image_default_model: z.string().min(3).nullable(),
   image_generation_max_reservation_credits: z.number().int().positive(),
