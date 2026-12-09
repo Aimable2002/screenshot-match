@@ -54,6 +54,7 @@ const allMigrations = [
   "0047_idempotent_agent_task_credit_reservation.sql",
   "0048_resume_unstarted_agent_tasks.sql",
   "0049_serialize_agent_task_credit_reservations.sql",
+  "0050_agent_task_resume_rate_limit_leases.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -445,6 +446,9 @@ describe("operations migration contract", () => {
     expect(workspace).toContain("Continue task");
     expect(workerRecovery).toContain('status: "paused"');
     expect(workerRecovery).toContain('status: "needs_attention"');
+    expect(workerRecovery).toContain("active_rate_limit_request_id");
+    expect(agent).toContain("rateLimitRequestId");
+    expect(worker).toContain("payload.rateLimitRequestId");
     expect(worker).toContain('status: "paused"');
   });
 
