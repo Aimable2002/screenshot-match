@@ -105,6 +105,7 @@ type Config = {
   campaign_optimizer_default_cooldown_hours: number;
   campaign_optimizer_default_min_results: number;
   meta_sync_interval_minutes: number;
+  campaign_agent_monitor_interval_hours: number;
   meta_currency_minor_unit_factor: number;
   image_default_model: string | null;
   image_generation_max_reservation_credits: number;
@@ -490,6 +491,7 @@ function AdminPage() {
   const [optimizerMinResults, setOptimizerMinResults] = useState("1");
   const [metaFactor, setMetaFactor] = useState("100");
   const [metaSyncInterval, setMetaSyncInterval] = useState("15");
+  const [campaignAgentMonitorHours, setCampaignAgentMonitorHours] = useState("6");
   const [agentEnabled, setAgentEnabled] = useState(false);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
@@ -535,6 +537,7 @@ function AdminPage() {
     setOptimizerMinResults(String(c.campaign_optimizer_default_min_results));
     setMetaFactor(String(c.meta_currency_minor_unit_factor));
     setMetaSyncInterval(String(c.meta_sync_interval_minutes));
+    setCampaignAgentMonitorHours(String(c.campaign_agent_monitor_interval_hours ?? 6));
     setImageModel(c.image_default_model ?? "");
     setVideoModel(c.video_default_model ?? "");
     setVideoDuration(String(c.video_default_duration_seconds));
@@ -717,7 +720,10 @@ function AdminPage() {
         videoSeconds > 300 ||
         !Number.isInteger(Number(metaSyncInterval)) ||
         Number(metaSyncInterval) < 5 ||
-        Number(metaSyncInterval) > 1440
+        Number(metaSyncInterval) > 1440 ||
+        !Number.isInteger(Number(campaignAgentMonitorHours)) ||
+        Number(campaignAgentMonitorHours) < 1 ||
+        Number(campaignAgentMonitorHours) > 168
       )
         throw new Error("Image/video credit reservations or video duration are invalid.");
       if (
@@ -779,6 +785,7 @@ function AdminPage() {
           campaign_optimizer_default_cooldown_hours: optCooldown,
           campaign_optimizer_default_min_results: optResults,
           meta_sync_interval_minutes: Number(metaSyncInterval),
+          campaign_agent_monitor_interval_hours: Number(campaignAgentMonitorHours),
           meta_currency_minor_unit_factor: metaUnit,
           image_default_model: imageModel.trim() || null,
           image_generation_max_reservation_credits: imageMax,
@@ -1229,6 +1236,18 @@ function AdminPage() {
                   value={optimizerMinResults}
                   onChange={(e) => setOptimizerMinResults(e.target.value)}
                 />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="campaign-agent-monitor-hours">AI campaign analysis interval (hours)</Label>
+                <Input
+                  id="campaign-agent-monitor-hours"
+                  type="number"
+                  min="1"
+                  max="168"
+                  value={campaignAgentMonitorHours}
+                  onChange={(e) => setCampaignAgentMonitorHours(e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">How often Kaliza's agent analyzes each running campaign for performance changes, learning and budget-protection interventions.</p>
               </div>
               <div className="space-y-2">
                 <Label htmlFor="meta-sync-interval">Meta reporting interval (minutes)</Label>
