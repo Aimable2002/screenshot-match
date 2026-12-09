@@ -1821,16 +1821,13 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           completed_at: new Date().toISOString(),
         })
         .eq("id", data.requestId);
-      const reservationMessage = reserveError?.message?.toLowerCase() ?? "";
-      const insufficient = reservationMessage.includes("insufficient") || reservationMessage.includes("outstanding ai credit debt");
+      const insufficient = reserveError?.message?.toLowerCase().includes("insufficient") ?? false;
       return {
         ok: false as const,
         code: insufficient ? ("insufficient_credits" as const) : ("credit_reservation" as const),
         conversationId,
         message: insufficient
-          ? reservationMessage.includes("outstanding ai credit debt")
-          ? "Your previous AI task used more credits than were available. Your next AI credit top-up or subscription credit grant will automatically clear the outstanding balance."
-          : "You've used your available AI credits. Add credits or wait for your daily allowance to reset."
+          ? "AI credits could not be reserved. Please try again; the agent can still run when your balance is zero."
           : "AI credits could not be reserved safely. Please try again.",
       };
     }
