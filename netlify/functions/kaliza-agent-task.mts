@@ -60,12 +60,28 @@ export default async function processAgentTask(request: Request) {
     // An unexpected exception can happen after a provider or Meta action has
     // succeeded. Keep credits/actions for reconciliation instead of falsely
     // marking the task failed or refunding it.
+    const message = error instanceof Error ? error.message : "Unknown worker failure";
+    const lower = message.toLowerCase();
+    const pauseReason =
+      /\b402\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(lower) ? "provider_funding" :
+      /\b429\b|rate.?limit|too many requests|temporarily throttled/.test(lower) ? "provider_rate_limit" :
+      /\b(502|503|504)\b|provider unavailable|service unavailable|temporarily unavailable/.test(lower) ? "provider_unavailable" :
+      /network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(lower) ? "network_interruption" : null;
     const { error: taskUpdateError } = await admin
       .from("agent_tasks")
-      .update({
+      .update(pauseReason ? {
+        status: "paused",
+        pause_reason: pauseReason,
+        paused_at: completedAt,
+        error_code: "worker_paused_" + pauseReason,
+        completed_at: null,
+        lease_expires_at: null,
+        updated_at: completedAt,
+      } : {
         status: "needs_attention",
         error_code: "worker_unhandled",
         completed_at: completedAt,
+        lease_expires_at: null,
         updated_at: completedAt,
       })
       .eq("id", payload.requestId)
