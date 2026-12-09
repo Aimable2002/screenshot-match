@@ -11,6 +11,13 @@ import { PageHeader } from "@/components/app/kit";
 import { supabase } from "@/lib/supabase";
 import { startPhoneVerification, verifyPhoneNumber } from "@/lib/phone-verification.functions";
 
+type CampaignPermission = {
+  businessId: string;
+  businessName: string;
+  monitoringEnabled: boolean;
+  allowAgentPause: boolean;
+};
+
 type Preferences = {
   lowBalance: boolean;
   campaignUpdates: boolean;
@@ -51,6 +58,7 @@ function SettingsPage() {
   const [challengeId, setChallengeId] = useState<string | null>(null);
   const [verificationCode, setVerificationCode] = useState("");
   const [preferences, setPreferences] = useState<Preferences>(defaults);
+  const [campaignPermissions, setCampaignPermissions] = useState<CampaignPermission[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
@@ -59,18 +67,36 @@ function SettingsPage() {
   useEffect(() => {
     let mounted = true;
     void (async () => {
-      const [{ data }, stored] = await Promise.all([
+      const [{ data }, stored, businessRows] = await Promise.all([
         supabase.auth.getUser(),
         supabase
           .from("notification_preferences")
           .select("low_balance,campaign_updates,payment_updates,in_app_enabled,sms_enabled")
           .maybeSingle(),
+        supabase.from("businesses").select("id,name").order("created_at", { ascending: true }),
       ]);
       if (!mounted) return;
       setName(String(data.user?.user_metadata?.["full_name"] ?? ""));
       setPhone(String(data.user?.phone ?? ""));
       setVerifiedPhone(String(data.user?.phone ?? ""));
       setPhoneVerified(Boolean(data.user?.phone_confirmed_at));
+      const ownedBusinesses = businessRows.data ?? [];
+      const businessIds = ownedBusinesses.map((business) => business.id);
+      const { data: permissionRows } = businessIds.length
+        ? await supabase
+            .from("campaign_agent_permissions")
+            .select("business_id,monitoring_enabled,allow_agent_pause")
+            .in("business_id", businessIds)
+        : { data: [] as { business_id: string; monitoring_enabled: boolean; allow_agent_pause: boolean }[] };
+      setCampaignPermissions(ownedBusinesses.map((business) => {
+        const permission = permissionRows?.find((row) => row.business_id === business.id);
+        return {
+          businessId: business.id,
+          businessName: business.name,
+          monitoringEnabled: permission?.monitoring_enabled ?? true,
+          allowAgentPause: permission?.allow_agent_pause ?? true,
+        };
+      }));
       if (stored.data)
         setPreferences({
           lowBalance: stored.data.low_balance,
@@ -162,7 +188,23 @@ function SettingsPage() {
       setSaving(false);
       return;
     }
-    setNotice("Your account details and notification preferences have been saved.");
+    const { error: permissionsError } = await supabase
+      .from("campaign_agent_permissions")
+      .upsert(
+        campaignPermissions.map((permission) => ({
+          business_id: permission.businessId,
+          monitoring_enabled: permission.monitoringEnabled,
+          allow_agent_pause: permission.allowAgentPause,
+          updated_at: new Date().toISOString(),
+        })),
+        { onConflict: "business_id" },
+      );
+    if (permissionsError) {
+      setError("Notification preferences were saved, but campaign agent permissions could not be saved.");
+      setSaving(false);
+      return;
+    }
+    setNotice("Your account details, notifications and agent permissions have been saved.");
     setSaving(false);
   }
 
@@ -269,6 +311,33 @@ function SettingsPage() {
             )}
           </div>
         </div>
+      </section>
+      <section className="space-y-5">
+        <div>
+          <h2 className="font-semibold">Agent permissions</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Choose what Kaliza may do automatically for each business. Campaign pausing is enabled by default to protect your remaining advertising budget. Resuming campaigns and changing budgets or strategy still require your approval.
+          </p>
+        </div>
+        {campaignPermissions.length ? campaignPermissions.map((permission) => (
+          <div key={permission.businessId} className="space-y-4 rounded-xl border border-border/70 p-4">
+            <h3 className="text-sm font-semibold">{permission.businessName}</h3>
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">Monitor running campaigns</p>
+                <p className="mt-1 text-xs text-muted-foreground">Let Kaliza periodically analyze campaign delivery and performance.</p>
+              </div>
+              <Switch checked={permission.monitoringEnabled} onCheckedChange={(checked) => setCampaignPermissions((current) => current.map((item) => item.businessId === permission.businessId ? { ...item, monitoringEnabled: checked } : item))} aria-label={`Monitor campaigns for ${permission.businessName}`} disabled={loading} />
+            </div>
+            <div className="flex items-center justify-between gap-4 border-t border-border/60 pt-4">
+              <div>
+                <p className="text-sm font-medium">Pause failing campaigns automatically</p>
+                <p className="mt-1 text-xs text-muted-foreground">Allow Kaliza to pause a campaign when evidence indicates continued spending may waste your budget.</p>
+              </div>
+              <Switch checked={permission.allowAgentPause} onCheckedChange={(checked) => setCampaignPermissions((current) => current.map((item) => item.businessId === permission.businessId ? { ...item, allowAgentPause: checked } : item))} aria-label={`Allow automatic campaign pausing for ${permission.businessName}`} disabled={loading || !permission.monitoringEnabled} />
+            </div>
+          </div>
+        )) : <p className="text-sm text-muted-foreground">Create a business profile to configure its campaign agent permissions.</p>}
       </section>
       <section className="space-y-5">
         <div>
