@@ -587,12 +587,12 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
       signal: AbortSignal.timeout(90000),
     });
   } catch {
-    throw new Error("External research did not return a confirmed result. Usage remains held for reconciliation.");
+    throw new Error("Network interruption: external research did not return a response; usage may need reconciliation.");
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     console.error("OpenRouter research request failed", response.status, detail.slice(0, 500));
-    if (response.status >= 500) throw new Error("External research returned an uncertain provider error. Usage remains held for reconciliation.");
+    if (response.status >= 500) throw new Error("External research provider is temporarily unavailable (" + response.status + ").");
     throw new Error("External research was rejected by the provider (" + response.status + ").");
   }
   let payload: OpenRouterResearchResponse;
