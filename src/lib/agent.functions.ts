@@ -2305,11 +2305,17 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
             );
             if (indexError) console.warn("Business fact embedding could not be saved", indexError);
           } catch (indexError) {
+            const indexErrorMessage = indexError instanceof Error ? indexError.message : "Business fact embedding failed";
+            const recoverableIndexError = classifyRecoverableAgentError(indexErrorMessage);
+            if (recoverableIndexError) {
+              if (recoverableIndexError === "network_interruption") providerOutcomeUnknown = true;
+              throw indexError;
+            }
             providerOutcomeUnknown = true;
             await recordOpenRouterHealth(
               admin,
               "degraded",
-              indexError instanceof Error ? indexError.message : "Business fact embedding failed",
+              indexErrorMessage,
             );
             console.warn(
               "Business fact indexing deferred; reservation held for reconciliation",
@@ -2321,6 +2327,12 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         await saveExecutionCheckpoint("model_loop");
         }
       } catch (memoryError) {
+        const memoryErrorMessage = memoryError instanceof Error ? memoryError.message : "Semantic business memory retrieval failed";
+        const recoverableMemoryError = classifyRecoverableAgentError(memoryErrorMessage);
+        if (recoverableMemoryError) {
+          if (recoverableMemoryError === "network_interruption") providerOutcomeUnknown = true;
+          throw memoryError;
+        }
         providerOutcomeUnknown = true;
         console.warn(
           "Semantic business memory retrieval fell back to recent facts; reservation held for reconciliation",
