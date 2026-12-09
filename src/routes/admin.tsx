@@ -1017,8 +1017,8 @@ function AdminPage() {
             <p className="text-xs text-muted-foreground">
               AI usage is charged from provider-reported costs multiplied by the retail markup.
               Requests without a confirmed provider cost are held for reconciliation. Daily reset uses this server timezone, never the browser
-              timezone. Embedding models must return 1536-dimensional vectors for the current vector
-              index.
+              timezone. Kaliza discovers and pins a compatible OpenRouter embedding model automatically
+              so stored business memory remains in one consistent vector space.
             </p>
           </section>
 
