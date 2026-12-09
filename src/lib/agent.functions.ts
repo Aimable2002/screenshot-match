@@ -36,6 +36,10 @@ const agentSchema = z.object({
   conversationId: z.string().uuid().nullable().optional(),
   messages: z.array(messageSchema).min(1).max(16),
 });
+const resumeAgentTaskSchema = z.object({
+  accessToken: z.string().min(20),
+  taskId: z.string().uuid(),
+});
 export type AgentRequest = z.infer<typeof agentSchema>;
 type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 type JsonObject = { [key: string]: JsonValue };
@@ -1401,6 +1405,60 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         code: "dispatch" as const,
         conversationId,
         message: error instanceof Error ? error.message : "The agent could not be started.",
+      };
+    }
+  });
+
+export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
+  .inputValidator((value) => resumeAgentTaskSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: task, error: taskError } = await admin
+      .from("agent_tasks")
+      .select("id,request_id,business_id,user_id,conversation_id,input_text,status")
+      .eq("id", data.taskId)
+      .eq("user_id", user.id)
+      .maybeSingle();
+    if (taskError || !task)
+      return { ok: false as const, code: "not_found" as const, message: "This task is not available to your account." };
+    const { data: business } = await admin.from("businesses")
+      .select("id").eq("id", task.business_id).eq("owner_id", user.id).maybeSingle();
+    if (!business)
+      return { ok: false as const, code: "forbidden" as const, message: "This task does not belong to the selected business." };
+    if (task.status === "queued" || task.status === "processing")
+      return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: task.status };
+    if (task.status !== "paused")
+      return { ok: false as const, code: "not_resumable" as const, message: "This task is not waiting to resume." };
+
+    const { error: queueError } = await admin.rpc("kaliza_queue_agent_task_resume", {
+      p_task_id: task.id,
+      p_user_id: user.id,
+    });
+    if (queueError)
+      return { ok: false as const, code: "resume_failed" as const, message: queueError.message };
+
+    try {
+      await dispatchAgentTask({
+        accessToken: data.accessToken,
+        requestId: task.request_id,
+        businessId: task.business_id,
+        conversationId: task.conversation_id,
+        messages: [{ role: "user", content: task.input_text }],
+      });
+      return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "queued" as const };
+    } catch (error) {
+      await admin.from("agent_tasks").update({
+        status: "paused",
+        pause_reason: "worker_interruption",
+        paused_at: new Date().toISOString(),
+        error_code: "resume_dispatch",
+        updated_at: new Date().toISOString(),
+      }).eq("id", task.id).eq("status", "queued");
+      return {
+        ok: false as const,
+        code: "dispatch" as const,
+        message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused and can be resumed again.",
       };
     }
   });
