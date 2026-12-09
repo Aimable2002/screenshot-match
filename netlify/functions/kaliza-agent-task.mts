@@ -24,6 +24,7 @@ export default async function processAgentTask(request: Request) {
 
   const admin = getAdminClient();
   const completedAt = new Date().toISOString();
+  let releaseRateLimitLease = true;
 
   try {
     const result = await processBusinessAgentRequest({ data: payload });
@@ -33,23 +34,27 @@ export default async function processAgentTask(request: Request) {
         businessId: payload.businessId,
         code: result.code,
       });
-      // The agent service may already have finalized the task. Only transition a
-      // still-processing task so a terminal state is never overwritten.
-      const { error } = await admin
-        .from("agent_tasks")
-        .update({
-          status: "failed",
-          error_code: result.code,
-          completed_at: completedAt,
-          updated_at: completedAt,
-        })
-        .eq("id", payload.requestId)
-        .in("status", ["queued", "processing"]);
-      if (error) {
-        console.error("Could not persist failed agent task state", {
-          requestId: payload.requestId,
-          error: error.message,
-        });
+      if (result.code === "processing") {
+        // Another worker owns the active lease. Do not fail its task or release
+        // its business concurrency slot.
+        releaseRateLimitLease = false;
+      } else if (result.code !== "paused") {
+        const { error } = await admin
+          .from("agent_tasks")
+          .update({
+            status: "failed",
+            error_code: result.code,
+            completed_at: completedAt,
+            updated_at: completedAt,
+          })
+          .eq("id", payload.requestId)
+          .in("status", ["queued", "processing"]);
+        if (error) {
+          console.error("Could not persist failed agent task state", {
+            requestId: payload.requestId,
+            error: error.message,
+          });
+        }
       }
     }
   } catch (error) {
@@ -93,12 +98,14 @@ export default async function processAgentTask(request: Request) {
       });
     }
   } finally {
-    const { error: rateLimitUpdateError } = await admin
-      .from("business_rate_limit_events")
-      .update({ completed_at: new Date().toISOString() })
-      .eq("request_id", payload.requestId)
-      .eq("bucket_key", "agent")
-      .is("completed_at", null);
+    const { error: rateLimitUpdateError } = releaseRateLimitLease
+      ? await admin
+          .from("business_rate_limit_events")
+          .update({ completed_at: new Date().toISOString() })
+          .eq("request_id", payload.requestId)
+          .eq("bucket_key", "agent")
+          .is("completed_at", null)
+      : { error: null };
     if (rateLimitUpdateError) {
       console.error("Could not close agent rate-limit event", {
         requestId: payload.requestId,
