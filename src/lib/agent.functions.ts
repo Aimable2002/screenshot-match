@@ -2190,6 +2190,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         );
         totalInputTokens += embedded.inputTokens;
         totalProviderCost += embedded.providerCost;
+        if (embedded.costSource !== "provider") providerOutcomeUnknown = true;
         providerUsageDetails.push(
           toJsonObject({
             component_type: "embedding",
@@ -2269,6 +2270,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               .eq("business_id", business.id);
             totalProviderCost += factEmbedding.providerCost;
             totalInputTokens += factEmbedding.inputTokens;
+            if (factEmbedding.costSource !== "provider") providerOutcomeUnknown = true;
             providerUsageDetails.push(
               toJsonObject({
                 component_type: "embedding_backfill",
