@@ -2194,40 +2194,54 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           memoryError instanceof Error ? memoryError.message : "Embedding retrieval failed",
         );
       }
-      while (true) {
-        await saveExecutionCheckpoint("model_loop");
-        const completion = await openRouterCompletion(openRouterKey, messages, true);
-        await recordOpenRouterHealth(admin, "healthy");
-        const usage = completionUsage(completion, inputRate, outputRate);
-        if (!usage.known) providerOutcomeUnknown = true;
-        totalInputTokens += usage.input;
-        totalOutputTokens += usage.output;
-        totalProviderCost += usage.cost;
-        firstProviderRequestId = firstProviderRequestId ?? completion.id ?? null;
-        lastModel = completion.model ?? lastModel;
-        providerUsageDetails.push(
-          toJsonObject({
-            component_type: "completion",
-            provider_model: completion.model ?? "openrouter/auto",
-            provider_request_id: completion.id ?? null,
-            input_tokens: usage.input,
-            output_tokens: usage.output,
-            provider_cost_usd: usage.cost,
-            cost_source: usage.costSource,
-          }),
-        );
-        const assistant = completion.choices?.[0]?.message;
-        const calls = assistant?.tool_calls ?? [];
+      const lastToolBatchIndex = messages.reduce((found, message, index) =>
+        message.role === "assistant" && Array.isArray(message.tool_calls) ? index : found, -1);
+      let pendingToolCalls: ToolCall[] = [];
+      if (lastToolBatchIndex >= 0) {
+        const lastAssistant = messages[lastToolBatchIndex] as { tool_calls?: ToolCall[] };
+        const answeredToolIds = new Set(messages.slice(lastToolBatchIndex + 1)
+          .filter((message) => message.role === "tool")
+          .map((message) => String(message.tool_call_id)));
+        pendingToolCalls = (lastAssistant.tool_calls ?? []).filter((call) => !answeredToolIds.has(call.id));
+      }
+      while (executionStage !== "final_ready") {
+        let calls = pendingToolCalls;
+        pendingToolCalls = [];
         if (!calls.length) {
-          reply = assistant?.content?.trim() ?? "";
-          break;
+          await saveExecutionCheckpoint("model_loop");
+          const completion = await openRouterCompletion(openRouterKey, messages, true);
+          await recordOpenRouterHealth(admin, "healthy");
+          const usage = completionUsage(completion, inputRate, outputRate);
+          if (!usage.known) providerOutcomeUnknown = true;
+          totalInputTokens += usage.input;
+          totalOutputTokens += usage.output;
+          totalProviderCost += usage.cost;
+          firstProviderRequestId = firstProviderRequestId ?? completion.id ?? null;
+          lastModel = completion.model ?? lastModel;
+          providerUsageDetails.push(
+            toJsonObject({
+              component_type: "completion",
+              provider_model: completion.model ?? "openrouter/auto",
+              provider_request_id: completion.id ?? null,
+              input_tokens: usage.input,
+              output_tokens: usage.output,
+              provider_cost_usd: usage.cost,
+              cost_source: usage.costSource,
+            }),
+          );
+          const assistant = completion.choices?.[0]?.message;
+          calls = assistant?.tool_calls ?? [];
+          if (!calls.length) {
+            reply = assistant?.content?.trim() ?? "";
+            break;
+          }
+          messages.push({
+            role: "assistant",
+            content: assistant?.content ?? null,
+            tool_calls: calls,
+          });
+          await saveExecutionCheckpoint("model_loop");
         }
-        messages.push({
-          role: "assistant",
-          content: assistant?.content ?? null,
-          tool_calls: calls,
-        });
-        await saveExecutionCheckpoint("model_loop");
         for (const call of calls) {
           const eventKey = "agent:" + data.requestId + ":" + call.id;
           const { data: existingEvent } = await admin
@@ -2247,6 +2261,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               name: call.function.name,
               content: JSON.stringify(output),
             });
+            await saveExecutionCheckpoint("model_loop");
             continue;
           }
           let parsedArgs: unknown = {};
@@ -2392,6 +2407,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     }
 
     await saveExecutionCheckpoint("final_ready");
+    await saveExecutionCheckpoint("final_ready");
     if (!reply) {
       if (toolResults.length)
         reply = toolResults
@@ -2406,23 +2422,31 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       }
     }
 
-    const { data: assistantMessage, error: assistantError } = await admin
+    const { data: existingAssistantMessage } = await admin
       .from("business_messages")
-      .insert({
-        conversation_id: conversationId,
-        business_id: business.id,
-        user_id: user.id,
-        task_id: data.requestId,
-        role: "assistant",
-        content: reply,
-        provider_model: lastModel,
-        provider_request_id: firstProviderRequestId,
-        input_tokens: totalInputTokens,
-        output_tokens: totalOutputTokens,
-        provider_cost_usd: totalProviderCost,
-      })
       .select("id")
-      .single();
+      .eq("task_id", data.requestId)
+      .eq("role", "assistant")
+      .maybeSingle();
+    const { data: assistantMessage, error: assistantError } = existingAssistantMessage
+      ? { data: existingAssistantMessage, error: null }
+      : await admin
+          .from("business_messages")
+          .insert({
+            conversation_id: conversationId,
+            business_id: business.id,
+            user_id: user.id,
+            task_id: data.requestId,
+            role: "assistant",
+            content: reply,
+            provider_model: lastModel,
+            provider_request_id: firstProviderRequestId,
+            input_tokens: totalInputTokens,
+            output_tokens: totalOutputTokens,
+            provider_cost_usd: totalProviderCost,
+          })
+          .select("id")
+          .single();
     if (assistantError || !assistantMessage) {
       return await handleTaskFailure(
         "response_storage",
