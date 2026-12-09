@@ -146,7 +146,7 @@ const externalResearchSchema = z.object({
   researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"]),
   topic: z.string().trim().min(4).max(500),
   location: z.string().trim().max(200).optional(),
-  competitors: z.array(z.string().trim().min(1).max(120)).max(8).optional(),
+  competitors: z.array(z.string().trim().min(1).max(120)).optional(),
   timeframe: z.enum(["last_30_days", "last_90_days", "last_year", "current"]).default("current"),
   objective: z.string().trim().max(1000).optional(),
   sourcePreference: z.enum(["balanced", "official_sources", "community_sources"]).default("balanced"),
@@ -229,7 +229,7 @@ const agentTools = [
           researchType: { type: "string", enum: ["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"] },
           topic: { type: "string", minLength: 4, maxLength: 500 },
           location: { type: "string", maxLength: 200 },
-          competitors: { type: "array", items: { type: "string", maxLength: 120 }, maxItems: 8 },
+          competitors: { type: "array", items: { type: "string", maxLength: 120 } },
           timeframe: { type: "string", enum: ["last_30_days", "last_90_days", "last_year", "current"] },
           objective: { type: "string", maxLength: 1000 },
           sourcePreference: { type: "string", enum: ["balanced", "official_sources", "community_sources"] },
@@ -513,7 +513,6 @@ async function recordOpenRouterHealth(
 async function openRouterCompletion(
   key: string,
   messages: Record<string, unknown>[],
-  maxTokens: number,
   tools: boolean,
 ): Promise<Completion> {
   let response: Response;
@@ -530,7 +529,6 @@ async function openRouterCompletion(
         model: "openrouter/auto",
         messages,
         temperature: 0.3,
-        max_tokens: maxTokens,
         usage: { include: true },
         ...(tools ? { tools: agentTools, tool_choice: "auto" } : { tool_choice: "none" }),
       }),
@@ -581,10 +579,9 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
       body: JSON.stringify({
         model: "openrouter/auto",
         input: input.prompt,
-        max_output_tokens: 2400,
         tools: [{
           type: "openrouter:web_search",
-          parameters: { engine: "perplexity", max_results: 5, max_uses: 4, max_total_results: 16, search_context_size: "high" },
+          parameters: { engine: "perplexity", search_context_size: "high" },
         }],
       }),
       signal: AbortSignal.timeout(90000),
@@ -618,21 +615,21 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
         citations.push({
           title: typeof citation["title"] === "string" ? citation["title"] : new URL(url).hostname,
           url,
-          ...(typeof citation["content"] === "string" ? { content: citation["content"].slice(0, 1200) } : {}),
+          ...(typeof citation["content"] === "string" ? { content: citation["content"] } : {}),
         });
       }
     }
   }
   const findings = (textParts.join("\n\n") || payload.output_text || "").trim();
   if (!findings) throw new Error("The research provider returned no usable findings.");
-  const uniqueCitations = Array.from(new Map(citations.map(x => [x.url, x])).values()).slice(0, 24);
+  const uniqueCitations = Array.from(new Map(citations.map(x => [x.url, x])).values());
   const inputTokens = Number(payload.usage?.input_tokens ?? 0);
   const outputTokens = Number(payload.usage?.output_tokens ?? 0);
   const hasProviderCost = typeof payload.usage?.cost === "number" && payload.usage.cost >= 0;
   const providerCost = hasProviderCost ? Number(payload.usage?.cost)
     : (inputTokens * input.inputRate + outputTokens * input.outputRate) / 1_000_000 + 0.02;
   return {
-    findings: findings.slice(0, 18000),
+    findings,
     citations: uniqueCitations,
     researchEngine: "OpenRouter web search / Perplexity",
     _usage: {
@@ -677,8 +674,18 @@ async function settleAgentReservation(input: {
   const retailValue = input.providerCost * input.markup;
   const calculatedCredits =
     input.providerCost === 0 ? 0 : Math.max(1, Math.ceil(retailValue / input.creditValue));
-  const actualCredits = Math.min(calculatedCredits, input.reservedCredits);
-  const { error } = await input.admin.rpc("kaliza_settle_ai_credits_with_metadata", {
+  const extension = calculatedCredits > input.reservedCredits
+    ? await input.admin.rpc("kaliza_extend_ai_reservation", {
+        p_reservation_id: input.reservationId,
+        p_requested_credits: calculatedCredits - input.reservedCredits,
+      })
+    : { data: 0, error: null };
+  const additionalReservation = Number(extension.data ?? 0);
+  const totalReservedCredits = input.reservedCredits + Math.max(0, additionalReservation);
+  const actualCredits = Math.min(calculatedCredits, totalReservedCredits);
+  const { error } = extension.error
+    ? { error: extension.error }
+    : await input.admin.rpc("kaliza_settle_ai_credits_with_metadata", {
     p_reservation_id: input.reservationId,
     p_actual_credits: actualCredits,
     p_provider_model: input.model,
@@ -695,7 +702,7 @@ async function settleAgentReservation(input: {
     retailValue,
     calculatedCredits,
     actualCredits,
-    overrun: calculatedCredits > input.reservedCredits,
+    overrun: calculatedCredits > totalReservedCredits,
   };
 }
 
@@ -1432,7 +1439,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         admin
           .from("platform_config")
           .select(
-            "agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_tool_calls_per_task,agent_max_conversation_messages,ai_max_reservation_credits,ai_task_max_tokens,currency,currency_precision",
+            "agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_conversation_messages,currency,currency_precision",
           )
           .eq("id", true)
           .single(),
@@ -1742,10 +1749,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       embeddingRate = Number(config.ai_embedding_cost_per_million_usd);
     const creditValue = Number(config.ai_credit_value_usd),
       markup = Number(config.ai_retail_markup);
-    const maxTokens = Number(config.ai_task_max_tokens),
-      maxReservation = Number(config.ai_max_reservation_credits);
     if (
-      ![inputRate, outputRate, embeddingRate, creditValue, markup, maxTokens, maxReservation].every(
+      ![inputRate, outputRate, embeddingRate, creditValue, markup].every(
         Number.isFinite,
       ) ||
       inputRate <= 0 ||
@@ -1753,9 +1758,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       embeddingRate <= 0 ||
       !config.ai_embedding_model ||
       creditValue <= 0 ||
-      markup < 1 ||
-      maxTokens < 128 ||
-      maxReservation < 1
+      markup < 1
     ) {
       return {
         ok: false as const,
@@ -1766,29 +1769,16 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     }
     const estimatedEmbeddingTokens =
       Math.ceil(latestUserMessage.content.length / 4) +
-      (Number(config.ai_memory_backfill_per_task) + Number(config.agent_max_tool_calls_per_task)) *
-        1250;
-    const researchLikely = /\b(research|competitor|competition|market|trend|customer voice|demand|pricing|compare|comparison|industry|opportunity|reviews|alternatives)\b/i.test(latestUserMessage.content);
-    const researchReserveCost = researchLikely
-      ? (2000 * inputRate + 2400 * outputRate) / 1_000_000 + 0.02
-      : 0;
+      Number(config.ai_memory_backfill_per_task) * 1250;
     const estimatedProviderCost =
       (estimatedInputTokens * 2 * inputRate +
-        maxTokens * outputRate +
+        estimatedInputTokens * 2 * outputRate +
         estimatedEmbeddingTokens * embeddingRate) /
-      1_000_000 + researchReserveCost;
+      1_000_000;
     const reservationCredits = Math.max(
       1,
       Math.ceil((estimatedProviderCost * markup) / creditValue),
     );
-    if (!Number.isFinite(reservationCredits) || reservationCredits > maxReservation)
-      return {
-        ok: false as const,
-        code: "reservation_limit" as const,
-        message:
-          "This request exceeds the current AI task credit limit. Reduce the request size or ask an administrator to adjust the usage policy.",
-      };
-
     if (!existingTask) {
       const { error: taskError } = await admin.from("agent_tasks").insert({
         id: data.requestId,
@@ -2156,32 +2146,33 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           memoryError instanceof Error ? memoryError.message : "Embedding retrieval failed",
         );
       }
-      const first = await openRouterCompletion(openRouterKey, messages, maxTokensPerCall, true);
-      await recordOpenRouterHealth(admin, "healthy");
-      const usage = completionUsage(first, inputRate, outputRate);
-      if (!usage.known) providerOutcomeUnknown = true;
-      totalInputTokens += usage.input;
-      totalOutputTokens += usage.output;
-      totalProviderCost += usage.cost;
-      firstProviderRequestId = first.id ?? null;
-      lastModel = first.model ?? lastModel;
-      providerUsageDetails.push(
-        toJsonObject({
-          component_type: "completion",
-          provider_model: first.model ?? "openrouter/auto",
-          provider_request_id: first.id ?? null,
-          input_tokens: usage.input,
-          output_tokens: usage.output,
-          provider_cost_usd: usage.cost,
-          cost_source: usage.costSource,
-        }),
-      );
-      const assistant = first.choices?.[0]?.message;
-      const calls = (assistant?.tool_calls ?? []).slice(
-        0,
-        Number(config.agent_max_tool_calls_per_task),
-      );
-      if (calls.length) {
+      while (true) {
+        const completion = await openRouterCompletion(openRouterKey, messages, true);
+        await recordOpenRouterHealth(admin, "healthy");
+        const usage = completionUsage(completion, inputRate, outputRate);
+        if (!usage.known) providerOutcomeUnknown = true;
+        totalInputTokens += usage.input;
+        totalOutputTokens += usage.output;
+        totalProviderCost += usage.cost;
+        firstProviderRequestId = firstProviderRequestId ?? completion.id ?? null;
+        lastModel = completion.model ?? lastModel;
+        providerUsageDetails.push(
+          toJsonObject({
+            component_type: "completion",
+            provider_model: completion.model ?? "openrouter/auto",
+            provider_request_id: completion.id ?? null,
+            input_tokens: usage.input,
+            output_tokens: usage.output,
+            provider_cost_usd: usage.cost,
+            cost_source: usage.costSource,
+          }),
+        );
+        const assistant = completion.choices?.[0]?.message;
+        const calls = assistant?.tool_calls ?? [];
+        if (!calls.length) {
+          reply = assistant?.content?.trim() ?? "";
+          break;
+        }
         messages.push({
           role: "assistant",
           content: assistant?.content ?? null,
@@ -2325,47 +2316,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
             });
           }
         }
-        try {
-          const second = await openRouterCompletion(
-            openRouterKey,
-            messages,
-            maxTokensPerCall,
-            false,
-          );
-          await recordOpenRouterHealth(admin, "healthy");
-          const secondUsage = completionUsage(second, inputRate, outputRate);
-          if (!secondUsage.known) providerOutcomeUnknown = true;
-          totalInputTokens += secondUsage.input;
-          totalOutputTokens += secondUsage.output;
-          totalProviderCost += secondUsage.cost;
-          lastModel = second.model ?? lastModel;
-          providerUsageDetails.push(
-            toJsonObject({
-              component_type: "completion",
-              provider_model: second.model ?? "openrouter/auto",
-              provider_request_id: second.id ?? null,
-              input_tokens: secondUsage.input,
-              output_tokens: secondUsage.output,
-              provider_cost_usd: secondUsage.cost,
-              cost_source: secondUsage.costSource,
-            }),
-          );
-          reply = second.choices?.[0]?.message?.content?.trim() ?? "";
-        } catch (error) {
-          if (
-            error instanceof Error &&
-            /reserved credits remain held for reconciliation/i.test(error.message)
-          )
-            providerOutcomeUnknown = true;
-          await recordOpenRouterHealth(
-            admin,
-            "degraded",
-            error instanceof Error ? error.message : "Final synthesis failed",
-          );
-          console.error("Agent final synthesis failed after tool execution", error);
-        }
-      } else {
-        reply = assistant?.content?.trim() ?? "";
       }
     } catch (error) {
       if (
