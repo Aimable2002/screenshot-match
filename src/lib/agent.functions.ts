@@ -572,7 +572,7 @@ type OpenRouterResearchResponse = {
   usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number; cost?: number };
 };
 
-async function openRouterResearch(input: { key: string; prompt: string; inputRate: number; outputRate: number }) {
+async function openRouterResearch(input: { key: string; prompt: string }) {
   let response: Response;
   try {
     response = await fetch("https://openrouter.ai/api/v1/responses", {
@@ -633,8 +633,7 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
   const inputTokens = Number(payload.usage?.input_tokens ?? 0);
   const outputTokens = Number(payload.usage?.output_tokens ?? 0);
   const hasProviderCost = typeof payload.usage?.cost === "number" && payload.usage.cost >= 0;
-  const providerCost = hasProviderCost ? Number(payload.usage?.cost)
-    : (inputTokens * input.inputRate + outputTokens * input.outputRate) / 1_000_000 + 0.02;
+  const providerCost = hasProviderCost ? Number(payload.usage?.cost) : 0;
   return {
     findings,
     citations: uniqueCitations,
@@ -642,26 +641,24 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
     _usage: {
       providerCost, inputTokens, outputTokens, requestId: payload.id ?? null,
       model: payload.model ?? "openrouter/auto",
-      costSource: hasProviderCost ? "provider" as const : "estimated" as const,
+      costSource: hasProviderCost ? "provider" as const : "unavailable" as const,
       componentType: "external_research",
     },
   };
 }
 
-function completionUsage(payload: Completion, inputRate: number, outputRate: number) {
+function completionUsage(payload: Completion) {
   const input = Number(payload.usage?.prompt_tokens ?? 0);
   const output = Number(payload.usage?.completion_tokens ?? 0);
   const providerReportedCost = typeof payload.usage?.cost === "number" && payload.usage.cost >= 0;
-  const cost = providerReportedCost
-    ? payload.usage!.cost!
-    : (input * inputRate + output * outputRate) / 1_000_000;
+  const cost = providerReportedCost ? payload.usage!.cost! : 0;
   const known = providerReportedCost;
   return {
     input,
     output,
     cost,
     known,
-    costSource: providerReportedCost ? ("provider" as const) : ("estimated" as const),
+    costSource: providerReportedCost ? ("provider" as const) : ("unavailable" as const),
   };
 }
 
@@ -711,9 +708,6 @@ async function executeAgentTool(input: {
   accessToken: string;
   currency: string;
   embeddingModel: string;
-  embeddingRate: number;
-  inputRate: number;
-  outputRate: number;
   idempotencyKey: string;
 }): Promise<Record<string, unknown>> {
   const {
@@ -727,9 +721,6 @@ async function executeAgentTool(input: {
     accessToken,
     currency,
     embeddingModel,
-    embeddingRate,
-    inputRate,
-    outputRate,
     idempotencyKey,
   } = input;
   if (name === "research_external_market") {
@@ -751,7 +742,7 @@ async function executeAgentTool(input: {
       "Required output: executive summary; key findings; competitor comparison where relevant; customer pain points, demand signals or price/offer evidence where relevant; implications for this business; three practical marketing actions or experiments; limitations and unanswered questions; sources with title, publisher/domain, publication date when available, and direct URL.",
       "Evidence rules: Cite factual claims. Label VERIFIED EVIDENCE, INTERPRETATION and HYPOTHESIS. Include date and geography for time-sensitive evidence. Never invent statistics, quotes, prices, sources or dates. State when evidence is weak. Search interest does not prove willingness to pay.",
     ].join("\n\n");
-    return await openRouterResearch({ key: requiredEnv("OPENROUTER_API_KEY"), prompt, inputRate, outputRate });
+    return await openRouterResearch({ key: requiredEnv("OPENROUTER_API_KEY"), prompt });
   }
   if (name === "get_shared_intelligence") {
     const { data: subscriptions, error: subscriptionError } = await admin
@@ -976,7 +967,6 @@ async function executeAgentTool(input: {
       const embedded = await createOpenRouterEmbedding(
         parsed.category + " " + parsed.key + " " + JSON.stringify(parsed.value),
         embeddingModel,
-        embeddingRate,
       );
       const { error: embeddingError } = await admin
         .from("business_knowledge")
@@ -1585,7 +1575,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         admin
           .from("platform_config")
           .select(
-            "agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,agent_max_conversation_messages,currency,currency_precision",
+            "agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_embedding_model,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,ai_max_reservation_credits,agent_max_conversation_messages,currency,currency_precision",
           )
           .eq("id", true)
           .single(),
@@ -1896,45 +1886,25 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     ].slice(-(Number(config.agent_max_conversation_messages) + 2));
     const savedCheckpoint = restoreAgentCheckpoint(existingTask?.execution_checkpoint, baseMessages);
     let messages: Record<string, unknown>[] = savedCheckpoint.messages;
-    const estimatedInputTokens = Math.max(
-      1,
-      Math.ceil(messages.reduce((sum, m) => sum + String(m["content"] ?? "").length, 0) / 4),
-    );
-    const inputRate = Number(config.ai_input_cost_per_million_usd),
-      outputRate = Number(config.ai_output_cost_per_million_usd),
-      embeddingRate = Number(config.ai_embedding_cost_per_million_usd);
-    const creditValue = Number(config.ai_credit_value_usd),
-      markup = Number(config.ai_retail_markup);
+    const creditValue = Number(config.ai_credit_value_usd);
+    const markup = Number(config.ai_retail_markup);
+    const reservationCredits = Number(config.ai_max_reservation_credits);
     if (
-      ![inputRate, outputRate, embeddingRate, creditValue, markup].every(
-        Number.isFinite,
-      ) ||
-      inputRate <= 0 ||
-      outputRate <= 0 ||
-      embeddingRate <= 0 ||
-      !config.ai_embedding_model ||
+      !Number.isFinite(creditValue) ||
       creditValue <= 0 ||
-      markup < 1
+      !Number.isFinite(markup) ||
+      markup < 1 ||
+      !Number.isInteger(reservationCredits) ||
+      reservationCredits < 1 ||
+      !config.ai_embedding_model
     ) {
       return {
         ok: false as const,
         code: "pricing_unconfigured" as const,
         message:
-          "AI usage pricing is not configured. An administrator must configure positive provider rates, markup and credit value.",
+          "AI credit value, retail markup, maximum reservation and embedding model must be configured.",
       };
     }
-    const estimatedEmbeddingTokens =
-      Math.ceil(latestUserMessage.content.length / 4) +
-      Number(config.ai_memory_backfill_per_task) * 1250;
-    const estimatedProviderCost =
-      (estimatedInputTokens * 2 * inputRate +
-        estimatedInputTokens * 2 * outputRate +
-        estimatedEmbeddingTokens * embeddingRate) /
-      1_000_000;
-    const reservationCredits = Math.max(
-      1,
-      Math.ceil((estimatedProviderCost * markup) / creditValue),
-    );
     if (!existingTask) {
       const { error: taskError } = await admin.from("agent_tasks").insert({
         id: data.requestId,
@@ -2217,7 +2187,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         const embedded = await createOpenRouterEmbedding(
           latestUserMessage.content,
           String(config.ai_embedding_model),
-          embeddingRate,
         );
         totalInputTokens += embedded.inputTokens;
         totalProviderCost += embedded.providerCost;
@@ -2289,7 +2258,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
                 " " +
                 JSON.stringify(fact.value).slice(0, 4000),
               String(config.ai_embedding_model),
-              embeddingRate,
             );
             const { error: indexError } = await admin
               .from("business_knowledge")
@@ -2370,7 +2338,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           await saveExecutionCheckpoint("model_loop");
           const completion = await openRouterCompletion(openRouterKey, messages, true);
           await recordOpenRouterHealth(admin, "healthy");
-          const usage = completionUsage(completion, inputRate, outputRate);
+          const usage = completionUsage(completion);
           if (!usage.known) providerOutcomeUnknown = true;
           totalInputTokens += usage.input;
           totalOutputTokens += usage.output;
@@ -2465,9 +2433,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               accessToken: data.accessToken,
               currency: config.currency,
               embeddingModel: String(config.ai_embedding_model),
-              embeddingRate,
-              inputRate,
-              outputRate,
               idempotencyKey: eventKey,
             });
             if (output["_needsAttention"] === true) providerOutcomeUnknown = true;
@@ -2477,7 +2442,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
                   inputTokens?: number;
                   requestId?: string | null;
                   model?: string;
-                  costSource?: "provider" | "estimated";
+                  costSource?: "provider" | "unavailable";
                   outputTokens?: number;
                   componentType?: string;
                 }
