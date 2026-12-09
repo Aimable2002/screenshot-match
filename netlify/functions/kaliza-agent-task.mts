@@ -70,7 +70,7 @@ export default async function processAgentTask(request: Request) {
     const pauseReason =
       /\b402\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(lower) ? "provider_funding" :
       /\b429\b|rate.?limit|too many requests|temporarily throttled/.test(lower) ? "provider_rate_limit" :
-      /\b(502|503|504)\b|provider unavailable|service unavailable|temporarily unavailable/.test(lower) ? "provider_unavailable" :
+      /\b5\d{2}\b|provider unavailable|service unavailable|temporarily unavailable/.test(lower) ? "provider_unavailable" :
       /network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(lower) ? "network_interruption" : null;
     const { error: taskUpdateError } = await admin
       .from("agent_tasks")
