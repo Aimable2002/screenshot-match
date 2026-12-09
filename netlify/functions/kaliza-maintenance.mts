@@ -258,12 +258,28 @@ export default async function maintenance(request: Request) {
     .in("status", ["queued", "processing"])
     .lt("updated_at", staleTaskBefore)
     .limit(50);
+  const staleTaskIds = (staleTasks ?? []).map((task) => task.id);
+  const { data: runningToolEvents } = staleTaskIds.length
+    ? await admin.from("agent_task_events").select("task_id").in("task_id", staleTaskIds).eq("status", "running")
+    : { data: [] as { task_id: string }[] };
+  const ambiguousTaskIds = new Set((runningToolEvents ?? []).map((event) => event.task_id));
   for (const task of staleTasks ?? []) {
+    const ambiguous = ambiguousTaskIds.has(task.id);
     await admin
       .from("agent_tasks")
-      .update({
+      .update(ambiguous ? {
         status: "needs_attention",
-        error_code: "stale_task",
+        error_code: "stale_tool_execution_unknown",
+        completed_at: checkedAt,
+        lease_expires_at: null,
+        updated_at: checkedAt,
+      } : {
+        status: "paused",
+        pause_reason: "worker_interruption",
+        paused_at: checkedAt,
+        error_code: "stale_worker_interruption",
+        completed_at: null,
+        lease_expires_at: null,
         updated_at: checkedAt,
       })
       .eq("id", task.id)
