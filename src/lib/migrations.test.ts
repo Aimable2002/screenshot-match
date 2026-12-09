@@ -341,13 +341,13 @@ describe("operations migration contract", () => {
     expect(withdrawals).not.toContain('status: "active",\n            pause_reason: "provider_pause_pending"');
   });
 
-  it("releases stale agent rate-limit leases using the task request ID", () => {
+  it("releases stale agent rate-limit leases using the active attempt ID", () => {
     const maintenance = readFileSync(
       resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
       "utf8",
     );
-    expect(maintenance).toContain('.select("id,request_id")');
-    expect(maintenance).toContain("const staleRequestIds = (staleTasks ?? []).map((task) => task.request_id)");
+    expect(maintenance).toContain('.select("id,request_id,active_rate_limit_request_id")');
+    expect(maintenance).toContain("task.active_rate_limit_request_id ?? task.request_id");
     expect(maintenance).toContain('.in("request_id", staleRequestIds)');
     expect(maintenance).not.toContain('.in("request_id", staleTaskIds)');
   });
