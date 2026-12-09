@@ -661,7 +661,6 @@ function completionUsage(payload: Completion, inputRate: number, outputRate: num
 async function settleAgentReservation(input: {
   admin: ReturnType<typeof getAdminClient>;
   reservationId: string;
-  reservedCredits: number;
   providerCost: number;
   markup: number;
   creditValue: number;
@@ -691,7 +690,6 @@ async function settleAgentReservation(input: {
     retailValue,
     calculatedCredits,
     actualCredits: calculatedCredits,
-    debtCredits: Math.max(0, calculatedCredits - input.reservedCredits),
   };
 }
 
@@ -1936,8 +1934,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         const settled = await settleAgentReservation({
           admin,
           reservationId: String(reservationId),
-          reservedCredits: reservationCredits,
-          providerCost: totalProviderCost,
+                    providerCost: totalProviderCost,
           markup,
           creditValue,
           model: lastModel,
@@ -2389,8 +2386,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     const settled = await settleAgentReservation({
       admin,
       reservationId: String(reservationId),
-      reservedCredits: reservationCredits,
-      providerCost: totalProviderCost,
+            providerCost: totalProviderCost,
       markup,
       creditValue,
       model: lastModel,
@@ -2419,7 +2415,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         .eq("id", data.requestId);
       return { ok: true as const, conversationId, reply, creditsUsed: 0, needsAttention: true };
     }
-    const overrun = settled.debtCredits > 0;
     const actualCredits = settled.actualCredits;
 
     await admin
@@ -2451,8 +2446,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       creditsUsed: actualCredits,
       actions: toolCallsLog,
       needsAttention: false,
-      creditDebtCreated: overrun,
-      creditDebtCredits: settled.debtCredits,
     };
   });
 
