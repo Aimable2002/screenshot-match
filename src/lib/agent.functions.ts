@@ -539,17 +539,13 @@ async function openRouterCompletion(
       signal: AbortSignal.timeout(45000),
     });
   } catch {
-    throw new Error(
-      "The AI provider did not confirm whether this request was processed. Reserved credits remain held for reconciliation.",
-    );
+    throw new Error("Network interruption: the AI provider did not return a response; usage may need reconciliation.");
   }
   if (!response.ok) {
     const detail = await response.text().catch(() => "");
     console.error("OpenRouter request failed", response.status, detail.slice(0, 500));
     if (response.status >= 500)
-      throw new Error(
-        "The AI provider returned an uncertain server error. Reserved credits remain held for reconciliation.",
-      );
+      throw new Error("The AI provider is temporarily unavailable (" + response.status + ").");
     throw new Error("The AI service rejected this request (" + response.status + ").");
   }
   try {
@@ -2446,7 +2442,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     } catch (error) {
       if (
         error instanceof Error &&
-        /reserved credits remain held for reconciliation/i.test(error.message)
+        (/reserved credits remain held for reconciliation/i.test(error.message) ||
+          /usage may need reconciliation/i.test(error.message))
       )
         providerOutcomeUnknown = true;
       await recordOpenRouterHealth(
@@ -2464,7 +2461,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       );
     }
 
-    await saveExecutionCheckpoint("final_ready");
     await saveExecutionCheckpoint("final_ready");
     if (!reply) {
       if (toolResults.length)
