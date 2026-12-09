@@ -674,20 +674,9 @@ async function settleAgentReservation(input: {
   const retailValue = input.providerCost * input.markup;
   const calculatedCredits =
     input.providerCost === 0 ? 0 : Math.max(1, Math.ceil(retailValue / input.creditValue));
-  const extension = calculatedCredits > input.reservedCredits
-    ? await input.admin.rpc("kaliza_extend_ai_reservation", {
-        p_reservation_id: input.reservationId,
-        p_requested_credits: calculatedCredits - input.reservedCredits,
-      })
-    : { data: 0, error: null };
-  const additionalReservation = Number(extension.data ?? 0);
-  const totalReservedCredits = input.reservedCredits + Math.max(0, additionalReservation);
-  const actualCredits = Math.min(calculatedCredits, totalReservedCredits);
-  const { error } = extension.error
-    ? { error: extension.error }
-    : await input.admin.rpc("kaliza_settle_ai_credits_with_metadata", {
+  const { error } = await input.admin.rpc("kaliza_settle_ai_credits_with_metadata", {
     p_reservation_id: input.reservationId,
-    p_actual_credits: actualCredits,
+    p_actual_credits: calculatedCredits,
     p_provider_model: input.model,
     p_provider_request_id: input.requestId,
     p_input_tokens: input.inputTokens,
@@ -701,8 +690,8 @@ async function settleAgentReservation(input: {
     error,
     retailValue,
     calculatedCredits,
-    actualCredits,
-    overrun: calculatedCredits > totalReservedCredits,
+    actualCredits: calculatedCredits,
+    debtCredits: Math.max(0, calculatedCredits - input.reservedCredits),
   };
 }
 
@@ -1834,13 +1823,16 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           completed_at: new Date().toISOString(),
         })
         .eq("id", data.requestId);
-      const insufficient = reserveError?.message?.toLowerCase().includes("insufficient");
+      const reservationMessage = reserveError?.message?.toLowerCase() ?? "";
+      const insufficient = reservationMessage.includes("insufficient") || reservationMessage.includes("outstanding ai credit debt");
       return {
         ok: false as const,
         code: insufficient ? ("insufficient_credits" as const) : ("credit_reservation" as const),
         conversationId,
         message: insufficient
-          ? "You've used your available AI credits. Add credits or wait for your daily allowance to reset."
+          ? reservationMessage.includes("outstanding ai credit debt")
+          ? "Your previous AI task used more credits than were available. Your next AI credit top-up or subscription credit grant will automatically clear the outstanding balance."
+          : "You've used your available AI credits. Add credits or wait for your daily allowance to reset."
           : "AI credits could not be reserved safely. Please try again.",
       };
     }
