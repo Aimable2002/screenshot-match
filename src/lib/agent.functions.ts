@@ -641,6 +641,22 @@ async function openRouterResearch(input: { key: string; prompt: string; inputRat
   };
 }
 
+function classifyRecoverableAgentError(message: string):
+  | "provider_funding"
+  | "provider_rate_limit"
+  | "provider_unavailable"
+  | "network_interruption"
+  | "recoverable_tool_error"
+  | null {
+  const value = message.toLowerCase();
+  if (/reserved credits remain held|did not confirm whether|unreadable response|outcome unknown/.test(value)) return null;
+  if (/\b402\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(value)) return "provider_funding";
+  if (/\b429\b|rate.?limit|too many requests|temporarily throttled/.test(value)) return "provider_rate_limit";
+  if (/\b(502|503|504)\b|provider unavailable|service unavailable|temporarily unavailable/.test(value)) return "provider_unavailable";
+  if (/network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(value)) return "network_interruption";
+  return null;
+}
+
 function completionUsage(payload: Completion, inputRate: number, outputRate: number) {
   const input = Number(payload.usage?.prompt_tokens ?? 0);
   const output = Number(payload.usage?.completion_tokens ?? 0);
@@ -1463,7 +1479,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     ] = await Promise.all([
       admin
         .from("agent_tasks")
-        .select("id,status,result_text,conversation_id,input_message_id")
+        .select("id,status,result_text,conversation_id,input_message_id,reservation_id,execution_checkpoint")
         .eq("business_id", business.id)
         .eq("user_id", user.id)
         .eq("request_id", data.requestId)
@@ -1546,6 +1562,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           .update({
             status: "processing",
             claimed_at: new Date().toISOString(),
+            lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
             updated_at: new Date().toISOString(),
           })
           .eq("id", data.requestId)
@@ -1722,11 +1739,17 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     const history = (prior ?? [])
       .filter((m) => m.id !== existingTask?.input_message_id)
       .map((m) => ({ role: m.role, content: m.content }));
-    const messages: Record<string, unknown>[] = [
+    const baseMessages: Record<string, unknown>[] = [
       { role: "system", content: system },
       ...history,
       { role: "user", content: latestUserMessage.content },
     ].slice(-(Number(config.agent_max_conversation_messages) + 2));
+    const savedCheckpoint = existingTask?.execution_checkpoint && typeof existingTask.execution_checkpoint === "object"
+      ? existingTask.execution_checkpoint as Record<string, unknown>
+      : {};
+    let messages: Record<string, unknown>[] = Array.isArray(savedCheckpoint.messages)
+      ? savedCheckpoint.messages as Record<string, unknown>[]
+      : baseMessages;
     const estimatedInputTokens = Math.max(
       1,
       Math.ceil(messages.reduce((sum, m) => sum + String(m["content"] ?? "").length, 0) / 4),
@@ -1802,34 +1825,38 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         };
     }
 
-    const { data: reservationId, error: reserveError } = await admin.rpc(
-      "kaliza_reserve_ai_credits",
-      {
-        p_user_id: user.id,
-        p_business_id: business.id,
-        p_task_id: data.requestId,
-        p_amount: reservationCredits,
-      },
-    );
-    if (reserveError || !reservationId) {
-      await admin
-        .from("agent_tasks")
-        .update({
-          status: "failed",
-          error_code: "credit_reservation",
-          updated_at: new Date().toISOString(),
-          completed_at: new Date().toISOString(),
-        })
-        .eq("id", data.requestId);
-      const insufficient = reserveError?.message?.toLowerCase().includes("insufficient") ?? false;
-      return {
-        ok: false as const,
-        code: insufficient ? ("insufficient_credits" as const) : ("credit_reservation" as const),
-        conversationId,
-        message: insufficient
-          ? "Your AI credit balance is depleted or has outstanding usage debt. Add AI credits before starting another task."
-          : "AI credits could not be reserved safely. Please try again.",
-      };
+    let reservationId: string | null = existingTask?.reservation_id ?? null;
+    if (!reservationId) {
+      const { data: reservedId, error: reserveError } = await admin.rpc(
+        "kaliza_reserve_ai_credits",
+        {
+          p_user_id: user.id,
+          p_business_id: business.id,
+          p_task_id: data.requestId,
+          p_amount: reservationCredits,
+        },
+      );
+      if (reserveError || !reservedId) {
+        await admin
+          .from("agent_tasks")
+          .update({
+            status: "failed",
+            error_code: "credit_reservation",
+            updated_at: new Date().toISOString(),
+            completed_at: new Date().toISOString(),
+          })
+          .eq("id", data.requestId);
+        const insufficient = reserveError?.message?.toLowerCase().includes("insufficient") ?? false;
+        return {
+          ok: false as const,
+          code: insufficient ? ("insufficient_credits" as const) : ("credit_reservation" as const),
+          conversationId,
+          message: insufficient
+            ? "Your AI credit balance is depleted or has outstanding usage debt. Add AI credits before starting another task."
+            : "AI credits could not be reserved safely. Please try again.",
+        };
+      }
+      reservationId = String(reservedId);
     }
 
     let inputMessageId = existingTask?.input_message_id ?? null;
@@ -1879,16 +1906,49 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       .update({ reservation_id: reservationId })
       .eq("id", data.requestId);
 
-    const toolResults: JsonObject[] = [];
-    const toolCallsLog: JsonObject[] = [];
-    let totalInputTokens = 0,
-      totalOutputTokens = 0,
-      totalProviderCost = 0;
-    let providerOutcomeUnknown = false;
-    const providerUsageDetails: JsonObject[] = [];
-    let firstProviderRequestId: string | null = null,
-      lastModel = "openrouter/auto";
-    let reply = "";
+    const toolResults: JsonObject[] = Array.isArray(savedCheckpoint.toolResults) ? savedCheckpoint.toolResults as JsonObject[] : [];
+    const toolCallsLog: JsonObject[] = Array.isArray(savedCheckpoint.toolCallsLog) ? savedCheckpoint.toolCallsLog as JsonObject[] : [];
+    let totalInputTokens = Number(savedCheckpoint.totalInputTokens ?? 0);
+    let totalOutputTokens = Number(savedCheckpoint.totalOutputTokens ?? 0);
+    let totalProviderCost = Number(savedCheckpoint.totalProviderCost ?? 0);
+    let providerOutcomeUnknown = savedCheckpoint.providerOutcomeUnknown === true;
+    const providerUsageDetails: JsonObject[] = Array.isArray(savedCheckpoint.providerUsageDetails) ? savedCheckpoint.providerUsageDetails as JsonObject[] : [];
+    let firstProviderRequestId: string | null = typeof savedCheckpoint.firstProviderRequestId === "string" ? savedCheckpoint.firstProviderRequestId : null;
+    let lastModel = typeof savedCheckpoint.lastModel === "string" ? savedCheckpoint.lastModel : "openrouter/auto";
+    let reply = typeof savedCheckpoint.reply === "string" ? savedCheckpoint.reply : "";
+    let executionStage = typeof savedCheckpoint.stage === "string" ? savedCheckpoint.stage : "prepare";
+    const saveExecutionCheckpoint = async (stage = executionStage) => {
+      executionStage = stage;
+      const checkpoint = {
+        version: 1, stage, messages, toolResults, toolCallsLog,
+        totalInputTokens, totalOutputTokens, totalProviderCost,
+        providerOutcomeUnknown, providerUsageDetails, firstProviderRequestId,
+        lastModel, reply, savedAt: new Date().toISOString(),
+      };
+      const { error } = await admin.from("agent_tasks").update({
+        execution_checkpoint: checkpoint,
+        provider_model: lastModel,
+        provider_request_id: firstProviderRequestId,
+        provider_cost_usd: totalProviderCost,
+        input_tokens: totalInputTokens,
+        output_tokens: totalOutputTokens,
+        provider_usage_details: providerUsageDetails,
+        tool_calls: toolCallsLog,
+        lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", data.requestId).eq("status", "processing");
+      if (error) throw new Error("The task checkpoint could not be saved safely.");
+    };
+    const pauseTask = async (reason: "provider_funding" | "provider_rate_limit" | "provider_unavailable" | "network_interruption" | "recoverable_tool_error", message: string) => {
+      await saveExecutionCheckpoint(executionStage);
+      const { error } = await admin.from("agent_tasks").update({
+        status: "paused", pause_reason: reason, paused_at: new Date().toISOString(),
+        error_code: "paused_" + reason, completed_at: null, lease_expires_at: null,
+        updated_at: new Date().toISOString(),
+      }).eq("id", data.requestId).eq("status", "processing");
+      if (error) throw new Error("The task could not be safely paused.");
+      return { ok: true as const, conversationId, reply: reply || message, creditsUsed: 0, status: "paused" as const, pauseReason: reason };
+    };
     const hasConfirmedUsage = () =>
       totalProviderCost > 0 || totalInputTokens > 0 || totalOutputTokens > 0;
     const handleTaskFailure = async (
@@ -2006,6 +2066,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
 
     try {
       try {
+        if (executionStage === "prepare") {
         const embedded = await createOpenRouterEmbedding(
           latestUserMessage.content,
           String(config.ai_embedding_model),
@@ -2119,6 +2180,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           }
         }
         await recordOpenRouterHealth(admin, "healthy");
+        await saveExecutionCheckpoint("model_loop");
+        }
       } catch (memoryError) {
         providerOutcomeUnknown = true;
         console.warn(
@@ -2132,6 +2195,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         );
       }
       while (true) {
+        await saveExecutionCheckpoint("model_loop");
         const completion = await openRouterCompletion(openRouterKey, messages, true);
         await recordOpenRouterHealth(admin, "healthy");
         const usage = completionUsage(completion, inputRate, outputRate);
@@ -2163,6 +2227,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           content: assistant?.content ?? null,
           tool_calls: calls,
         });
+        await saveExecutionCheckpoint("model_loop");
         for (const call of calls) {
           const eventKey = "agent:" + data.requestId + ":" + call.id;
           const { data: existingEvent } = await admin
@@ -2278,6 +2343,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               name: call.function.name,
               content: JSON.stringify(output),
             });
+            await saveExecutionCheckpoint("model_loop");
           } catch (error) {
             const message = error instanceof Error ? error.message : "Tool execution failed.";
             await admin
@@ -2288,6 +2354,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
                 completed_at: new Date().toISOString(),
               })
               .eq("idempotency_key", eventKey);
+            if (classifyRecoverableAgentError(message)) throw error;
             const output = { error: message };
             toolResults.push(toJsonObject({ tool: call.function.name, output }));
             toolCallsLog.push(
@@ -2299,6 +2366,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               name: call.function.name,
               content: JSON.stringify(output),
             });
+            await saveExecutionCheckpoint("model_loop");
           }
         }
       }
@@ -2314,6 +2382,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         error instanceof Error ? error.message : "Agent execution failed",
       );
       console.error("Agent execution failed", error);
+      const recoverableReason = classifyRecoverableAgentError(error instanceof Error ? error.message : "");
+      if (recoverableReason) return await pauseTask(recoverableReason, "The task is paused and can continue when the provider is available.");
       return await handleTaskFailure(
         "provider_or_tool",
         "Kaliza could not complete this request.",
@@ -2321,6 +2391,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       );
     }
 
+    await saveExecutionCheckpoint("final_ready");
     if (!reply) {
       if (toolResults.length)
         reply = toolResults
@@ -2418,6 +2489,10 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       .from("agent_tasks")
       .update({
         status: "completed",
+        pause_reason: null,
+        paused_at: null,
+        lease_expires_at: null,
+        execution_checkpoint: { version: 1, stage: "completed" },
         result_text: reply,
         tool_calls: toolCallsLog,
         actual_credits: actualCredits,
