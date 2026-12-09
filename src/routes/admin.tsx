@@ -624,8 +624,6 @@ function AdminPage() {
         throw new Error("Daily free credits must be a non-negative whole number.");
       if (!Number.isFinite(value) || value <= 0 || !Number.isFinite(retail) || retail < 1)
         throw new Error("Credit value must be positive and retail markup must be at least 1×.");
-      if (!embeddingModel.trim())
-        throw new Error("Choose an OpenRouter embedding model for business memory.");
       if (
         !Number.isInteger(reservation) ||
         reservation < 1 ||
