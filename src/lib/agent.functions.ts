@@ -1768,7 +1768,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       Math.ceil(latestUserMessage.content.length / 4) +
       (Number(config.ai_memory_backfill_per_task) + Number(config.agent_max_tool_calls_per_task)) *
         1250;
-    const researchLikely = /\\b(research|competitor|competition|market|trend|customer voice|demand|pricing|compare|comparison|industry|opportunity|reviews|alternatives)\\b/i.test(latestUserMessage.content);
+    const researchLikely = /\b(research|competitor|competition|market|trend|customer voice|demand|pricing|compare|comparison|industry|opportunity|reviews|alternatives)\b/i.test(latestUserMessage.content);
     const researchReserveCost = researchLikely
       ? (2000 * inputRate + 2400 * outputRate) / 1_000_000 + 0.02
       : 0;
