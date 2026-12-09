@@ -1902,7 +1902,6 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     let firstProviderRequestId: string | null = null,
       lastModel = "openrouter/auto";
     let reply = "";
-    const maxTokensPerCall = Math.max(64, Math.floor(maxTokens / 2));
     const hasConfirmedUsage = () =>
       totalProviderCost > 0 || totalInputTokens > 0 || totalOutputTokens > 0;
     const handleTaskFailure = async (
