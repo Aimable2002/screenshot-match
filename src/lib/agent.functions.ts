@@ -12,7 +12,7 @@ import type { TrafficCampaignInput } from "./campaigns.functions";
 import { notifyKalizaUser } from "./notifications.server";
 import { formatMoney } from "./finance";
 import { generateBusinessImage, queueBusinessVideo } from "./creatives.server";
-import { createOpenRouterEmbedding, vectorLiteral } from "./embeddings.server";
+import { createOpenRouterEmbedding, getOpenRouterEmbeddingModel, vectorLiteral } from "./embeddings.server";
 import { classifyRecoverableAgentError, getCompletedAgentToolOutput, restoreAgentCheckpoint } from "./agent-task-recovery";
 
 const manageConversationSchema = z.object({
@@ -1575,7 +1575,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         admin
           .from("platform_config")
           .select(
-            "agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_embedding_model,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,ai_max_reservation_credits,agent_max_conversation_messages,currency,currency_precision",
+            "agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_memory_recent_facts_limit,ai_memory_semantic_matches,ai_memory_backfill_per_task,ai_max_reservation_credits,agent_max_conversation_messages,currency,currency_precision",
           )
           .eq("id", true)
           .single(),
@@ -1599,7 +1599,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         message: "The agent is currently disabled by an administrator.",
       };
 
-    const contextLimit = Number(config.ai_memory_recent_facts_limit);
+    const embeddingModel = await getOpenRouterEmbeddingModel(admin);\n    const contextLimit = Number(config.ai_memory_recent_facts_limit);
     const [
       { data: existingTask },
       { data: knowledge },
@@ -1902,7 +1902,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         ok: false as const,
         code: "pricing_unconfigured" as const,
         message:
-          "AI credit value, retail markup, maximum reservation and embedding model must be configured.",
+          "AI credit value, retail markup and maximum reservation must be configured.",
       };
     }
     if (!existingTask) {
@@ -2434,7 +2434,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               taskId: data.requestId,
               accessToken: data.accessToken,
               currency: config.currency,
-              embeddingModel: String(config.ai_embedding_model),
+              embeddingModel,
               idempotencyKey: eventKey,
             });
             if (output["_needsAttention"] === true) providerOutcomeUnknown = true;
@@ -2459,7 +2459,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               providerUsageDetails.push(
                 toJsonObject({
                   component_type: embeddingUsage.componentType ?? "embedding",
-                  provider_model: embeddingUsage.model ?? config.ai_embedding_model,
+                  provider_model: embeddingUsage.model ?? embeddingModel,
                   provider_request_id: embeddingUsage.requestId ?? null,
                   input_tokens: Number(embeddingUsage.inputTokens ?? 0),
                   output_tokens: Number(embeddingUsage.outputTokens ?? 0),
