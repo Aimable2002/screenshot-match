@@ -59,9 +59,9 @@ export function restoreAgentCheckpoint(
 export function classifyRecoverableAgentError(message: string): AgentPauseReason | null {
   const value = message.toLowerCase();
   if (/reserved credits remain held|did not confirm whether|unreadable response|outcome unknown|usage may need reconciliation/.test(value)) return null;
-  if (/\\b402\\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(value)) return "provider_funding";
-  if (/\\b429\\b|rate.?limit|too many requests|temporarily throttled/.test(value)) return "provider_rate_limit";
-  if (/\\b5\\d{2}\\b|provider unavailable|service unavailable|temporarily unavailable/.test(value)) return "provider_unavailable";
+  if (/\b402\b|insufficient (provider )?(funds|balance)|payment required|provider balance/.test(value)) return "provider_funding";
+  if (/\b429\b|rate.?limit|too many requests|temporarily throttled/.test(value)) return "provider_rate_limit";
+  if (/\b5\d{2}\b|provider unavailable|service unavailable|temporarily unavailable/.test(value)) return "provider_unavailable";
   if (/network|econnreset|etimedout|timeout|fetch failed|connection refused/.test(value)) return "network_interruption";
   return null;
 }
