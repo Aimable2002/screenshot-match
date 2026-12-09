@@ -82,7 +82,7 @@ grant execute on function public.kaliza_recover_ai_credit_debt(uuid, uuid)
 create or replace function public.kaliza_block_new_ai_tasks_with_debt()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 declare outstanding bigint;
