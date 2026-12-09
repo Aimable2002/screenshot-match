@@ -64,6 +64,7 @@ async function notifyPayment(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
   subscriptionAutoRenewal = false,
+  recoveredDebtCredits = 0,
 ) {
   const purpose = String(intent["purpose"]);
   const copy =
@@ -75,13 +76,17 @@ async function notifyPayment(
       : purpose === "ai_topup"
         ? {
             title: "AI credits added",
-            body: "Flutterwave confirmed your purchase. Your AI credits are now available.",
+            body: recoveredDebtCredits > 0
+              ? `Flutterwave confirmed your purchase. ${recoveredDebtCredits} credits were applied to your outstanding AI usage balance; any remaining credits are now available.`
+              : "Flutterwave confirmed your purchase. Your AI credits are now available.",
           }
         : {
             title: "Subscription activated",
-            body: subscriptionAutoRenewal
-            ? "Flutterwave confirmed your subscription payment and recurring card renewal is configured."
-            : "Flutterwave confirmed your subscription payment. Your plan is active for the current billing period; automatic renewal is not configured, so renew before it ends.",
+            body: recoveredDebtCredits > 0
+              ? `Flutterwave confirmed your subscription payment. ${recoveredDebtCredits} included credits were applied to your outstanding AI usage balance; any remaining credits are now available.`
+              : subscriptionAutoRenewal
+                ? "Flutterwave confirmed your subscription payment and recurring card renewal is configured."
+                : "Flutterwave confirmed your subscription payment. Your plan is active for the current billing period; automatic renewal is not configured, so renew before it ends.",
           };
   await notifyKalizaUser({
     admin,
@@ -128,7 +133,7 @@ async function completeVerifiedIntent(
   providerReference: string,
   payload: unknown,
 ) {
-  const { error } = await admin.rpc("kaliza_complete_payment", {
+  const { data: completion, error } = await admin.rpc("kaliza_complete_payment", {
     p_payment_intent_id: String(intent["id"]),
     p_provider_reference: providerReference,
     p_provider_payload: payload,
@@ -137,8 +142,13 @@ async function completeVerifiedIntent(
     throw new Error(
       "Payment was verified but account allocation needs reconciliation. Contact support.",
     );
+  const recoveredDebtCredits = Number(
+    completion && typeof completion === "object"
+      ? (completion as Record<string, unknown>)["ai_debt_recovered"] ?? 0
+      : 0,
+  );
   const subscriptionAutoRenewal = await attachProviderSubscription(admin, intent);
-  await notifyPayment(admin, intent, subscriptionAutoRenewal);
+  await notifyPayment(admin, intent, subscriptionAutoRenewal, recoveredDebtCredits);
   await recordFlutterwaveHealth(admin, "healthy");
 }
 
