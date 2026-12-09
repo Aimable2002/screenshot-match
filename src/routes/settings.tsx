@@ -218,7 +218,7 @@ function SettingsPage() {
       <PageHeader
         title="Settings"
         description="Your account and the updates you want to receive."
-        actions={<Button variant="ghost" asChild><Link to="/">Back to agent</Link></Button>}
+        actions={<div className="flex flex-wrap gap-2"><Button variant="outline" asChild><Link to="/campaign-monitoring">Campaign intelligence</Link></Button><Button variant="ghost" asChild><Link to="/">Back to agent</Link></Button></div>}
       />
       <section className="border-y border-border/70 py-6">
         <div className="flex items-center gap-3">
