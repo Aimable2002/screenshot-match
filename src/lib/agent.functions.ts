@@ -1255,6 +1255,13 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
           taskId: existingTask.id,
           status: "processing" as const,
         };
+      if (existingTask.status === "paused")
+        return {
+          ok: true as const,
+          conversationId: existingTask.conversation_id,
+          taskId: existingTask.id,
+          status: "paused" as const,
+        };
       try {
         await dispatchAgentTask({ ...data, conversationId: existingTask.conversation_id });
         return {
@@ -1629,6 +1636,13 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           message:
             "This task needs administrator reconciliation before it can be replayed. Send a new message to continue.",
         };
+      if (existingTask.status === "paused")
+        return {
+          ok: false as const,
+          code: "paused" as const,
+          conversationId: existingTask.conversation_id,
+          message: "This task is paused. Use Continue task to resume its saved progress.",
+        };
       if (existingTask.status === "processing")
         return {
           ok: false as const,
@@ -1892,7 +1906,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         .from("agent_tasks")
         .update({
           input_text: latestUserMessage.content,
-          reserved_credits: reservationCredits,
+          ...(existingTask.reservation_id ? {} : { reserved_credits: reservationCredits }),
           conversation_id: conversationId,
           updated_at: new Date().toISOString(),
         })
