@@ -73,3 +73,9 @@ export function canAutomaticallyResumeTask(
 ): boolean {
   return pauseReason !== null && runningToolEventCount === 0;
 }
+
+/** Return a previously confirmed tool output so a resumed task never replays that side effect. */
+export function getCompletedAgentToolOutput(event: unknown): Record<string, unknown> | null {
+  if (!isRecord(event) || event.status !== "succeeded" || !isRecord(event.output)) return null;
+  return event.output;
+}
