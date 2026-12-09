@@ -426,6 +426,7 @@ describe("operations migration contract", () => {
   it("persists and resumes agent tasks without reserving or replaying completed work", () => {
     const resumeMigration = readFileSync(resolve(process.cwd(), "db/migrations/0046_durable_agent_task_resume.sql"), "utf8");
     const idempotentReservation = readFileSync(resolve(process.cwd(), "db/migrations/0047_idempotent_agent_task_credit_reservation.sql"), "utf8");
+    const serializedReservation = readFileSync(resolve(process.cwd(), "db/migrations/0049_serialize_agent_task_credit_reservations.sql"), "utf8");
     const workerRecovery = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"), "utf8");
     const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
@@ -434,7 +435,7 @@ describe("operations migration contract", () => {
     expect(resumeMigration).toContain("'paused'");
     expect(resumeMigration).toContain("kaliza_queue_agent_task_resume");
     expect(idempotentReservation).toContain("ai_credit_reservations_one_active_task_idx");
-    expect(idempotentReservation).toContain("pg_advisory_xact_lock");
+    expect(serializedReservation).toContain("pg_advisory_xact_lock");
     expect(agent).toContain("existingTask?.reservation_id");
     expect(agent).toContain("execution_checkpoint: checkpoint");
     expect(agent).toContain("pendingToolCalls");
