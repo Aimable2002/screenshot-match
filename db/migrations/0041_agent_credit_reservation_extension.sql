@@ -78,7 +78,13 @@ begin
     return 0;
   end if;
 
-  daily_take := least(acct.daily_credits_remaining, extension_amount);
+  -- Daily credits are only attached to reservations created in the current reset day.
+  -- This keeps an overnight task from refunding today's unused allowance into yesterday's bucket.
+  daily_take := case
+    when (r.created_at at time zone cfg.server_timezone)::date = reset_day
+      then least(acct.daily_credits_remaining, extension_amount)
+    else 0
+  end;
   sub_take := least(acct.subscription_credits, extension_amount - daily_take);
   purchased_take := extension_amount - daily_take - sub_take;
   new_reserved := r.reserved_credits + extension_amount;
