@@ -1972,9 +1972,9 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           .from("agent_tasks")
           .update({
             ...taskFields,
-            status: settled.overrun ? "needs_attention" : "failed",
+            status: "failed",
             actual_credits: settled.actualCredits,
-            error_code: settled.overrun ? "usage_overrun" : errorCode,
+            error_code: errorCode,
           })
           .eq("id", data.requestId);
         return {
@@ -2434,7 +2434,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     await admin
       .from("agent_tasks")
       .update({
-        status: overrun ? "needs_attention" : "completed",
+        status: "completed",
         result_text: reply,
         tool_calls: toolCallsLog,
         actual_credits: actualCredits,
@@ -2444,7 +2444,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         input_tokens: totalInputTokens,
         output_tokens: totalOutputTokens,
         provider_usage_details: providerUsageDetails,
-        error_code: overrun ? "usage_overrun" : null,
+        error_code: null,
         updated_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
       })
@@ -2459,7 +2459,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       reply,
       creditsUsed: actualCredits,
       actions: toolCallsLog,
-      needsAttention: overrun,
+      needsAttention: false,
+      creditLimitReached: overrun,
     };
   });
 
