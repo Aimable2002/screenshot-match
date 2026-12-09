@@ -10,7 +10,7 @@ The scheduled function `kaliza-maintenance-scheduled` dispatches the longer-runn
 
 ## Database
 
-Apply every SQL file in `db/migrations` in ascending numeric order before enabling the agent. This includes `0041_agent_credit_reservation_extension.sql`, which allows a running task to reserve any additional credits still available to the user during final usage settlement. The agent is not stopped by per-response token, tool-call, or research-result ceilings; actual customer charges remain limited to credits available in the account.
+Apply every SQL file in `db/migrations` in ascending numeric order before enabling the agent. This includes `0041_agent_credit_reservation_extension.sql` and `0042_ai_credit_debt_rollover.sql`. A successful task is settled for its full actual usage; any amount beyond reserved and available credits is recorded as account debt. The next verified AI credit top-up or subscription credit grant automatically repays that debt before remaining credits become available. Advertising deposits remain segregated and are never diverted to AI debt. New AI tasks are blocked while an AI credit debt remains outstanding. The agent is not stopped by per-response token, tool-call, or research-result ceilings.
 
 1. `db/migrations/0001_core.sql`
 2. `db/migrations/0002_business_agent_memory.sql`
