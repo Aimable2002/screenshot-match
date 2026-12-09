@@ -31,8 +31,6 @@ async function extractArtifact(
   maxTextChars: number,
   maxOutputTokens: number,
   userId: string,
-  inputRate: number,
-  outputRate: number,
 ) {
   const base64 = Buffer.from(bytes).toString("base64");
   const instruction =
@@ -114,9 +112,7 @@ async function extractArtifact(
     payload.usage?.output_tokens ?? Math.min(maxOutputTokens, Math.ceil(extracted.length / 4)),
   );
   const providerReportedCost = typeof payload.usage?.cost === "number" && payload.usage.cost >= 0;
-  const cost = providerReportedCost
-    ? Number(payload.usage?.cost)
-    : (inputTokens * inputRate + outputTokens * outputRate) / 1_000_000;
+  const cost = providerReportedCost ? Number(payload.usage?.cost) : 0;
   return {
     text: extracted,
     requestId: payload.id ?? null,
@@ -124,7 +120,7 @@ async function extractArtifact(
     inputTokens,
     outputTokens,
     cost,
-    costSource: providerReportedCost ? ("provider" as const) : ("estimated" as const),
+    costSource: providerReportedCost ? ("provider" as const) : ("unavailable" as const),
   };
 }
 
@@ -178,28 +174,16 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
       const { data: config, error: configError } = await admin
         .from("platform_config")
         .select(
-          "ai_credit_value_usd,ai_retail_markup,ai_input_cost_per_million_usd,ai_output_cost_per_million_usd,ai_embedding_model,ai_embedding_cost_per_million_usd,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars",
+          "ai_credit_value_usd,ai_retail_markup,ai_embedding_model,ai_artifact_max_reservation_credits,ai_task_max_tokens,business_artifact_max_size_bytes,business_artifact_max_text_chars,business_artifact_embedding_max_chars",
         )
         .eq("id", true)
         .single();
       if (configError || !config) throw new Error("Artifact AI pricing is unavailable.");
       if (Number(artifact.byte_size) > Number(config.business_artifact_max_size_bytes))
         throw new Error("This document exceeds the administrator-configured file size limit.");
-      const estimateInput = Math.max(500, Math.ceil(Number(artifact.byte_size) / 2));
-      const estimateCost =
-        (estimateInput * Number(config.ai_input_cost_per_million_usd) +
-          Number(config.ai_task_max_tokens) * Number(config.ai_output_cost_per_million_usd) +
-          1500 * Number(config.ai_embedding_cost_per_million_usd)) /
-        1_000_000;
-      const reservationCredits = Math.max(
-        1,
-        Math.min(
-          Number(config.ai_artifact_max_reservation_credits),
-          Math.ceil(
-            (estimateCost * Number(config.ai_retail_markup)) / Number(config.ai_credit_value_usd),
-          ),
-        ),
-      );
+      const reservationCredits = Number(config.ai_artifact_max_reservation_credits);
+      if (!Number.isInteger(reservationCredits) || reservationCredits < 1)
+        throw new Error("The document AI reservation limit is invalid.");
       const { data: reserved, error: reserveError } = await admin.rpc("kaliza_reserve_ai_credits", {
         p_user_id: artifact.uploaded_by,
         p_business_id: artifact.business_id,
@@ -226,7 +210,7 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
         inputTokens: number;
         outputTokens: number;
         cost: number;
-        costSource: "provider" | "estimated";
+        costSource: "provider" | "unavailable";
       };
       try {
         extracted = await extractArtifact(
@@ -236,8 +220,6 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
           Number(config.business_artifact_max_text_chars),
           Number(config.ai_task_max_tokens),
           artifact.uploaded_by,
-          Number(config.ai_input_cost_per_million_usd),
-          Number(config.ai_output_cost_per_million_usd),
         );
         providerUsed = true;
       } catch (error) {
@@ -245,11 +227,8 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
         throw error;
       }
       providerModel = extracted.model;
-      providerCost =
-        extracted.cost ??
-        (extracted.inputTokens * Number(config.ai_input_cost_per_million_usd) +
-          extracted.outputTokens * Number(config.ai_output_cost_per_million_usd)) /
-          1_000_000;
+      providerCost = extracted.cost;
+      if (extracted.costSource !== "provider") providerOutcomeUnknown = true;
       let inputTokens = extracted.inputTokens;
       const outputTokens = extracted.outputTokens;
       usageDetails.push({
@@ -258,7 +237,7 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
         provider_request_id: extracted.requestId,
         input_tokens: extracted.inputTokens,
         output_tokens: extracted.outputTokens,
-        provider_cost_usd: extracted.cost ?? providerCost,
+        provider_cost_usd: extracted.cost,
         cost_source: extracted.costSource,
       });
       let embeddingVector: string | null = null,
@@ -270,7 +249,6 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
             Number(config.business_artifact_embedding_max_chars),
           ),
           String(config.ai_embedding_model),
-          Number(config.ai_embedding_cost_per_million_usd),
         );
         embeddingVector = vectorLiteral(embedding.vector);
         embeddingModel = embedding.model;
