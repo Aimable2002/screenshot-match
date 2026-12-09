@@ -71,7 +71,6 @@ type Config = {
   daily_free_ai_credits: number;
   ai_credit_value_usd: number;
   ai_retail_markup: number;
-  ai_embedding_model: string | null;
   subscription_credit_rollover_enabled: boolean;
   ai_memory_recent_facts_limit: number;
   ai_memory_semantic_matches: number;
@@ -470,7 +469,6 @@ function AdminPage() {
   const [markup, setMarkup] = useState("3");
   const [maxReservation, setMaxReservation] = useState("50");
   const [maxTokens, setMaxTokens] = useState("1200");
-  const [embeddingModel, setEmbeddingModel] = useState("");
   const [memoryRecentLimit, setMemoryRecentLimit] = useState("30");
   const [memorySemanticMatches, setMemorySemanticMatches] = useState("12");
   const [memoryBackfill, setMemoryBackfill] = useState("3");
@@ -516,7 +514,6 @@ function AdminPage() {
     setMarkup(String(c.ai_retail_markup));
     setMaxReservation(String(c.ai_max_reservation_credits));
     setMaxTokens(String(c.ai_task_max_tokens));
-    setEmbeddingModel(c.ai_embedding_model ?? "");
     setMemoryRecentLimit(String(c.ai_memory_recent_facts_limit));
     setMemorySemanticMatches(String(c.ai_memory_semantic_matches));
     setMemoryBackfill(String(c.ai_memory_backfill_per_task));
@@ -762,7 +759,6 @@ function AdminPage() {
           daily_free_ai_credits: daily,
           ai_credit_value_usd: value,
           ai_retail_markup: retail,
-          ai_embedding_model: embeddingModel.trim(),
           subscription_credit_rollover_enabled: subscriptionRollover,
           ai_memory_recent_facts_limit: memRecent,
           ai_memory_semantic_matches: memMatches,
@@ -1003,15 +999,6 @@ function AdminPage() {
                   id="timezone"
                   value={timezone}
                   onChange={(e) => setTimezone(e.target.value)}
-                />
-              </div>
-              <div className="space-y-2">
-                <Label htmlFor="embedding-model">Embedding model (1536 dimensions)</Label>
-                <Input
-                  id="embedding-model"
-                  value={embeddingModel}
-                  onChange={(e) => setEmbeddingModel(e.target.value)}
-                  placeholder="openai/text-embedding-3-small"
                 />
               </div>
             </div>
