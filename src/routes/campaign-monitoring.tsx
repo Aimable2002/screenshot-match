@@ -47,6 +47,13 @@ function numberLabel(value: unknown) {
   const amount = Number(value ?? 0);
   return Number.isFinite(amount) ? new Intl.NumberFormat().format(amount) : "—";
 }
+function moneyLabel(value: unknown, currency: unknown, precision: unknown) {
+  const amount = Number(value ?? 0) / Math.pow(10, Math.max(0, Math.min(6, Number(precision ?? 0))));
+  if (!Number.isFinite(amount)) return "—";
+  const code = typeof currency === "string" && /^[A-Z]{3}$/.test(currency) ? currency : "";
+  try { return code ? new Intl.NumberFormat(undefined, { style: "currency", currency: code, maximumFractionDigits: 2 }).format(amount) : new Intl.NumberFormat().format(amount); }
+  catch { return new Intl.NumberFormat().format(amount); }
+}
 
 function CampaignMonitoringPage() {
   const [runs, setRuns] = useState<MonitoringRun[]>([]);
@@ -150,7 +157,7 @@ function CampaignMonitoringPage() {
                     <Metric label="Impressions" value={numberLabel(recent.impressions)} />
                     <Metric label="Reach" value={numberLabel(recent.reach)} />
                     <Metric label="Clicks" value={numberLabel(recent.clicks)} />
-                    <Metric label="Ad spend" value={numberLabel(recent.spendMinor)} />
+                    <Metric label="Ad spend" value={moneyLabel(recent.spendMinor, metrics.currency, metrics.currencyPrecision)} />
                   </div>}
                   {typeof analysis.recommendedNextStep === "string" && analysis.recommendedNextStep && <div className="rounded-xl bg-muted/60 p-4">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recommended next step</p>
