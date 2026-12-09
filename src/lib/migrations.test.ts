@@ -46,6 +46,7 @@ const allMigrations = [
   "0039_private_shared_intelligence_entitlement_lookup.sql",
   "0040_free_plan_cannot_access_shared_intelligence.sql",
   "0041_agent_credit_reservation_extension.sql",
+  "0042_ai_credit_debt_rollover.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -413,6 +414,22 @@ describe("operations migration contract", () => {
     expect(agent).not.toContain("maxTokensPerCall");
     expect(agent).not.toContain("max_uses");
     expect(agent).not.toContain("max_total_results");
+  });
+
+  it("records AI task overages as debt and recovers them from the next AI credit deposit", () => {
+    const debtMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0042_ai_credit_debt_rollover.sql"),
+      "utf8",
+    );
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(debtMigration).toContain("debt_credits = debt_credits + debt_increment");
+    expect(debtMigration).toContain("kaliza_recover_ai_credit_debt");
+    expect(debtMigration).toContain("ai-debt-recovery:");
+    expect(debtMigration).toContain("outstanding AI credit debt");
+    expect(debtMigration).toContain("p.purpose = 'ai_topup'");
+    expect(debtMigration).toContain("p.purpose = 'subscription'");
+    expect(agent).toContain("p_actual_credits: calculatedCredits");
+    expect(agent).not.toContain("Math.min(calculatedCredits, totalReservedCredits)");
   });
 
 });
