@@ -213,6 +213,7 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
       .eq("id", run.id).eq("status", "queued").select("id").maybeSingle();
     if (!claimed) continue;
 
+    let externalPauseConfirmed = false;
     try {
       const [{ data: campaign, error: campaignError }, { data: business, error: businessError }, { data: permission }] = await Promise.all([
         admin.from("campaigns").select("*").eq("id", run.campaign_id).maybeSingle(),
@@ -259,6 +260,7 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
       const canPause = permission?.allow_agent_pause !== false;
       if (decision === "pause" && result.analysis.confidence >= 0.85 && canPause && !campaign.manually_paused) {
         await pauseAndVerifyCampaign(campaign, run.id);
+        externalPauseConfirmed = true;
         const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
           p_campaign_id: campaign.id,
           p_reason: "Kaliza campaign agent paused the campaign to protect remaining advertising funds.",
@@ -285,6 +287,7 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
         decision = "approval_required";
         status = "approval_required";
         approvalStatus = "pending";
+        result.analysis.proposedAction = { type: "pause", reason: result.analysis.reason, requiresOwnerApproval: true };
         result.analysis.recommendedNextStep = !canPause
           ? "Review and approve this pause recommendation. Automatic campaign pausing is disabled in your agent permissions."
           : campaign.manually_paused
@@ -297,7 +300,7 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
         status,
         decision,
         approval_status: approvalStatus,
-        proposed_action: result.analysis.proposedAction,
+        proposed_action: decision === "pause" ? { type: "pause", reason: result.analysis.reason, requiresOwnerApproval: approvalStatus === "pending" } : result.analysis.proposedAction,
         metrics_snapshot: metricsSnapshot,
         analysis: result.analysis,
         action_taken: actionTaken,
@@ -335,14 +338,14 @@ export async function runCampaignMonitoringCycle(admin: AdminClient) {
       const message = error instanceof Error ? error.message : "Campaign monitoring failed.";
       const failedAt = new Date();
       await admin.from("campaign_monitoring_runs").update({
-        status: "failed",
+        status: externalPauseConfirmed ? "needs_attention" : "failed",
+        execution_error: externalPauseConfirmed ? message.slice(0, 1000) : null,
         error_message: message.slice(0, 1000),
         lease_expires_at: null,
         updated_at: failedAt.toISOString(),
       }).eq("id", run.id);
-      // Back off failed analyses so a transient provider issue does not trigger
-      // another paid model request on every five-minute maintenance tick.
-      await admin.from("campaigns").update({
+      // Back off failed analyses; an externally confirmed pause is held for reconciliation.
+      if (!externalPauseConfirmed) await admin.from("campaigns").update({
         last_agent_monitor_at: new Date(failedAt.getTime() - intervalHours * 3600000 + 15 * 60000).toISOString(),
       }).eq("id", run.campaign_id).eq("status", "active");
       console.error("Campaign monitoring run failed", run.id, error);
