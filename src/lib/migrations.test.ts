@@ -55,6 +55,8 @@ const allMigrations = [
   "0048_resume_unstarted_agent_tasks.sql",
   "0049_serialize_agent_task_credit_reservations.sql",
   "0050_agent_task_resume_rate_limit_leases.sql",
+  "0051_provider_reported_ai_costs.sql",
+  "0052_openrouter_embedding_model_registry.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -450,6 +452,34 @@ describe("operations migration contract", () => {
     expect(agent).toContain("rateLimitRequestId");
     expect(worker).toContain("payload.rateLimitRequestId");
     expect(worker).toContain('status: "paused"');
+  });
+
+
+  it("keeps embedding model selection provider-managed and dimension-compatible", () => {
+    const profileMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0052_openrouter_embedding_model_registry.sql"),
+      "utf8",
+    );
+    const embeddingResolver = readFileSync(
+      resolve(process.cwd(), "src/lib/embeddings.server.ts"),
+      "utf8",
+    );
+    const admin = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
+    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(profileMigration).toContain("create table if not exists public.platform_provider_profiles");
+    expect(profileMigration).toContain("enable row level security");
+    expect(profileMigration).toContain("revoke all on table public.platform_provider_profiles from anon, authenticated");
+    expect(profileMigration).toContain("grant all on table public.platform_provider_profiles to service_role");
+    expect(profileMigration).toContain("drop column if exists ai_embedding_model");
+    expect(embeddingResolver).toContain("/api/v1/embeddings/models");
+    expect(embeddingResolver).toContain("catalogModelDimensions(model) === EMBEDDING_DIMENSIONS");
+    expect(embeddingResolver).toContain("Existing business memory is protected");
+    expect(admin).not.toContain("ai_embedding_model");
+    expect(adminRoute).not.toContain("ai_embedding_model");
+    expect(adminRoute).not.toContain("embedding-model");
+    expect(agent).toContain("getOpenRouterEmbeddingModel(admin)");
+    expect(agent).not.toContain("config.ai_embedding_model");
   });
 
   it("records AI task overages as debt and recovers them from the next AI credit deposit", () => {
