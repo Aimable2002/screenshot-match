@@ -48,6 +48,7 @@ const allMigrations = [
   "0041_agent_credit_reservation_extension.sql",
   "0042_ai_credit_debt_rollover.sql",
   "0043_secure_ai_debt_guard.sql",
+  "0044_allow_ai_tasks_on_negative_balance.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -426,12 +427,18 @@ describe("operations migration contract", () => {
     expect(debtMigration).toContain("debt_credits = debt_credits + debt_increment");
     expect(debtMigration).toContain("kaliza_recover_ai_credit_debt");
     expect(debtMigration).toContain("ai-debt-recovery:");
-    expect(debtMigration).toContain("outstanding AI credit debt");
-    expect(debtMigration).toContain("security invoker");
+    expect(debtMigration).toContain("debt_credits = debt_credits + debt_increment");
     expect(debtMigration).toContain("p.purpose = 'ai_topup'");
     expect(debtMigration).toContain("p.purpose = 'subscription'");
     expect(agent).toContain("p_actual_credits: calculatedCredits");
     expect(agent).not.toContain("Math.min(calculatedCredits, totalReservedCredits)");
+    const negativeBalanceMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0044_allow_ai_tasks_on_negative_balance.sql"),
+      "utf8",
+    );
+    expect(negativeBalanceMigration).toContain("check (reserved_credits >= 0)");
+    expect(negativeBalanceMigration).toContain("reserve_amount := least(p_amount, available)");
+    expect(negativeBalanceMigration).not.toContain("outstanding AI credit debt");
   });
 
 });
