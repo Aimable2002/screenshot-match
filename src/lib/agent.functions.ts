@@ -2270,7 +2270,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               totalInputTokens += Number(embeddingUsage.inputTokens ?? 0);
               totalOutputTokens += Number(embeddingUsage.outputTokens ?? 0);
               lastModel = embeddingUsage.model ?? lastModel;
-              firstProviderRequestId = embeddingUsage.requestId ?? firstProviderRequestId;
+              firstProviderRequestId = firstProviderRequestId ?? embeddingUsage.requestId ?? null;
               if (embeddingUsage.costSource !== "provider") providerOutcomeUnknown = true;
               providerUsageDetails.push(
                 toJsonObject({
