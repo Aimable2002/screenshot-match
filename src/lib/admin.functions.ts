@@ -194,7 +194,6 @@ const platformConfigSchema = tokenSchema.extend({
   daily_free_ai_credits: z.number().int().nonnegative(),
   ai_credit_value_usd: z.number().positive(),
   ai_retail_markup: z.number().min(1),
-  ai_embedding_model: z.string().min(3),
   subscription_credit_rollover_enabled: z.boolean(),
   ai_memory_recent_facts_limit: z.number().int().min(1).max(100),
   ai_memory_semantic_matches: z.number().int().min(1).max(50),
