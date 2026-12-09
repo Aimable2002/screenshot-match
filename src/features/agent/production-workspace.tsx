@@ -5,7 +5,7 @@ import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
 import { supabase } from "@/lib/supabase";
 import { businessesQuery, useActiveBusiness } from "@/lib/business";
-import { runBusinessAgent } from "@/lib/agent.functions";
+import { resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
 import { retryBusinessArtifact } from "@/lib/artifacts.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -95,6 +95,37 @@ export function ProductionWorkspace() {
       return data;
     },
   });
+  const pausedTask = useQuery({
+    queryKey: ["kaliza-paused-agent-task", active?.id, conversationId],
+    enabled: !!active && !!conversationId && !pendingTaskId,
+    refetchInterval: 12000,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("agent_tasks")
+        .select("id,pause_reason,paused_at,input_text")
+        .eq("business_id", active!.id).eq("conversation_id", conversationId!)
+        .eq("status", "paused").order("updated_at", { ascending: false })
+        .limit(1).maybeSingle();
+      if (error) throw new Error("Paused agent tasks could not be loaded.");
+      return data;
+    },
+  });
+  const resume = useMutation({
+    mutationFn: async (taskId: string) => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again to continue this task.");
+      return resumeBusinessAgentTask({ data: { accessToken: session.session.access_token, taskId } });
+    },
+    onSuccess: async (result, taskId) => {
+      if (!result.ok) {
+        setNotice(result.message);
+        return;
+      }
+      setNotice("");
+      setPendingTaskId(taskId);
+      await qc.invalidateQueries({ queryKey: ["kaliza-paused-agent-task", active?.id, conversationId] });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "The task could not be resumed."),
+  });
   useEffect(() => {
     setMessages(conversationId ? storedMessages.data ?? [] : []);
   }, [conversationId, storedMessages.data]);
@@ -118,12 +149,14 @@ export function ProductionWorkspace() {
   useEffect(() => {
     const status = task.data?.status;
     if (!status || !pendingTaskId) return;
-    if (status === "completed" || status === "needs_attention" || status === "failed") {
+    if (status === "completed" || status === "needs_attention" || status === "failed" || status === "paused") {
       setPendingTaskId(null);
       void qc.invalidateQueries({ queryKey: ["kaliza-messages", conversationId] });
       void qc.invalidateQueries({ queryKey: ["kaliza-conversations", active?.id] });
+      void qc.invalidateQueries({ queryKey: ["kaliza-paused-agent-task", active?.id, conversationId] });
       if (status === "needs_attention") setNotice("The response is available, but an operation needs administrator reconciliation.");
       if (status === "failed") setNotice("Kaliza could not complete that request. Please review the details and try again.");
+      if (status === "paused") setNotice("Kaliza saved its progress. Continue this task when the provider or connection is available again.");
     }
   }, [task.data, pendingTaskId, conversationId, active?.id, qc]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, pendingTaskId, notice]);
@@ -241,7 +274,7 @@ export function ProductionWorkspace() {
     {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => chooseConversation(item.id)}><span className="truncate">{item.title || "New conversation"}</span></Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
   </>;
-  const busy = send.isPending || !!pendingTaskId;
+  const busy = send.isPending || !!pendingTaskId || resume.isPending;
   const empty = messages.length === 0;
   return <AppShell sidebarTop={history} onNewConversation={newConversation} empty={empty}
     title={empty ? undefined : <span className="truncate font-semibold">{active?.name}</span>}
@@ -258,7 +291,14 @@ export function ProductionWorkspace() {
             <p className="agent-text whitespace-pre-wrap break-words">{m.content}</p>
           </div>}
         </article>)}
-        {pendingTaskId && <div className="thinking" role="status" aria-label="Kaliza is working"><div className="agent-message-head"><img src={mascotUrl} alt="" /><span>Kaliza</span></div><p className="text-sm text-muted-foreground">{task.data?.status === "running" ? "Kaliza is working on your request…" : "Kaliza is preparing your response…"}</p></div>}
+        {pendingTaskId && <div className="thinking" role="status" aria-label="Kaliza is working"><div className="agent-message-head"><img src={mascotUrl} alt="" /><span>Kaliza</span></div><p className="text-sm text-muted-foreground">{task.data?.status === "processing" ? "Kaliza is working on your request…" : "Kaliza is preparing your response…"}</p></div>}
+        {pausedTask.data && !pendingTaskId && <div className="notice flex flex-col gap-2">
+          <p>Kaliza saved this task's progress. Completed work is preserved; continue from the last safe checkpoint.</p>
+          <Button type="button" size="sm" variant="outline" disabled={resume.isPending} onClick={() => resume.mutate(pausedTask.data!.id)}>
+            {resume.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : null}
+            Continue task
+          </Button>
+        </div>}
         {notice && <div role="status" className="notice">{notice}</div>}
         <div ref={endRef} />
       </div>}
