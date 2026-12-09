@@ -2,7 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  Bell, ChevronsUpDown, ExternalLink, Globe, LogOut, Menu, MessageSquare,
+  BarChart3, Bell, ChevronsUpDown, ExternalLink, Globe, LogOut, Menu, MessageSquare,
   PanelLeftClose, Plus, Receipt, Settings, ShieldCheck, Store, Wallet, X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -58,6 +58,7 @@ export function AppShell({
   const nav = [
     { to: "/", label: "Growth workspace", icon: MessageSquare },
     { to: "/wallet", label: "Advertising funds", icon: Wallet },
+    { to: "/campaign-monitoring", label: "Campaign intelligence", icon: BarChart3 },
     { to: "/billing", label: "Plan & AI billing", icon: Receipt },
     { to: "/notifications", label: "Notifications", icon: Bell },
     { to: "/settings", label: "Settings", icon: Settings },
