@@ -1827,7 +1827,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         code: insufficient ? ("insufficient_credits" as const) : ("credit_reservation" as const),
         conversationId,
         message: insufficient
-          ? "AI credits could not be reserved. Please try again; the agent can still run when your balance is zero."
+          ? "Your AI credit balance is depleted or has outstanding usage debt. Add AI credits before starting another task."
           : "AI credits could not be reserved safely. Please try again.",
       };
     }
