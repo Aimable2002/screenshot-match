@@ -2462,7 +2462,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
                   input_tokens: Number(embeddingUsage.inputTokens ?? 0),
                   output_tokens: Number(embeddingUsage.outputTokens ?? 0),
                   provider_cost_usd: Number(embeddingUsage.providerCost ?? 0),
-                  cost_source: embeddingUsage.costSource ?? "estimated",
+                  cost_source: embeddingUsage.costSource ?? "unavailable",
                 }),
               );
               const safeOutput = { ...output };
