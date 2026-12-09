@@ -34,6 +34,7 @@ const agentSchema = z.object({
   requestId: z.string().uuid(),
   businessId: z.string().uuid(),
   conversationId: z.string().uuid().nullable().optional(),
+  rateLimitRequestId: z.string().uuid().optional(),
   messages: z.array(messageSchema).min(1).max(16),
 });
 const resumeAgentTaskSchema = z.object({
@@ -1347,6 +1348,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
       status: "queued",
       input_text: latestUserMessage.content,
       reserved_credits: 0,
+      active_rate_limit_request_id: data.requestId,
     });
     if (taskError) {
       await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", data.requestId).eq("bucket_key", "agent");
@@ -1439,12 +1441,47 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
     if (task.status !== "paused")
       return { ok: false as const, code: "not_resumable" as const, message: "This task is not waiting to resume." };
 
+    const { data: config } = await admin.from("platform_config")
+      .select("agent_max_requests_per_business_per_hour,agent_max_concurrent_tasks_per_business")
+      .eq("id", true).single();
+    const hourlyLimit = Number(config?.agent_max_requests_per_business_per_hour);
+    const concurrentLimit = Number(config?.agent_max_concurrent_tasks_per_business);
+    if (!Number.isInteger(hourlyLimit) || hourlyLimit < 1 || !Number.isInteger(concurrentLimit) || concurrentLimit < 1)
+      return { ok: false as const, code: "rate_limit_configuration" as const, message: "The task cannot resume because the business rate-limit policy is unavailable." };
+    const rateLimitRequestId = crypto.randomUUID();
+    const { data: rateLimitData, error: rateLimitError } = await admin.rpc("kaliza_consume_business_rate_limit", {
+      p_business_id: task.business_id,
+      p_request_id: rateLimitRequestId,
+      p_bucket_key: "agent",
+      p_hourly_limit: hourlyLimit,
+      p_concurrent_limit: concurrentLimit,
+    });
+    if (rateLimitError || !rateLimitData)
+      return { ok: false as const, code: "rate_limit_unavailable" as const, message: "Kaliza could not verify the business task limit. The task remains paused." };
+    const rateLimit = rateLimitData as { allowed?: boolean; reason?: string; retry_after_seconds?: number };
+    if (!rateLimit.allowed) {
+      const minutes = Math.max(1, Math.ceil(Number(rateLimit.retry_after_seconds ?? 60) / 60));
+      return { ok: false as const, code: "rate_limited" as const, message: "This business has reached its active-task or hourly limit. Try again in about " + minutes + " minute(s)." };
+    }
+    const { error: leaseError } = await admin.from("agent_tasks")
+      .update({ active_rate_limit_request_id: rateLimitRequestId })
+      .eq("id", task.id).eq("status", "paused");
+    if (leaseError) {
+      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() })
+        .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent");
+      return { ok: false as const, code: "rate_limit_unavailable" as const, message: "The task's concurrency lease could not be recorded. It remains paused." };
+    }
     const { error: queueError } = await admin.rpc("kaliza_queue_agent_task_resume", {
       p_task_id: task.id,
       p_user_id: user.id,
     });
-    if (queueError)
+    if (queueError) {
+      await admin.from("agent_tasks").update({ active_rate_limit_request_id: null })
+        .eq("id", task.id).eq("status", "paused");
+      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() })
+        .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent");
       return { ok: false as const, code: "resume_failed" as const, message: queueError.message };
+    }
 
     try {
       await dispatchAgentTask({
@@ -1452,6 +1489,7 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
         requestId: task.request_id,
         businessId: task.business_id,
         conversationId: task.conversation_id,
+        rateLimitRequestId,
         messages: [{ role: "user", content: task.input_text }],
       });
       return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "queued" as const };
@@ -1461,8 +1499,11 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
         pause_reason: "worker_interruption",
         paused_at: new Date().toISOString(),
         error_code: "resume_dispatch",
+        active_rate_limit_request_id: null,
         updated_at: new Date().toISOString(),
       }).eq("id", task.id).eq("status", "queued");
+      await admin.from("business_rate_limit_events").update({ completed_at: new Date().toISOString() })
+        .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent");
       return {
         ok: false as const,
         code: "dispatch" as const,
@@ -1893,6 +1934,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         status: "processing",
         input_text: latestUserMessage.content,
         reserved_credits: reservationCredits,
+        active_rate_limit_request_id: data.rateLimitRequestId ?? data.requestId,
         claimed_at: new Date().toISOString(),
       });
       if (taskError)
