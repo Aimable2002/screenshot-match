@@ -1599,7 +1599,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         message: "The agent is currently disabled by an administrator.",
       };
 
-    const embeddingModel = await getOpenRouterEmbeddingModel(admin);\n    const contextLimit = Number(config.ai_memory_recent_facts_limit);
+    const embeddingModel = await getOpenRouterEmbeddingModel(admin);
+    const contextLimit = Number(config.ai_memory_recent_facts_limit);
     const [
       { data: existingTask },
       { data: knowledge },
