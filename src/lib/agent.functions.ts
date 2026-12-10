@@ -1193,7 +1193,11 @@ async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }
       : Promise.resolve({ data: null }),
   ]);
   if (!config?.agent_enabled) return { ok: false as const, code: "disabled" as const, message: "The agent is currently disabled by an administrator." };
-  if (data.workspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+  const selectedWorkspaceItemId = data.workspaceItemId ?? task.workspace_item_id ?? undefined;
+  const { data: workspaceItem } = selectedWorkspaceItemId
+    ? await admin.from("workspace_items").select("kind,title,category,description").eq("id", selectedWorkspaceItemId).eq("owner_id", user.id).maybeSingle()
+    : { data: null };
+  if (selectedWorkspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
   const latest = [...data.messages].reverse().find((message) => message.role === "user");
   if (!latest) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
 
@@ -1236,7 +1240,7 @@ async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }
 
   const { error: taskError } = await admin.from("agent_tasks").insert({
     id: data.requestId, business_id: null, user_id: user.id, conversation_id: conversationId,
-    request_id: data.requestId, status: "queued", input_text: latest.content,
+    request_id: data.requestId, workspace_item_id: data.workspaceItemId ?? null, status: "queued", input_text: latest.content,
     reserved_credits: 0, active_rate_limit_request_id: data.requestId,
   });
   if (taskError) {
@@ -1276,13 +1280,11 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   const latest = [...data.messages].reverse().find((message) => message.role === "user");
   if (!latest) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
 
-  const [{ data: task }, { data: conversation }, { data: workspaceItem }] = await Promise.all([
-    admin.from("agent_tasks").select("id,status,result_text,conversation_id,input_message_id,reservation_id,execution_checkpoint")
+  const [{ data: task }, { data: conversation }] = await Promise.all([
+    admin.from("agent_tasks").select("id,status,result_text,conversation_id,input_message_id,reservation_id,execution_checkpoint,workspace_item_id")
       .eq("id", data.requestId).eq("user_id", user.id).is("business_id", null).maybeSingle(),
     data.conversationId ? admin.from("business_conversations").select("id")
       .eq("id", data.conversationId).eq("user_id", user.id).is("business_id", null).maybeSingle() : Promise.resolve({ data: null }),
-    data.workspaceItemId ? admin.from("workspace_items").select("kind,title,category,description")
-      .eq("id", data.workspaceItemId).eq("owner_id", user.id).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   if (!task) return { ok: false as const, code: "not_found" as const, message: "This workspace task is not available." };
   if (task.status === "completed" && task.result_text) return { ok: true as const, conversationId: task.conversation_id, reply: task.result_text, creditsUsed: 0, replayed: true };
@@ -1723,6 +1725,45 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
       .maybeSingle();
     if (taskError || !task)
       return { ok: false as const, code: "not_found" as const, message: "This task is not available to your account." };
+    if (!task.business_id) {
+      if (task.status === "queued" || task.status === "processing")
+        return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: task.status };
+      if (task.status !== "paused")
+        return { ok: false as const, code: "not_resumable" as const, message: "This task is not waiting to resume." };
+      const { error: queueError } = await admin.rpc("kaliza_queue_agent_task_resume", { p_task_id: task.id, p_user_id: user.id });
+      if (queueError) return { ok: false as const, code: "resume_failed" as const, message: queueError.message };
+      const { data: config } = await admin.from("platform_config")
+        .select("agent_max_requests_per_user_per_hour,agent_max_concurrent_tasks_per_user").eq("id", true).single();
+      const hourly = Number(config?.agent_max_requests_per_user_per_hour);
+      const concurrent = Number(config?.agent_max_concurrent_tasks_per_user);
+      if (!Number.isInteger(hourly) || hourly < 1 || !Number.isInteger(concurrent) || concurrent < 1) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: task.pause_reason ?? "worker_interruption", paused_at: new Date().toISOString() }).eq("id", task.id).eq("status", "queued");
+        return { ok: false as const, code: "rate_limit_configuration" as const, message: "The workspace rate-limit policy is unavailable. The task remains paused." };
+      }
+      const rateLimitRequestId = crypto.randomUUID();
+      await admin.from("agent_tasks").update({ active_rate_limit_request_id: rateLimitRequestId }).eq("id", task.id).eq("status", "queued");
+      const { data: rateLimit, error: rateLimitError } = await admin.rpc("kaliza_consume_user_rate_limit", {
+        p_user_id: user.id, p_request_id: rateLimitRequestId, p_bucket_key: "agent_workspace",
+        p_hourly_limit: hourly, p_concurrent_limit: concurrent,
+      });
+      if (rateLimitError || !(rateLimit as { allowed?: boolean } | null)?.allowed) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: task.pause_reason ?? "worker_interruption", paused_at: new Date().toISOString(), active_rate_limit_request_id: null }).eq("id", task.id).eq("status", "queued");
+        return { ok: false as const, code: "rate_limited" as const, message: "Your workspace has reached its active-task or hourly limit. The task remains paused." };
+      }
+      try {
+        await dispatchAgentTask({
+          accessToken: data.accessToken, requestId: task.request_id, conversationId: task.conversation_id,
+          ...(task.workspace_item_id ? { workspaceItemId: task.workspace_item_id } : {}),
+          rateLimitRequestId,
+          messages: [{ role: "user", content: task.input_text }],
+        });
+        return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "queued" as const };
+      } catch (error) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: "worker_interruption", paused_at: new Date().toISOString(), active_rate_limit_request_id: null }).eq("id", task.id).eq("status", "queued");
+        await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", rateLimitRequestId).eq("bucket_key", "agent_workspace");
+        return { ok: false as const, code: "dispatch" as const, message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused." };
+      }
+    }
     const { data: business } = await admin.from("businesses")
       .select("id").eq("id", task.business_id).eq("owner_id", user.id).maybeSingle();
     if (!business)
