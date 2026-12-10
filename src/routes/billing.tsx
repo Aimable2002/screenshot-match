@@ -73,7 +73,7 @@ function BillingPage() {
         supabase
           .from("subscriptions")
           .select(
-            "id,plan_id,status,current_period_start,current_period_end,created_at,subscription_plans(name,price_minor,currency,billing_period,included_credits,entitlements)",
+            "id,plan_id,status,current_period_start,current_period_end,created_at,amount_minor,currency,currency_precision,plan_snapshot,subscription_plans(name,price_minor,currency,billing_period,included_credits,entitlements)",
           )
           .in("status", ["active", "past_due"])
           .order("created_at", { ascending: false })
@@ -244,7 +244,7 @@ function BillingPage() {
     state.trim().length >= 2;
   const account = billing.data?.account;
   const subscription = billing.data?.subscription;
-  const activePlan = subscription?.subscription_plans as {
+  const activePlan = (subscription?.plan_snapshot ?? subscription?.subscription_plans) as {
     name?: string;
     price_minor?: number;
     currency?: string;
@@ -327,15 +327,20 @@ function BillingPage() {
                     </StatusBadge>
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
-                    {activePlan?.price_minor != null
-                      ? formatMoney(activePlan.price_minor, activePlan.currency ?? "USD")
-                      : ""}{" "}
+                    {subscription.amount_minor != null
+                      ? formatMoney(subscription.amount_minor, subscription.currency ?? activePlan?.currency ?? "USD")
+                      : activePlan?.price_minor != null
+                        ? formatMoney(activePlan.price_minor, activePlan.currency ?? "USD")
+                        : ""}{" "}
                     / {activePlan?.billing_period ?? "billing cycle"} ·{" "}
                     {activePlan?.included_credits ?? 0} credits per cycle
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {Number(activePlan?.price_minor ?? 0) > 0 && activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
+                    {Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0) > 0 && activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
                   </p>
+                  {activePlan && <p className="mt-1 text-xs text-muted-foreground">
+                    Production commitment: {activePlan.image_commitment_min == null && activePlan.image_commitment_max == null ? "Images not specified" : `${activePlan.image_commitment_min ?? "—"}–${activePlan.image_commitment_max ?? "—"} images`} · {activePlan.video_commitment_min == null && activePlan.video_commitment_max == null ? "Video not specified" : `${activePlan.video_commitment_min ?? "—"}–${activePlan.video_commitment_max ?? "—"} videos`}
+                  </p>}
                   <p className="mt-1 text-xs text-muted-foreground">
                     Current period ends{" "}
                     {subscription.current_period_end
