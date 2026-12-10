@@ -10,7 +10,7 @@ const capabilities = [
   { icon: Search, title: "Explore your market", text: "Research customers, competitors, market conditions and questions that matter to your next decision." },
   { icon: Compass, title: "Discover opportunities", text: "Connect your questions and context with market evidence to identify possibilities worth investigating and testing." },
   { icon: Lightbulb, title: "Turn insight into strategy", text: "Compare options, understand trade-offs and develop practical next steps with clear reasoning." },
-  { icon: Activity, title: "Act, measure and learn", text: "Use available capabilities such as campaign execution to test decisions, observe real activity and improve future recommendations." },
+  { icon: Activity, title: "Act, measure and learn", text: "Use approved capabilities, such as advertising operations for eligible businesses, to test decisions, observe real activity and improve future recommendations." },
 ];
 const steps = [
   { n: "01", title: "Start with your context", text: "Bring an idea, a problem, a project or an existing business. Add details naturally as your thinking develops." },
@@ -41,16 +41,16 @@ export function Landing() {
         <div className="lp-demo">
           <div className="lp-demo-bar"><span /><span /><span /><p>Kaliza · Intelligence workspace</p></div>
           <div className="lp-demo-body">
-            <div className="lp-user">Help me understand where my business could grow next.</div>
+            <div className="lp-user">Help me understand whether this problem is worth solving.</div>
             <div className="lp-agent">
               <div className="agent-message-head"><span>Kaliza</span></div>
-              <p>We can investigate that from several angles. I’ll connect what is known about your business with relevant market questions, then separate evidence from assumptions.</p>
+              <p>We can explore who experiences this problem, what alternatives already exist and what evidence would validate an idea. I’ll separate verified findings from assumptions.</p>
               <div className="lp-card">
                 <div className="lp-card-head"><Brain size={16} /><strong>Opportunity research brief</strong><span className="lp-tag">Illustrative</span></div>
                 <dl>
-                  <div><dt>Business context</dt><dd>Your products, customers and goals</dd></div>
+                  <div><dt>Problem and idea context</dt><dd>The people affected, needs and goals</dd></div>
                   <div><dt>Market view</dt><dd>Demand, competitors and signals</dd></div>
-                  <div><dt>Intelligence</dt><dd>Relevant shared insights, where available</dd></div>
+                  <div><dt>Research signals</dt><dd>Relevant evidence and shared insights, where available</dd></div>
                   <div><dt>Decision support</dt><dd>Options, evidence and next tests</dd></div>
                 </dl>
                 <div className="lp-card-actions"><span className="lp-btn-primary"><Lightbulb size={14} /> Explore an opportunity</span><span className="lp-btn-ghost">Review evidence</span></div>
@@ -64,7 +64,7 @@ export function Landing() {
       <section className="lp-section">
         <p className="lp-kicker">The intelligence layer</p>
         <h2>More than information. Context you can use.</h2>
-        <p className="lp-intro">Kaliza connects what is known about your business with wider market understanding, then helps turn that knowledge into decisions and measurable activity.</p>
+        <p className="lp-intro">Kaliza connects your goals, constraints and what is already known with wider market understanding, then helps turn that context into decisions and measurable activity.</p>
         <div className="lp-grid">
           {capabilities.map(({ icon: Icon, title, text }) => (
             <article key={title} className="lp-feature">
@@ -96,7 +96,7 @@ export function Landing() {
           <ul>
             <li><BadgeCheck size={18} /><span><strong>Evidence and reasoning.</strong> Understand why a finding or recommendation was made.</span></li>
             <li><Network size={18} /><span><strong>Protected shared insights.</strong> Shared intelligence is based on eligible aggregated signals, not another business's private workspace or raw conversations.</span></li>
-            <li><FileText size={18} /><span><strong>Your business context.</strong> Your business-specific knowledge remains scoped to your workspace.</span></li>
+            <li><FileText size={18} /><span><strong>Your workspace context.</strong> Your idea, project and business knowledge remains scoped to your workspace.</span></li>
             <li><ShieldCheck size={18} /><span><strong>You stay in control.</strong> Review recommendations and authorize consequential external actions.</span></li>
           </ul>
         </div>
