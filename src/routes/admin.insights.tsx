@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ArrowUpRight, BarChart3, Building2, CheckCircle2, CircleAlert, Coins, Search, ShieldCheck, Sparkles, Target, TrendingDown, TrendingUp, Wallet } from "lucide-react";
+import { Activity, ArrowUpRight, BarChart3, Building2, CheckCircle2, Coins, Search, Target, TrendingDown, TrendingUp } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ShellPage } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
