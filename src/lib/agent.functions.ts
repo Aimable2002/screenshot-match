@@ -34,7 +34,7 @@ const agentSchema = z.object({
   accessToken: z.string().min(20),
   requestId: z.string().uuid(),
   businessId: z.string().uuid().optional(),
-  workspaceItemId: z.string().uuid().optional(),
+  workspaceItemId: z.string().uuid().nullable().optional(),
   conversationId: z.string().uuid().nullable().optional(),
   rateLimitRequestId: z.string().uuid().optional(),
   messages: z.array(messageSchema).min(1).max(16),
@@ -1245,9 +1245,16 @@ async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }
     const { data: conversation } = await admin.from("business_conversations").select("id")
       .eq("id", conversationId).is("business_id", null).eq("user_id", user.id).maybeSingle();
     if (!conversation) return { ok: false as const, code: "forbidden" as const, message: "This conversation does not belong to your workspace." };
+    if ("workspaceItemId" in data) {
+      const { error: contextError } = await admin.from("business_conversations")
+        .update({ workspace_item_id: data.workspaceItemId ?? null })
+        .eq("id", conversationId).eq("user_id", user.id).is("business_id", null);
+      if (contextError) return { ok: false as const, code: "storage" as const, message: "The conversation context could not be updated." };
+    }
   } else {
     const { data: created, error } = await admin.from("business_conversations").insert({
       business_id: null, user_id: user.id, title: latest.content.slice(0, 90),
+      workspace_item_id: data.workspaceItemId ?? null,
     }).select("id").single();
     if (error || !created) return { ok: false as const, code: "storage" as const, message: "The conversation could not be saved." };
     conversationId = created.id;
@@ -1313,7 +1320,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   const [{ data: task }, { data: conversation }] = await Promise.all([
     admin.from("agent_tasks").select("id,status,result_text,conversation_id,input_message_id,reservation_id,execution_checkpoint,workspace_item_id")
       .eq("id", data.requestId).eq("user_id", user.id).is("business_id", null).maybeSingle(),
-    data.conversationId ? admin.from("business_conversations").select("id")
+    data.conversationId ? admin.from("business_conversations").select("id,workspace_item_id")
       .eq("id", data.conversationId).eq("user_id", user.id).is("business_id", null).maybeSingle() : Promise.resolve({ data: null }),
   ]);
   if (!task) return { ok: false as const, code: "not_found" as const, message: "This workspace task is not available." };
@@ -1321,7 +1328,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   if (task.status === "paused") return { ok: false as const, code: "paused" as const, conversationId: task.conversation_id, message: "This task is paused. Use Continue task to resume its saved progress." };
   if (task.status === "processing") return { ok: false as const, code: "processing" as const, conversationId: task.conversation_id, message: "This task is already being processed." };
   if (!conversation || conversation.id !== task.conversation_id) return { ok: false as const, code: "forbidden" as const, message: "This conversation does not belong to your workspace." };
-  const selectedWorkspaceItemId = data.workspaceItemId ?? task.workspace_item_id ?? undefined;
+  const selectedWorkspaceItemId = data.workspaceItemId ?? task.workspace_item_id ?? conversation.workspace_item_id ?? undefined;
   const { data: workspaceItem } = selectedWorkspaceItemId
     ? await admin.from("workspace_items").select("kind,title,category,description")
         .eq("id", selectedWorkspaceItemId).eq("owner_id", user.id).maybeSingle()
