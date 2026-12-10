@@ -125,7 +125,7 @@ export const Route = createFileRoute("/admin/settings")({
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/login" });
     await assertAdminRouteAccess({ data: { accessToken: data.session.access_token } });
-    throw redirect({ to: "/admin", hash: "admin-platform-settings" });
+    throw redirect({ to: "/admin", hash: "admin-advertising-wallet-policy" });
   },
   component: () => null,
 
