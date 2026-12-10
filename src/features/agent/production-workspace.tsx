@@ -173,18 +173,19 @@ export function ProductionWorkspace() {
   }, [task.data, pendingTaskId, conversationId, active?.id, qc]);
   useEffect(() => { endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages, pendingTaskId, notice]);
   const send = useMutation({
-    mutationFn: async ({ content, agentContent }: { content: string; agentContent: string }) => {
+    mutationFn: async (content: string) => {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session || !active) throw new Error("Sign in and select a business before messaging Kaliza.");
       return runBusinessAgent({ data: {
         accessToken: session.session.access_token,
         requestId: crypto.randomUUID(),
         businessId: active.id,
+        ...(selectedWorkspaceItem ? { workspaceItemId: selectedWorkspaceItem.id } : {}),
         conversationId,
-        messages: [{ role: "user", content: agentContent }],
+        messages: [{ role: "user", content }],
       }});
     },
-    onMutate: ({ content }) => { setNotice(""); setMessages((current) => [...current, { role: "user", content }]); },
+    onMutate: (content) => { setNotice(""); setMessages((current) => [...current, { role: "user", content }]); },
     onSuccess: async (result) => {
       if (!result.ok) {
         if ("conversationId" in result && result.conversationId) setConversationId(result.conversationId);
@@ -206,15 +207,7 @@ export function ProductionWorkspace() {
     const content = draft.trim();
     if (!content || send.isPending || pendingTaskId || !active) return;
     setDraft("");
-    const context = selectedWorkspaceItem ? `
-
-[Separate workspace context — not an existing business]
-Type: ${selectedWorkspaceItem.kind}
-Title: ${selectedWorkspaceItem.title}
-Category: ${selectedWorkspaceItem.category ?? "Not specified"}
-Description: ${selectedWorkspaceItem.description ?? "Not provided"}
-Treat this as a separate idea/project being explored by the user. Do not assume it belongs to the selected business unless the user says so.` : "";
-    send.mutate({ content, agentContent: content + context });
+    send.mutate(content);
   };
   const retryArtifact = useMutation({
     mutationFn: async (artifactId: string) => {
