@@ -42,6 +42,7 @@ function MetricCard({ label, value, detail, icon: Icon }: { label: string; value
 function Trend({ value }: { value: string }) {
   if (value === "improving") return <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><TrendingUp className="h-3.5 w-3.5" /> Improving</span>;
   if (value === "declining") return <span className="inline-flex items-center gap-1 text-xs font-medium text-destructive"><TrendingDown className="h-3.5 w-3.5" /> Declining</span>;
+  if (value === "stable") return <span className="text-xs font-medium text-muted-foreground">Stable</span>;
   if (value === "mixed") return <span className="text-xs font-medium text-amber-700">Mixed trend</span>;
   return <span className="text-xs text-muted-foreground">Insufficient data</span>;
 }
