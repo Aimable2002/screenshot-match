@@ -71,6 +71,7 @@ const allMigrations = [
   "0064_workspace_knowledge_memory.sql",
   "0065_scope_workspace_memory_to_item_lifecycle.sql",
   "0066_conversation_workspace_context.sql",
+  "0067_service_role_workspace_item_access.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -146,6 +147,11 @@ describe("operations migration contract", () => {
       "utf8",
     );
     expect(conversationContextMigration).toContain("workspace_item_id uuid");
+    const workspaceServiceAccess = readFileSync(
+      resolve(process.cwd(), "db/migrations/0067_service_role_workspace_item_access.sql"),
+      "utf8",
+    );
+    expect(workspaceServiceAccess).toContain("grant select, insert, update, delete on public.workspace_items to service_role");
 
 
     const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
