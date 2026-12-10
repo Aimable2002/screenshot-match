@@ -1996,6 +1996,29 @@ export const getPausedBusinessAgentTask = createServerFn({ method: "POST" })
   });
 
 
+const setWorkspaceConversationContextSchema = z.object({
+  accessToken: z.string().min(20),
+  conversationId: z.string().uuid(),
+  workspaceItemId: z.string().uuid().nullable(),
+});
+export const setWorkspaceConversationContext = createServerFn({ method: "POST" })
+  .inputValidator((value) => setWorkspaceConversationContextSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    if (data.workspaceItemId) {
+      const { data: item } = await admin.from("workspace_items").select("id")
+        .eq("id", data.workspaceItemId).eq("owner_id", user.id).maybeSingle();
+      if (!item) throw new Error("This idea or project is not available to your account.");
+    }
+    const { data: conversation, error } = await admin.from("business_conversations")
+      .update({ workspace_item_id: data.workspaceItemId })
+      .eq("id", data.conversationId).eq("user_id", user.id).is("business_id", null)
+      .select("id").maybeSingle();
+    if (error || !conversation) throw new Error("This conversation context could not be updated.");
+    return { ok: true as const };
+  });
+
 const pausedWorkspaceTaskLookupSchema = z.object({
   accessToken: z.string().min(20),
   conversationId: z.string().uuid(),
