@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Edit3, Package, Save, ShieldCheck, X } from "lucide-react";
+import { Edit3, Package, Save, ShieldCheck, X } from "lucide-react";
 import { ShellPage } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
