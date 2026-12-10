@@ -542,19 +542,23 @@ describe("operations migration contract", () => {
     expect(fullPackageSnapshotMigration).toContain("plan_snapshot = purchase_plan_snapshot");
   });
 
-  it("separates portfolio intelligence, package editing and platform settings", () => {
+  it("keeps portfolio intelligence, package editing and platform settings inside one protected admin console", () => {
     const adminLanding = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
     const portfolio = readFileSync(resolve(process.cwd(), "src/routes/admin.insights.tsx"), "utf8");
     const packages = readFileSync(resolve(process.cwd(), "src/routes/admin.packages.tsx"), "utf8");
     const settings = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
     const portfolioServer = readFileSync(resolve(process.cwd(), "src/lib/admin-portfolio.functions.ts"), "utf8");
     const styles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
-    expect(adminLanding).toContain('redirect({ to: "/admin/insights" })');
+    expect(adminLanding).toContain('createFileRoute("/admin")');
+    expect(adminLanding).toContain("AdminInsightsPanel");
+    expect(adminLanding).toContain("AdminPackagesPanel");
+    expect(adminLanding).toContain("assertAdminRouteAccess");
     expect(portfolio).toContain("getAdminPortfolio");
     expect(portfolio).toContain("Estimated credits to finish");
     expect(packages).toContain("updateSubscriptionPlan");
     expect(packages).toContain("updateAiCreditPackage");
-    expect(settings).toContain("getAdminPlatformConfig");
+    expect(adminLanding).toContain("getAdminPlatformConfig");
+    expect(settings).toContain('redirect({ to: "/admin", hash: "admin-advertising-wallet-policy" })');
     expect(portfolioServer).toContain("campaign_performance");
     expect(portfolioServer).toContain("accountsAtCreditRisk");
     expect(styles).toContain(".account-page");
