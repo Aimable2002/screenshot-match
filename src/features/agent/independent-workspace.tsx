@@ -25,7 +25,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   firstName: string;
 }) {
   const qc = useQueryClient();
-  const [conversationId, setConversationId] = useState<string | null>(null);
+  const [conversationId, setConversationId] = useState<string | null>(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("workspaceConversation"));
   const [selectedItemId, setSelectedItemId] = useState<string | null>(() =>
     typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("workspaceItem"));
   const [messages, setMessages] = useState<Message[]>([]);
@@ -33,8 +33,17 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const newConversationRequested = useRef(typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("workspaceItem"));
+  const newConversationRequested = useRef(typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("workspaceItem") && !new URLSearchParams(window.location.search).get("workspaceConversation"));
 
+  const updateWorkspaceUrl = (nextConversationId: string | null, nextWorkspaceItemId: string | null) => {
+    const params = new URLSearchParams(window.location.search);
+    if (nextConversationId) params.set("workspaceConversation", nextConversationId);
+    else params.delete("workspaceConversation");
+    if (nextWorkspaceItemId) params.set("workspaceItem", nextWorkspaceItemId);
+    else params.delete("workspaceItem");
+    const query = params.toString();
+    window.history.replaceState(window.history.state, "", window.location.pathname + (query ? "?" + query : ""));
+  };
   const conversations = useQuery({
     queryKey: ["kaliza-workspace-conversations"],
     queryFn: async () => {
@@ -115,7 +124,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     onMutate: (content) => { setNotice(""); setMessages((current) => [...current, { role: "user", content }]); },
     onSuccess: async (result) => {
       if (!result.ok) {
-        if ("conversationId" in result && result.conversationId) setConversationId(result.conversationId);
+        if ("conversationId" in result && result.conversationId) { setConversationId(result.conversationId); updateWorkspaceUrl(result.conversationId, selectedItemId); }
         setNotice(result.message); return;
       }
       newConversationRequested.current = false;
@@ -160,7 +169,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
   const busy = send.isPending || !!pendingTaskId || resume.isPending || updateContext.isPending;
   const empty = messages.length === 0;
-  const newConversation = () => { newConversationRequested.current = true; setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
+  const newConversation = () => { newConversationRequested.current = true; setConversationId(null); updateWorkspaceUrl(null, selectedItemId); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const content = draft.trim();
@@ -169,7 +178,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   };
   const history = <>
     <div className="side-label">Recent conversations</div>
-    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setSelectedItemId(item.workspace_item_id ?? null); setNotice(""); }}>
+    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setSelectedItemId(item.workspace_item_id ?? null); updateWorkspaceUrl(item.id, item.workspace_item_id ?? null); setNotice(""); }}>
       <span className="truncate">{item.title || "New conversation"}</span>
     </Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
