@@ -1180,8 +1180,35 @@ const workspaceResearchTools = [{
       required: ["researchType","topic"],
       additionalProperties: false
     }
+  },
+  {
+    type: "function",
+    function: {
+      name: "save_workspace_knowledge",
+      description: "Save a durable private fact, goal, constraint, decision or assumption explicitly stated by the user. Use only when it will materially help future work. Never store guesses as confirmed facts or save sensitive personal information.",
+      parameters: {
+        type: "object",
+        properties: {
+          category: { type: "string", minLength: 1, maxLength: 80 },
+          key: { type: "string", minLength: 1, maxLength: 160 },
+          value: {},
+          factStatus: { type: "string", enum: ["confirmed","assumption","needs_confirmation"] },
+          confidence: { type: "number", minimum: 0, maximum: 1 }
+        },
+        required: ["category","key","value","factStatus"],
+        additionalProperties: false
+      }
+    }
   }
-}];
+];
+
+const workspaceKnowledgeSchema = z.object({
+  category: z.string().trim().min(1).max(80),
+  key: z.string().trim().min(1).max(160),
+  value: z.unknown(),
+  factStatus: z.enum(["confirmed","assumption","needs_confirmation"]),
+  confidence: z.number().min(0).max(1).optional(),
+});
 
 async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }, admin: ReturnType<typeof getAdminClient>) {
   const [{ data: config }, { data: workspaceItem }] = await Promise.all([
