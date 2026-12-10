@@ -25,13 +25,13 @@ export function PublicLayout({ children }: { children: ReactNode }) {
           <Link to="/pricing">Pricing</Link>
           <Link to="/login">Log in</Link>
           <Button size="sm" asChild>
-            <Link to="/register">Start growing</Link>
+            <Link to="/register">Explore intelligence</Link>
           </Button>
         </div>
       </nav>
       {children}
       <footer className="public-footer">
-        <span>© 2026 Kaliza · Your AI Growth Partner</span>
+        <span>© 2026 Kaliza · Business intelligence for growth</span>
         <span className="flex gap-4">
           <Link to="/terms">Terms</Link>
           <Link to="/how-it-works">How it works</Link>
@@ -44,29 +44,28 @@ export function PublicLayout({ children }: { children: ReactNode }) {
 export function HowItWorks() {
   const steps = [
     [
-      "Share what you want",
-      "Start with a goal, a question, or a challenge. There’s no dashboard to learn.",
+      "Build business context",
+      "Share your business, goals, documents and the questions you need to answer.",
     ],
     [
-      "Kaliza understands",
-      "Your agent considers business knowledge, performance history and market context.",
+      "Connect intelligence",
+      "Kaliza combines your business knowledge with relevant research and eligible shared insights.",
     ],
     [
-      "Decide together",
-      "Kaliza proposes strategies, experiments, budgets and creative, and explains its reasoning.",
+      "Discover what matters",
+      "Explore opportunities, compare options and see the evidence and reasoning behind findings.",
     ],
     [
-      "Authorize and learn",
-      "You approve important actions. Kaliza measures results, learns, and suggests what comes next.",
+      "Act and learn",
+      "Use available capabilities to test decisions, measure activity and build better evidence.",
     ],
   ];
   return (
     <PublicLayout>
       <section className="public-section">
-        <h1>Growth, in conversation.</h1>
+        <h1>Business intelligence, connected to action.</h1>
         <p className="section-intro">
-          Kaliza is an intelligent system that connects understanding, strategy, execution and
-          learning — so you can focus on your next decision.
+          Kaliza connects your business context, market research and eligible shared intelligence to help you understand your position, discover opportunities and make better-informed decisions.
         </p>
         {steps.map(([t, d], i) => (
           <div className="public-step" key={t}>
@@ -79,7 +78,7 @@ export function HowItWorks() {
         ))}
         <Button className="mt-8" asChild>
           <Link to="/register">
-            Meet your growth partner <ArrowRight />
+            Start with business intelligence <ArrowRight />
           </Link>
         </Button>
       </section>
@@ -101,8 +100,8 @@ export function Pricing() {
   return (
     <PublicLayout>
       <section className="public-section">
-        <h1>Choose your growth pace.</h1>
-        <p className="section-intro">Choose an active Kaliza subscription. Advertising funds are separate from your plan.</p>
+        <h1>Choose your intelligence access.</h1>
+        <p className="section-intro">Choose the Kaliza plan that fits the intelligence access and capabilities you need. Advertising funds and campaign expenditure are separate.</p>
         {plans.isLoading && <p className="response-meta">Loading available plans…</p>}
         {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
         {!plans.isLoading && !plans.error && !plans.data?.length && <p className="response-meta">No subscription plans are currently available. Please check back soon.</p>}
@@ -117,7 +116,7 @@ export function Pricing() {
               <ul>
                 {Number(p.price_minor)>0 && <li><Check size={14} className="text-primary"/>Paid subscription</li>}
                 {Boolean((p.entitlements as Record<string,unknown>|null)?.["shared_intelligence"]) && <li><Check size={14} className="text-primary"/>Shared intelligence access</li>}
-                <li><Check size={14} className="text-primary"/>Business-specific AI growth support</li>
+                <li><Check size={14} className="text-primary"/>Business-specific intelligence and AI support</li>
               </ul>
             </article>
           ))}
@@ -195,7 +194,7 @@ export function Login() {
     await navigate({ to: "/" });
   };
   return (
-    <AuthCard title="Welcome back" subtitle="Let’s pick up where your growth left off.">
+    <AuthCard title="Welcome back" subtitle="Continue exploring your business intelligence.">
       <form onSubmit={submit}>
         <Field label="Email" type="email" auto="email" value={email} onChange={setEmail} />
         <Field label="Password" type="password" auto="current-password" value={password} onChange={setPassword} />
@@ -242,7 +241,7 @@ export function Register() {
     }
   };
   return (
-    <AuthCard title="Meet your growth partner" subtitle="Create your Kaliza account and start building your business context.">
+    <AuthCard title="Meet your growth partner" subtitle="Create your Kaliza account and build the context behind better business decisions.">
       <form onSubmit={submit}>
         <Field label="Your name" auto="name" value={name} onChange={setName} />
         <Field label="Email" type="email" auto="email" value={email} onChange={setEmail} />
@@ -292,9 +291,9 @@ export function Terms() {
         <h1>Terms and conditions</h1>
         <p className="response-meta mb-8">Effective 4 December 2026 · Version 2026-12-04</p>
         <div className="terms-content">
-          <p>These terms govern your use of Kaliza, an AI-powered growth platform. By creating an account, you agree to these terms and acknowledge the data policy described below.</p>
+          <p>These terms govern your use of Kaliza, a business intelligence platform with AI-assisted research, strategy and execution capabilities. By creating an account, you agree to these terms and acknowledge the data policy described below.</p>
           <h2>1. The service</h2>
-          <p>Kaliza helps businesses understand growth opportunities, plan marketing activity, create advertising materials and manage authorized advertising operations. At launch, paid advertising execution is limited to supported Facebook and Instagram campaigns.</p>
+          <p>Kaliza helps businesses build business-specific context, access eligible shared intelligence, research markets, identify opportunities and make informed decisions. Available execution capabilities may include creating and managing authorized advertising operations. At launch, paid advertising execution is limited to supported Facebook and Instagram campaigns.</p>
           <h2>2. Your business information and shared intelligence</h2>
           <p>Information you provide and eligible business activity data may be processed to operate, maintain and improve Kaliza's shared intelligence network. This applies to Free and Paid accounts. Shared insights are generated from aggregated data and are made available according to the entitlements of your active subscription. Kaliza does not expose another business's private workspace, identity or raw conversations through shared insights.</p>
           <h2>3. AI and automated actions</h2>
