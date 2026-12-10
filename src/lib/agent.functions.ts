@@ -1258,12 +1258,16 @@ async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }
     await dispatchAgentTask({ ...data, businessId: undefined, conversationId });
     return { ok: true as const, conversationId, taskId: data.requestId, status: "queued" as const };
   } catch (error) {
-    await admin.from("agent_tasks").update({
+    const { data: failedBeforeStart } = await admin.from("agent_tasks").update({
       status: "failed", error_code: "dispatch", active_rate_limit_request_id: null,
       completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
-    }).eq("id", data.requestId).eq("status", "queued");
-    await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", data.requestId).eq("bucket_key", "agent_workspace");
-    return { ok: false as const, code: "dispatch" as const, conversationId, message: error instanceof Error ? error.message : "The agent could not be started." };
+    }).eq("id", data.requestId).eq("status", "queued").select("id").maybeSingle();
+    if (failedBeforeStart) {
+      await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() })
+        .eq("request_id", data.requestId).eq("bucket_key", "agent_workspace");
+      return { ok: false as const, code: "dispatch" as const, conversationId, message: error instanceof Error ? error.message : "The agent could not be started." };
+    }
+    return { ok: true as const, conversationId, taskId: data.requestId, status: "processing" as const };
   }
 }
 
