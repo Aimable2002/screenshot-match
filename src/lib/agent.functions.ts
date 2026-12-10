@@ -1291,7 +1291,12 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   if (task.status === "paused") return { ok: false as const, code: "paused" as const, conversationId: task.conversation_id, message: "This task is paused. Use Continue task to resume its saved progress." };
   if (task.status === "processing") return { ok: false as const, code: "processing" as const, conversationId: task.conversation_id, message: "This task is already being processed." };
   if (!conversation || conversation.id !== task.conversation_id) return { ok: false as const, code: "forbidden" as const, message: "This conversation does not belong to your workspace." };
-  if (data.workspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+  const selectedWorkspaceItemId = data.workspaceItemId ?? task.workspace_item_id ?? undefined;
+  const { data: workspaceItem } = selectedWorkspaceItemId
+    ? await admin.from("workspace_items").select("kind,title,category,description")
+        .eq("id", selectedWorkspaceItemId).eq("owner_id", user.id).maybeSingle()
+    : { data: null };
+  if (selectedWorkspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
   const { data: claimed } = await admin.from("agent_tasks").update({
     status: "processing", claimed_at: new Date().toISOString(),
     lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(), updated_at: new Date().toISOString(),
