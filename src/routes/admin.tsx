@@ -144,6 +144,18 @@ export const Route = createFileRoute("/admin")({
 function AdminPage() {
   const qc = useQueryClient();
   const [activeSection, setActiveSection] = useState<"overview" | "packages" | "settings" | "operations">("overview");
+  useEffect(() => {
+    const syncSectionFromHash = () => {
+      const hash = window.location.hash.replace(/^#/, "");
+      if (hash === "admin-packages") setActiveSection("packages");
+      else if (hash === "admin-portfolio") setActiveSection("overview");
+      else if (hash.startsWith("admin-") && ["admin-advertising-wallet-policy", "admin-ai-credits-and-usage-pricing", "admin-business-memory-and-agent-limits", "admin-campaign-policy", "admin-creative-generation-limits", "admin-cross-business-intelligence-network", "admin-business-learning-engine", "admin-service-switches"].includes(hash)) setActiveSection("settings");
+      else if (hash.startsWith("admin-")) setActiveSection("operations");
+    };
+    syncSectionFromHash();
+    window.addEventListener("hashchange", syncSectionFromHash);
+    return () => window.removeEventListener("hashchange", syncSectionFromHash);
+  }, []);
   const [payoutReferences, setPayoutReferences] = useState<Record<string, string>>({});
   const [withdrawalNotes, setWithdrawalNotes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
