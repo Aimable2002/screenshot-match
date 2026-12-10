@@ -519,4 +519,42 @@ describe("operations migration contract", () => {
     expect(newTaskGate).not.toContain("kaliza_settle_ai_credits");
   });
 
+
+  it("preserves quoted purchase terms when administrators edit package pricing", () => {
+    const pricingMigration = readFileSync(resolve(process.cwd(), "db/migrations/0055_admin_package_pricing_and_purchase_snapshots.sql"), "utf8");
+    const packageVersionMigration = readFileSync(resolve(process.cwd(), "db/migrations/0056_version_ai_credit_package_pricing.sql"), "utf8");
+    const paymentSnapshotMigration = readFileSync(resolve(process.cwd(), "db/migrations/0057_snapshot_subscription_purchase_terms.sql"), "utf8");
+    const payments = readFileSync(resolve(process.cwd(), "src/lib/payments.functions.ts"), "utf8");
+    const billingAdmin = readFileSync(resolve(process.cwd(), "src/lib/admin-billing.functions.ts"), "utf8");
+    expect(pricingMigration).toContain("image_commitment_min");
+    expect(pricingMigration).toContain("billing_period_snapshot");
+    expect(packageVersionMigration).toContain("pricing_version");
+    expect(payments).toContain("credit_amount: creditAmount");
+    expect(payments).toContain("billing_period_snapshot: billingPeriodSnapshot");
+    expect(paymentSnapshotMigration).toContain("coalesce(p.credit_amount, sp.included_credits)");
+    expect(paymentSnapshotMigration).toContain("coalesce(p.billing_period_snapshot, sp.billing_period)");
+    expect(billingAdmin).toContain("export const updateSubscriptionPlan");
+    expect(billingAdmin).toContain("export const updateAiCreditPackage");
+    expect(billingAdmin).toContain("existing_paid_subscriptions_keep_their_current_period_and_granted_credits");
+  });
+
+  it("separates portfolio intelligence, package editing and platform settings", () => {
+    const adminLanding = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
+    const portfolio = readFileSync(resolve(process.cwd(), "src/routes/admin.insights.tsx"), "utf8");
+    const packages = readFileSync(resolve(process.cwd(), "src/routes/admin.packages.tsx"), "utf8");
+    const settings = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
+    const portfolioServer = readFileSync(resolve(process.cwd(), "src/lib/admin-portfolio.functions.ts"), "utf8");
+    const styles = readFileSync(resolve(process.cwd(), "src/styles.css"), "utf8");
+    expect(adminLanding).toContain('redirect({ to: "/admin/insights" })');
+    expect(portfolio).toContain("getAdminPortfolio");
+    expect(portfolio).toContain("Estimated credits to finish");
+    expect(packages).toContain("updateSubscriptionPlan");
+    expect(packages).toContain("updateAiCreditPackage");
+    expect(settings).toContain("getAdminPlatformConfig");
+    expect(portfolioServer).toContain("campaign_performance");
+    expect(portfolioServer).toContain("accountsAtCreditRisk");
+    expect(styles).toContain(".account-page");
+    expect(styles).toContain(".portfolio-page");
+  });
+
 });
