@@ -12,11 +12,8 @@ type RunResult = {
 };
 
 export class SuperclerkRunError extends AdvertisingProviderError {
-  constructor(
-    readonly kind: string,
-    message: string,
-  ) {
-    super(message);
+  constructor(kind: string, message: string) {
+    super(kind, message);
     this.name = "SuperclerkRunError";
   }
 }
