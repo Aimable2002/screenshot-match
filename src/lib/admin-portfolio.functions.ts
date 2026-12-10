@@ -115,7 +115,6 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       // AI credits are shared at account level; ownerTaskStats includes all of the owner's businesses.
       const ownerTaskSummary = ownerTaskStats.get(business.owner_id) ?? { outstanding: 0, averageCredits: null, projectedCredits: null };
       const averageCompletedTaskCredits = ownerTaskSummary.averageCredits;
-      const projectedCreditsToFinish = ownerTaskSummary.projectedCredits;
       const ownerOutstandingTasksCount = ownerTaskSummary.outstanding;
       const businessCampaigns = campaignsByBusiness.get(business.id) ?? [];
       const businessPerformance = performanceByBusiness.get(business.id) ?? [];
@@ -127,6 +126,9 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       const remainingCredits = ownerAccount
         ? asNumber(ownerAccount.daily_credits_remaining) + asNumber(ownerAccount.subscription_credits) + asNumber(ownerAccount.purchased_credits) - asNumber(ownerAccount.reserved_credits) - asNumber(ownerAccount.debt_credits)
         : null;
+      const projectedCreditsToFinish = ownerTaskSummary.projectedCredits === null
+        ? null
+        : Math.max(0, ownerTaskSummary.projectedCredits - asNumber(ownerAccount?.reserved_credits));
       const totals = (rows: Row[]) => ({
         impressions: sum(rows, "impressions"),
         reach: sum(rows, "reach"),
