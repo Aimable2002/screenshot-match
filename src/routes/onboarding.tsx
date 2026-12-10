@@ -15,9 +15,9 @@ export const Route = createFileRoute("/onboarding")({
   beforeLoad: async () => { const { data } = await supabase.auth.getSession(); if (!data.session) throw redirect({ to: "/login" }); },
   head: () => ({
     meta: [
-      { title: "Build your business intelligence — Kaliza" },
-      { property: "og:title", content: "Meet your business — Kaliza" },
-      { property: "og:description", content: "Create your business profile so Kaliza can build context for relevant intelligence and research." },
+      { title: "Start with an idea, project or business — Kaliza" },
+      { property: "og:title", content: "Explore ideas, projects and businesses with Kaliza" },
+      { property: "og:description", content: "Start with an idea, project or business and build context for informed decisions with Kaliza." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       {
