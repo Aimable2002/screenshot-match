@@ -12,10 +12,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 type Message = { role: "user" | "assistant"; content: string };
 type ConversationRow = { id: string; title: string; updated_at: string };
 const starters = [
-  "Understand my business and identify the biggest growth opportunity.",
-  "Review my advertising performance and explain what the numbers mean.",
-  "Help me plan a Facebook and Instagram campaign.",
-  "What should we test next to grow this business?",
+  "Build a clear picture of my business and its current position.",
+  "Research my market, customers and competitors.",
+  "Explore the shared intelligence relevant to my business.",
+  "Identify opportunities and explain what evidence supports them.",
 ];
 
 export function ProductionWorkspace() {
@@ -253,7 +253,7 @@ export function ProductionWorkspace() {
     if (onboardingKickoff.current === active.id) return;
     onboardingKickoff.current = active.id;
     window.history.replaceState(window.history.state, "", window.location.pathname);
-    send.mutate("I'm setting up this business with you. Please guide me through onboarding as my growth manager. Review the business information you already have, then ask me the single most useful next question. Adapt follow-up questions to my answers, avoid repetition, and save stable facts I confirm. Keep it conversational; I can skip anything and continue later.");
+    send.mutate("I'm setting up this business with you. Please help build an accurate picture of the business, its market, customers, products and goals. Ask one useful question at a time, adapt to my answers, and save stable facts I confirm. Review the business information you already have, then ask me the single most useful next question. Adapt follow-up questions to my answers, avoid repetition, and save stable facts I confirm. Keep it conversational; I can skip anything and continue later.");
   }, [active?.id, send.mutate]);
   const firstName = useMemo(() => {
     const name = String(account.data?.user_metadata?.["full_name"] ?? "").trim();
@@ -263,9 +263,9 @@ export function ProductionWorkspace() {
   if (businessesError) return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-semibold">Your businesses could not be loaded</h1><p className="mt-2 text-sm text-muted-foreground">{businessesError instanceof Error ? businessesError.message : "Please refresh and try again."}</p></main>;
   if (!businesses.length) return <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6">
     <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Bot /></div>
-    <p className="text-sm font-semibold text-primary">Your growth partner</p>
-    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Let's start with your business.</h1>
-    <p className="mt-3 text-sm leading-6 text-muted-foreground">Create your business workspace first. After that, tell Kaliza what you want to achieve and it will learn the details through conversation.</p>
+    <p className="text-sm font-semibold text-primary">Business intelligence</p>
+    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Let's build your business intelligence.</h1>
+    <p className="mt-3 text-sm leading-6 text-muted-foreground">Create your business profile first. Kaliza will use it as context for research, shared insights and better-informed decisions.</p>
     <Button className="mt-6 w-fit" onClick={() => { window.location.assign("/onboarding"); }}>Set up my business</Button>
     <button className="mt-5 w-fit text-sm text-muted-foreground underline" onClick={signOut}>Sign out</button>
   </main>;
@@ -282,8 +282,8 @@ export function ProductionWorkspace() {
     <div className="workspace-body" >
       {empty ? <div className="welcome"><div className="welcome-intro">
         <Mascot />
-        <h1>What’s next for {active?.name ?? "your business"}?</h1>
-        <p className="welcome-sub">Tell me what you're working toward. I'll use your business context and verified account data, and ask before taking consequential action.</p>
+        <h1>What should we understand about {active?.name ?? "your business"}?</h1>
+        <p className="welcome-sub">Explore your business, market, opportunities and decisions. I’ll use available business context and verified data, explain what supports my findings, and ask before consequential action.</p>
       </div></div> : <div className="messages">
         {messages.map((m, index) => <article key={index} className={`message ${m.role === "user" ? "user-message" : ""}`}>
           {m.role === "user" ? <div className="user-bubble">{m.content}</div> : <div className="w-full">
@@ -314,7 +314,7 @@ export function ProductionWorkspace() {
       </div> : null}
       <form className="composer" onSubmit={submit}>
         <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp" onChange={(e) => void uploadDocument(e.target.files?.[0] ?? null)} />
-        <textarea ref={composerRef} aria-label="Message Kaliza" value={draft} rows={1} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const value = draft.trim(); if (value && !busy) { setDraft(""); send.mutate(value); } } }} placeholder="Tell Kaliza what you want to achieve…" />
+        <textarea ref={composerRef} aria-label="Message Kaliza" value={draft} rows={1} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const value = draft.trim(); if (value && !busy) { setDraft(""); send.mutate(value); } } }} placeholder="Ask about your business, market or opportunities…" />
         <div className="composer-tools">
           <div className="flex min-w-0 items-center gap-1">
             <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={() => fileInputRef.current?.click()} disabled={uploading || !artifactConfig.data} aria-label="Attach business document" title="Attach business document">{uploading ? <LoaderCircle className="animate-spin" /> : <Plus />}</Button>
@@ -326,7 +326,7 @@ export function ProductionWorkspace() {
       {empty && <div className="welcome-extras"><div className="starter-grid">
         {starters.map((s) => <Button key={s} variant="ghost" className="starter-card" onClick={() => send.mutate(s)} disabled={busy}><span className="starter-text"><span>{s}</span></span></Button>)}
       </div></div>}
-      <p className="pt-2 text-center text-xs text-muted-foreground">Review campaign details and advertising budgets before authorizing actions.</p>
+      <p className="pt-2 text-center text-xs text-muted-foreground">Kaliza distinguishes available evidence from hypotheses. Review consequential actions before authorizing them.</p>
     </div></div>
   </AppShell>;
 }
