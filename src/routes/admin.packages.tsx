@@ -2,7 +2,7 @@ import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Edit3, Package, Save, ShieldCheck, X } from "lucide-react";
-import { ShellPage } from "@/components/app/app-shell";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -24,12 +24,12 @@ export const Route = createFileRoute("/admin/packages")({
     if (!data.session) throw redirect({ to: "/login" });
   },
   head: () => ({ meta: [{ title: "Packages and pricing — Kaliza" }, { name: "description", content: "Manage service plans and AI top-up pricing." }] }),
-  component: AdminPackagesPage,
+  component: AdminPackagesPanel,
 });
 
 function decimalPrice(minor: number, precision: number) { return (Number(minor) / Math.pow(10, precision)).toFixed(precision); }
 
-function AdminPackagesPage() {
+export function AdminPackagesPanel() {
   const qc = useQueryClient();
   const [editor, setEditor] = useState<Editor | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -109,8 +109,8 @@ function AdminPackagesPage() {
   }
   const currencySymbol = (currency: string) => currency;
 
-  return <ShellPage title="Packages & pricing"><div className="account-page admin-packages-page">
-    <header className="portfolio-heading"><div><p className="portfolio-eyebrow">Commercial catalogue</p><h1>Packages & pricing</h1><p>Change what new customers purchase. Pricing edits are versioned and recorded in the administrator audit log.</p></div><Button variant="outline" asChild><Link to="/admin/insights">Portfolio intelligence</Link></Button></header>
+  return <div className="account-page admin-packages-page">
+    <header className="portfolio-heading"><div><p className="portfolio-eyebrow">Commercial catalogue</p><h1>Packages & pricing</h1><p>Change what new customers purchase. Pricing edits are versioned and recorded in the administrator audit log.</p></div></header>
     {notice && <p role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700">{notice}</p>}
     {errorText && <p role="alert" className="rounded-xl border border-destructive/30 bg-destructive/5 p-3 text-sm text-destructive">{errorText}</p>}
     {catalogue.isLoading ? <div className="portfolio-state">Loading pricing catalogue…</div> : catalogue.isError ? <div role="alert" className="portfolio-error">Pricing catalogue could not be loaded.</div> : <>
@@ -129,5 +129,5 @@ function AdminPackagesPage() {
       <footer><Button variant="outline" onClick={() => setEditor(null)}>Cancel</Button><Button onClick={() => editor.kind === "plan" ? updatePlan.mutate(editor) : updatePackage.mutate(editor)} disabled={updatePlan.isPending || updatePackage.isPending}><Save className="mr-2 h-4 w-4" />Save new version</Button></footer>
       <p className="text-xs text-muted-foreground">Existing successful purchases retain their recorded amount and credit allocation. Pending subscription checkouts use the amount, credit and billing-period snapshot saved when checkout began.</p>
     </section></div>}
-  </div></ShellPage>;
+  </div>;
 }
