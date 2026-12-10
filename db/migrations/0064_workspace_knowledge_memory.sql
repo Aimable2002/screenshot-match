@@ -3,7 +3,7 @@
 create table if not exists public.workspace_knowledge (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  workspace_item_id uuid references public.workspace_items(id) on delete set null,
+  workspace_item_id uuid references public.workspace_items(id) on delete cascade,
   conversation_id uuid references public.business_conversations(id) on delete set null,
   source_message_id uuid references public.business_messages(id) on delete set null,
   category text not null check (char_length(trim(category)) between 1 and 80),
