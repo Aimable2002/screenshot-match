@@ -154,7 +154,7 @@ const recordGrowthOutcomeSchema = z.object({
 });
 const pauseSchema = z.object({ campaignId: z.string().uuid() });
 const externalResearchSchema = z.object({
-  researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"]),
+  researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan", "market_overview", "problem_discovery", "idea_validation", "industry_analysis", "customer_needs", "feasibility_assessment"]),
   topic: z.string().trim().min(4).max(500),
   location: z.string().trim().max(200).optional(),
   competitors: z.array(z.string().trim().min(1).max(120)).optional(),
@@ -233,11 +233,11 @@ const agentTools = [
     type: "function",
     function: {
       name: "research_external_market",
-      description: "Research current external evidence for marketing decisions: competitor offers and positioning, market trends, customer discussions and pain points, demand signals, pricing comparisons, and growth opportunities. Use whenever the answer depends on current external facts or competitor/customer/market evidence. Return findings with source URLs and dates; separate verified evidence from interpretation and hypotheses. Do not use for routine questions answerable from the business workspace alone.",
+      description: "Research external evidence for ideas, projects, markets and businesses: industry conditions, problems and unmet needs, customer voice, competitors, demand, pricing, feasibility and opportunities. Use whenever a decision depends on current external evidence. Return source URLs and dates; separate verified evidence, interpretation and hypotheses. Never present search interest as proof of demand or willingness to pay.",
       parameters: {
         type: "object",
         properties: {
-          researchType: { type: "string", enum: ["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"] },
+          researchType: { type: "string", enum: ["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan", "market_overview", "problem_discovery", "idea_validation", "industry_analysis", "customer_needs", "feasibility_assessment"] },
           topic: { type: "string", minLength: 4, maxLength: 500 },
           location: { type: "string", maxLength: 200 },
           competitors: { type: "array", items: { type: "string", maxLength: 120 } },
@@ -729,17 +729,17 @@ async function executeAgentTool(input: {
       .select("name,business_type,description,location,website,products,pricing,target_customers,goals")
       .eq("id", businessId).eq("owner_id", userId).maybeSingle();
     const prompt = [
-      "You are Kaliza's external marketing research analyst. Use web search for evidence. Current date: " + new Date().toISOString().slice(0, 10) + ".",
+      "You are Kaliza's independent market and opportunity research analyst. Use web search for evidence. Current date: " + new Date().toISOString().slice(0, 10) + ".",
       "Research type: " + parsed.researchType,
       "Research question: " + parsed.topic,
       "Business context: " + JSON.stringify(businessContext ?? {}),
       "Geography: " + (parsed.location || businessContext?.location || "Use the business location if known; otherwise state what geography can be verified."),
       "Named competitors: " + ((parsed.competitors ?? []).join(", ") || "Identify relevant competitors; do not invent names."),
       "Timeframe: " + parsed.timeframe,
-      "Decision objective: " + (parsed.objective || "Improve marketing strategy and creative decisions."),
+      "Decision objective: " + (parsed.objective || "Help the user understand the topic, evaluate options and make an evidence-informed decision."),
       "Source preference: " + parsed.sourcePreference,
       "Research method: Search multiple distinct queries where useful. Prefer primary sources for company facts and pricing, credible industry sources for market data, and public customer discussions/reviews for customer voice. Check dates, distinguish current from historical evidence, and cross-check important claims.",
-      "Required output: executive summary; key findings; competitor comparison where relevant; customer pain points, demand signals or price/offer evidence where relevant; implications for this business; three practical marketing actions or experiments; limitations and unanswered questions; sources with title, publisher/domain, publication date when available, and direct URL.",
+      "Required output: executive summary; scope and assumptions; key findings; market or industry structure where relevant; customer problems and unmet needs; competitor or alternative comparison where relevant; demand and feasibility signals; pricing or business-model evidence where relevant; implications for the user's idea, project or business; practical next steps or validation experiments; limitations and unanswered questions; sources with title, publisher/domain, publication date when available, and direct URL.",
       "Evidence rules: Cite factual claims. Label VERIFIED EVIDENCE, INTERPRETATION and HYPOTHESIS. Include date and geography for time-sensitive evidence. Never invent statistics, quotes, prices, sources or dates. State when evidence is weak. Search interest does not prove willingness to pay.",
     ].join("\n\n");
     return await openRouterResearch({ key: requiredEnv("OPENROUTER_API_KEY"), prompt });
