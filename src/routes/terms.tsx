@@ -4,7 +4,7 @@ export const Route = createFileRoute("/terms")({
   head: () =>
     pageHead(
       "Terms and conditions",
-      "Prototype terms and conditions for the Kaliza AI Growth Platform.",
+      "Terms and conditions for the Kaliza business intelligence platform.",
     ),
   component: Terms,
 });
