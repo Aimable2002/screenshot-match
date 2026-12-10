@@ -1200,7 +1200,7 @@ const workspaceResearchTools = [{
         additionalProperties: false
       }
     }
-  }}
+}
 ];
 
 const workspaceKnowledgeSchema = z.object({
