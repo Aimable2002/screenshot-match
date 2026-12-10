@@ -55,7 +55,7 @@ function BillingPage() {
         supabase
           .from("subscription_plans")
           .select(
-            "id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements",
+            "id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max",
           )
           .eq("active", true)
           .order("sort_order"),
@@ -250,6 +250,10 @@ function BillingPage() {
     currency?: string;
     billing_period?: string;
     included_credits?: number;
+    image_commitment_min?: number | null;
+    image_commitment_max?: number | null;
+    video_commitment_min?: number | null;
+    video_commitment_max?: number | null;
     entitlements?: { shared_intelligence?: boolean };
   } | null;
   return (
@@ -380,6 +384,9 @@ function BillingPage() {
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {plan.included_credits} AI credits · {plan.billing_period} recurring
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Production commitment: {plan.image_commitment_min == null && plan.image_commitment_max == null ? "Images not specified" : `${plan.image_commitment_min ?? "—"}–${plan.image_commitment_max ?? "—"} images`} · {plan.video_commitment_min == null && plan.video_commitment_max == null ? "Video not specified" : `${plan.video_commitment_min ?? "—"}–${plan.video_commitment_max ?? "—"} videos`}
                     </p>
                     <p className="text-xs text-muted-foreground">
                       {Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
