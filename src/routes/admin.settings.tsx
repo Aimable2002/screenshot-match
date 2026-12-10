@@ -128,6 +128,7 @@ export const Route = createFileRoute("/admin/settings")({
     throw redirect({ to: "/admin", hash: "admin-advertising-wallet-policy" });
   },
   component: () => null,
+});
 
 
 function AdminPage() {
