@@ -1,6 +1,6 @@
 # Kaliza Growth Platform
 
-Kaliza is an AI growth partner for businesses and marketing agencies. The authenticated workspace is conversation-first; the agent uses the existing production services and business-scoped data to plan and execute approved growth work.
+Kaliza is a business intelligence platform. It connects business-specific context, eligible shared intelligence and market research to help businesses understand their position, discover opportunities and make better-informed decisions. Execution capabilities—including advertising—apply and test those decisions; they are not the product's identity.
 
 ## Stack
 
@@ -42,7 +42,7 @@ Key routes:
 - \`/settings\` and \`/notifications\` — account preferences and notification history
 - \`/api/webhooks/flutterwave\` — verified Flutterwave webhook endpoint
 
-The agent can read and update the structured business profile, save and review business knowledge, use uploaded business documents, work with Meta campaign data, and access paid shared intelligence according to subscription entitlements.
+The intelligence workspace can read and update structured business profiles, save and review business knowledge, use uploaded business documents, work with supported execution data such as Meta campaigns, and access shared intelligence according to subscription entitlements.
 
 ## Database
 
