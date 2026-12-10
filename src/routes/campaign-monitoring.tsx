@@ -104,7 +104,7 @@ function CampaignMonitoringPage() {
   }
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6">
+    <div className="account-page campaign-intelligence-page">
       <PageHeader
         title="Campaign intelligence"
         description="What Kaliza observed, what changed, and where your decision is needed."
