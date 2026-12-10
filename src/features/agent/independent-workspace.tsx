@@ -122,7 +122,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
       return;
     }
     if (restored.status === "needs_attention") setNotice("The response is saved, but usage needs administrator reconciliation.");
-    if (restored.status === "failed") setNotice("Kaliza could not complete that request. You can try again.");
+    if (restored.status === "failed") setNotice(restored.errorCode === "insufficient_credits" ? "Your AI credits are depleted or you have outstanding usage debt. Add AI credits before starting another task." : "Kaliza could not complete that request. You can try again.");
   }, [latestConversationTask.data, pendingTaskId]);
   useEffect(() => {
     const status = task.data?.status;
@@ -132,7 +132,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     void qc.invalidateQueries({ queryKey: ["kaliza-workspace-conversations"] });
     void qc.invalidateQueries({ queryKey: ["kaliza-workspace-paused-task", conversationId] });
     if (status === "needs_attention") setNotice("The response is saved, but usage needs administrator reconciliation.");
-    if (status === "failed") setNotice("Kaliza could not complete that request. You can try again.");
+    if (status === "failed") setNotice(task.data?.errorCode === "insufficient_credits" ? "Your AI credits are depleted or you have outstanding usage debt. Add AI credits before starting another task." : "Kaliza could not complete that request. You can try again.");
     if (status === "paused") setNotice("Kaliza saved its progress. Continue when the provider is available.");
   }, [task.data, pendingTaskId, conversationId, qc]);
 
