@@ -121,7 +121,7 @@ function AdminInsightsPage() {
           <div className="portfolio-table-wrap"><table className="portfolio-table"><thead><tr><th>Business</th><th>Plan</th><th>AI credits</th><th>Tasks completed</th><th>Credit runway</th><th>Campaign trend</th><th>AI cost</th><th></th></tr></thead><tbody>
             {filtered.map((business) => <tr key={business.id} className={selectedId === business.id ? "selected" : ""}>
               <td><button className="portfolio-business-link" onClick={() => setSelectedId(business.id)}><strong>{business.name}</strong><span>{business.businessType || business.location || "Business profile"}</span></button></td>
-              <td>{business.isPaying ? <span className="portfolio-tag paid">Paid</span> : <span className="portfolio-tag">No active plan</span>}</td>
+              <td>{business.isPaying ? <span className="portfolio-tag paid">{business.planName ?? "Paid"}</span> : <span className="portfolio-tag">No active plan</span>}</td>
               <td>{business.credits === null ? "Unavailable" : compact(business.credits)}{business.creditDebt > 0 && <span className="block text-xs text-destructive">{compact(business.creditDebt)} debt</span>}</td>
               <td>{business.tasks.total ? `${business.tasks.completed}/${business.tasks.total}` : "No tasks"}</td>
               <td><CreditRunway status={business.creditSufficiency} estimate={business.tasks.projectedCreditsToFinish} /></td>
