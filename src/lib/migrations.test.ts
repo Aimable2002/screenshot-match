@@ -62,6 +62,7 @@ const allMigrations = [
   "0055_admin_package_pricing_and_purchase_snapshots.sql",
   "0056_version_ai_credit_package_pricing.sql",
   "0057_snapshot_subscription_purchase_terms.sql",
+  "0058_snapshot_full_subscription_package_terms.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -524,6 +525,7 @@ describe("operations migration contract", () => {
     const pricingMigration = readFileSync(resolve(process.cwd(), "db/migrations/0055_admin_package_pricing_and_purchase_snapshots.sql"), "utf8");
     const packageVersionMigration = readFileSync(resolve(process.cwd(), "db/migrations/0056_version_ai_credit_package_pricing.sql"), "utf8");
     const paymentSnapshotMigration = readFileSync(resolve(process.cwd(), "db/migrations/0057_snapshot_subscription_purchase_terms.sql"), "utf8");
+    const fullPackageSnapshotMigration = readFileSync(resolve(process.cwd(), "db/migrations/0058_snapshot_full_subscription_package_terms.sql"), "utf8");
     const payments = readFileSync(resolve(process.cwd(), "src/lib/payments.functions.ts"), "utf8");
     const billingAdmin = readFileSync(resolve(process.cwd(), "src/lib/admin-billing.functions.ts"), "utf8");
     expect(pricingMigration).toContain("image_commitment_min");
@@ -536,6 +538,8 @@ describe("operations migration contract", () => {
     expect(billingAdmin).toContain("export const updateSubscriptionPlan");
     expect(billingAdmin).toContain("export const updateAiCreditPackage");
     expect(billingAdmin).toContain("existing_paid_subscriptions_keep_their_current_period_and_granted_credits");
+    expect(fullPackageSnapshotMigration).toContain("subscriptions add column if not exists plan_snapshot");
+    expect(fullPackageSnapshotMigration).toContain("plan_snapshot = purchase_plan_snapshot");
   });
 
   it("separates portfolio intelligence, package editing and platform settings", () => {
