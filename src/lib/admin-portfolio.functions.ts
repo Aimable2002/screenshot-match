@@ -71,7 +71,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       ids.push(business.id);
       businessIdsByOwner.set(business.owner_id, ids);
     }
-    const ownerTaskStats = new Map<string, { outstanding: number; averageCredits: number | null; projectedCredits: number | null }>();
+    const ownerTaskStats = new Map<string, { outstanding: number; averageCredits: number | null; sampleCount: number; projectedCredits: number | null }>();
     for (const [ownerId, businessIds] of businessIdsByOwner) {
       const ownerTasks = businessIds.flatMap((id) => tasksByBusiness.get(id) ?? []);
       const outstanding = ownerTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
@@ -82,6 +82,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       ownerTaskStats.set(ownerId, {
         outstanding: outstanding.length,
         averageCredits,
+        sampleCount: completedWithUsage.length,
         projectedCredits: outstanding.length === 0 ? 0 : averageCredits === null ? null : Math.ceil(averageCredits * outstanding.length),
       });
     }
@@ -114,8 +115,9 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         : null;
       const activeTasks = businessTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
       // AI credits are shared at account level; ownerTaskStats includes all of the owner's businesses.
-      const ownerTaskSummary = ownerTaskStats.get(business.owner_id) ?? { outstanding: 0, averageCredits: null, projectedCredits: null };
+      const ownerTaskSummary = ownerTaskStats.get(business.owner_id) ?? { outstanding: 0, averageCredits: null, sampleCount: 0, projectedCredits: null };
       const averageCompletedTaskCredits = ownerTaskSummary.averageCredits;
+      const averageCompletedTaskSamples = ownerTaskSummary.sampleCount;
       const ownerOutstandingTasksCount = ownerTaskSummary.outstanding;
       const businessCampaigns = campaignsByBusiness.get(business.id) ?? [];
       const businessPerformance = performanceByBusiness.get(business.id) ?? [];
@@ -174,7 +176,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         planName: activePlanByUser.get(business.owner_id) ?? null,
         credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
         creditDebt: asNumber(ownerAccount?.debt_credits),
-        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasksCount, averageCompletedTaskCredits, projectedCreditsToFinish, averageCompletionMinutes, averageProviderCostPerCompletedTaskUsd, completionRate: terminal ? completed / terminal : null, failureRate: terminal ? failed / terminal : null },
+        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasksCount, averageCompletedTaskCredits, averageCompletedTaskSamples, projectedCreditsToFinish, averageCompletionMinutes, averageProviderCostPerCompletedTaskUsd, completionRate: terminal ? completed / terminal : null, failureRate: terminal ? failed / terminal : null },
         campaigns: {
           total: businessCampaigns.length,
           active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
