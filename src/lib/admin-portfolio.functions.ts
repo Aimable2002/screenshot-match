@@ -16,7 +16,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { admin } = await requireAdmin(data.accessToken);
     const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
-    const [businessesResult, tasksResult, usageResult, accountsResult, campaignsResult, performanceResult, monitoringResult, subscriptionsResult, creativesResult, paymentsResult] = await Promise.all([
+    const [businessesResult, tasksResult, usageResult, accountsResult, campaignsResult, performanceResult, monitoringResult, subscriptionsResult, creativesResult, paymentsResult, imageJobsResult] = await Promise.all([
       admin.from("businesses").select("id,owner_id,name,business_type,location,marketing_status,created_at,updated_at").order("created_at", { ascending: false }).limit(2000),
       admin.from("agent_tasks").select("id,business_id,user_id,status,actual_credits,reserved_credits,provider_cost_usd,created_at,completed_at,paused_at").gte("created_at", since).order("created_at", { ascending: false }).limit(10000),
       admin.from("ai_usage_events").select("id,business_id,user_id,provider_cost_usd,credits_charged,status,created_at,task_type").gte("created_at", since).limit(20000),
@@ -27,8 +27,9 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       admin.from("subscriptions").select("user_id,status,amount_minor,currency,currency_precision,current_period_end").in("status", ["active", "trialing", "past_due"]).limit(5000),
       admin.from("business_creatives").select("business_id,media_type,status,created_at").gte("created_at", since).limit(20000),
       admin.from("payment_intents").select("purpose,status,amount_minor,fee_minor,currency,currency_precision,created_at").eq("status", "succeeded").gte("created_at", since).limit(20000),
+      admin.from("image_generation_jobs").select("business_id,source_creative_id,status,created_at").gte("created_at", since).limit(20000),
     ]);
-    const results = [businessesResult,tasksResult,usageResult,accountsResult,campaignsResult,performanceResult,monitoringResult,subscriptionsResult,creativesResult,paymentsResult];
+    const results = [businessesResult,tasksResult,usageResult,accountsResult,campaignsResult,performanceResult,monitoringResult,subscriptionsResult,creativesResult,paymentsResult,imageJobsResult];
     if (results.some((result) => result.error)) throw new Error("Portfolio analytics could not be loaded from the platform database.");
 
     const businesses = (businessesResult.data ?? []) as Row[];
@@ -41,6 +42,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     const subscriptions = (subscriptionsResult.data ?? []) as Row[];
     const creatives = (creativesResult.data ?? []) as Row[];
     const payments = (paymentsResult.data ?? []) as Row[];
+    const imageJobs = (imageJobsResult.data ?? []) as Row[];
 
     const accountByUser = new Map(accounts.map((row) => [row.user_id, row]));
     const subscriptionUsers = new Set(subscriptions.filter((row) => row.status === "active" || row.status === "trialing").map((row) => row.user_id));
@@ -68,6 +70,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       const businessUsage = usage.filter((row) => row.business_id === business.id);
       const businessMonitoring = monitoring.filter((row) => row.business_id === business.id);
       const businessCreatives = creatives.filter((row) => row.business_id === business.id);
+      const businessImageJobs = imageJobs.filter((row) => row.business_id === business.id);
       const ownerAccount = accountByUser.get(business.owner_id);
       const remainingCredits = ownerAccount
         ? asNumber(ownerAccount.daily_credits_remaining) + asNumber(ownerAccount.subscription_credits) + asNumber(ownerAccount.purchased_credits) - asNumber(ownerAccount.reserved_credits) - asNumber(ownerAccount.debt_credits)
@@ -133,7 +136,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         ai: { providerCostUsd: sum(accountUsage, "provider_cost_usd") + sum(businessMonitoring, "provider_cost_usd"), creditsCharged: sum(accountUsage, "credits_charged"), events: accountUsage.length + businessMonitoring.length },
         creditSufficiency: remainingCredits === null || projectedCreditsToFinish === null ? "unknown" : remainingCredits >= projectedCreditsToFinish ? "sufficient" : "at_risk",
         monitoring: { runs: businessMonitoring.length, pauses: businessMonitoring.filter((row) => row.action_taken === "paused").length, pendingApprovals: businessMonitoring.filter((row) => row.approval_status === "pending").length },
-        creatives: { total: businessCreatives.length, images: businessCreatives.filter((row) => row.media_type === "image").length, videos: businessCreatives.filter((row) => row.media_type === "video").length },
+        creatives: { total: businessCreatives.length, images: businessCreatives.filter((row) => row.media_type === "image").length, videos: businessCreatives.filter((row) => row.media_type === "video").length, imageRevisions: businessImageJobs.filter((row) => row.source_creative_id !== null).length },
       };
     });
 
