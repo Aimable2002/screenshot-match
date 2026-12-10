@@ -82,9 +82,12 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       });
       const current = totals(businessPerformance.filter((row) => row.date >= new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
       const previous = totals(businessPerformance.filter((row) => row.date < new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
+      const resultTypes = [...new Set(businessPerformance.map((row) => String(row.result_type ?? "").trim()).filter(Boolean))];
+      const campaignCurrencies = [...new Set(businessCampaigns.map((row) => String(row.currency ?? "").trim()).filter(Boolean))];
+      const spendCurrency = campaignCurrencies.length === 1 ? campaignCurrencies[0] : campaignCurrencies.length > 1 ? "MULTIPLE" : null;
       const hasCurrent = current.clicks + current.impressions + current.spendMinor > 0;
       const hasPrevious = previous.clicks + previous.impressions + previous.spendMinor > 0;
-      const outcomeMetric = current.results + previous.results > 0 ? "results" : "clicks";
+      const outcomeMetric = resultTypes.length === 1 && current.results + previous.results > 0 ? "results" : "clicks";
       const currentOutcome = current[outcomeMetric];
       const previousOutcome = previous[outcomeMetric];
       const trend = !hasCurrent || !hasPrevious
@@ -108,8 +111,11 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
           total: businessCampaigns.length,
           active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
           paused: businessCampaigns.filter((row) => String(row.status).toLowerCase().includes("paused")).length,
-          current,
-          previous,
+          current: { ...current, spendMinor: spendCurrency === "MULTIPLE" ? null : current.spendMinor },
+          previous: { ...previous, spendMinor: spendCurrency === "MULTIPLE" ? null : previous.spendMinor },
+          resultType: resultTypes.length === 1 ? resultTypes[0] : null,
+          resultTypesCount: resultTypes.length,
+          spendCurrency,
           trend,
           performanceDays: new Set(businessPerformance.map((row) => row.date)).size,
         },
