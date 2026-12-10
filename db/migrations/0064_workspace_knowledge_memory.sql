@@ -35,8 +35,7 @@ create unique index if not exists workspace_knowledge_version_unique_idx
     version
   );
 create unique index if not exists workspace_knowledge_source_unique_idx
-  on public.workspace_knowledge(owner_id, source_id)
-  where source_id is not null;
+  on public.workspace_knowledge(owner_id, source_id);
 
 alter table public.workspace_knowledge enable row level security;
 drop policy if exists "Users can read their workspace knowledge" on public.workspace_knowledge;
