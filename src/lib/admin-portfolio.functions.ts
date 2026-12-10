@@ -1,0 +1,137 @@
+import { createServerFn } from "@tanstack/react-start";
+import { z } from "zod";
+import { requireAdmin } from "./admin.functions";
+
+const inputSchema = z.object({ accessToken: z.string().min(20) });
+
+type Row = Record<string, any>;
+const asNumber = (value: unknown) => {
+  const parsed = Number(value ?? 0);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+const sum = (rows: Row[], key: string) => rows.reduce((total, row) => total + asNumber(row[key]), 0);
+
+export const getAdminPortfolio = createServerFn({ method: "POST" })
+  .inputValidator((value) => inputSchema.parse(value))
+  .handler(async ({ data }) => {
+    const { admin } = await requireAdmin(data.accessToken);
+    const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
+    const [businessesResult, tasksResult, usageResult, accountsResult, campaignsResult, performanceResult, monitoringResult, subscriptionsResult, creativesResult] = await Promise.all([
+      admin.from("businesses").select("id,owner_id,name,business_type,location,marketing_status,created_at,updated_at").order("created_at", { ascending: false }).limit(2000),
+      admin.from("agent_tasks").select("id,business_id,user_id,status,actual_credits,reserved_credits,provider_cost_usd,created_at,completed_at,paused_at").gte("created_at", since).order("created_at", { ascending: false }).limit(10000),
+      admin.from("ai_usage_events").select("id,business_id,user_id,provider_cost_usd,credits_charged,status,created_at,task_type").gte("created_at", since).limit(20000),
+      admin.from("ai_credit_accounts").select("user_id,daily_credits_remaining,subscription_credits,purchased_credits,reserved_credits,debt_credits,updated_at").limit(5000),
+      admin.from("campaigns").select("id,business_id,name,status,created_at,last_synced_at,currency,budget_minor,reserved_minor,manually_paused").order("created_at", { ascending: false }).limit(5000),
+      admin.from("campaign_performance").select("business_id,campaign_id,date,impressions,reach,clicks,landing_page_views,spend_minor,results,result_type,cpc_minor").gte("date", new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)).limit(50000),
+      admin.from("campaign_monitoring_runs").select("business_id,campaign_id,status,decision,action_taken,approval_status,provider_cost_usd,scheduled_at,completed_at").gte("created_at", since).limit(10000),
+      admin.from("subscriptions").select("user_id,status,amount_minor,currency,currency_precision,current_period_end").in("status", ["active", "trialing", "past_due"]).limit(5000),
+      admin.from("business_creatives").select("business_id,media_type,status,created_at").gte("created_at", since).limit(20000),
+    ]);
+    const results = [businessesResult,tasksResult,usageResult,accountsResult,campaignsResult,performanceResult,monitoringResult,subscriptionsResult,creativesResult];
+    if (results.some((result) => result.error)) throw new Error("Portfolio analytics could not be loaded from the platform database.");
+
+    const businesses = (businessesResult.data ?? []) as Row[];
+    const tasks = (tasksResult.data ?? []) as Row[];
+    const usage = (usageResult.data ?? []) as Row[];
+    const accounts = (accountsResult.data ?? []) as Row[];
+    const campaigns = (campaignsResult.data ?? []) as Row[];
+    const performance = (performanceResult.data ?? []) as Row[];
+    const monitoring = (monitoringResult.data ?? []) as Row[];
+    const subscriptions = (subscriptionsResult.data ?? []) as Row[];
+    const creatives = (creativesResult.data ?? []) as Row[];
+
+    const accountByUser = new Map(accounts.map((row) => [row.user_id, row]));
+    const subscriptionUsers = new Set(subscriptions.filter((row) => row.status === "active" || row.status === "trialing").map((row) => row.user_id));
+    const businessReports = businesses.map((business) => {
+      const businessTasks = tasks.filter((row) => row.business_id === business.id);
+      const completed = businessTasks.filter((row) => row.status === "completed").length;
+      const failed = businessTasks.filter((row) => row.status === "failed").length;
+      const paused = businessTasks.filter((row) => row.status === "paused").length;
+      const terminal = completed + failed;
+      const businessCampaigns = campaigns.filter((row) => row.business_id === business.id);
+      const businessPerformance = performance.filter((row) => row.business_id === business.id);
+      const businessUsage = usage.filter((row) => row.business_id === business.id);
+      const businessMonitoring = monitoring.filter((row) => row.business_id === business.id);
+      const businessCreatives = creatives.filter((row) => row.business_id === business.id);
+      const ownerAccount = accountByUser.get(business.owner_id);
+      const remainingCredits = ownerAccount
+        ? asNumber(ownerAccount.daily_credits_remaining) + asNumber(ownerAccount.subscription_credits) + asNumber(ownerAccount.purchased_credits) - asNumber(ownerAccount.reserved_credits) - asNumber(ownerAccount.debt_credits)
+        : null;
+      const totals = (rows: Row[]) => ({
+        impressions: sum(rows, "impressions"),
+        reach: sum(rows, "reach"),
+        clicks: sum(rows, "clicks"),
+        landingPageViews: sum(rows, "landing_page_views"),
+        spendMinor: sum(rows, "spend_minor"),
+        results: sum(rows, "results"),
+      });
+      const current = totals(businessPerformance.filter((row) => row.date >= new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
+      const previous = totals(businessPerformance.filter((row) => row.date < new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
+      const trend = current.clicks + current.impressions + current.spendMinor === 0 || previous.clicks + previous.impressions + previous.spendMinor === 0
+        ? "insufficient_data"
+        : current.clicks >= previous.clicks && current.results >= previous.results ? "improving"
+        : current.clicks < previous.clicks && current.results < previous.results ? "declining" : "mixed";
+      const accountUsage = businessUsage;
+      return {
+        id: business.id,
+        ownerId: business.owner_id,
+        name: business.name,
+        businessType: business.business_type,
+        location: business.location,
+        marketingStatus: business.marketing_status,
+        createdAt: business.created_at,
+        isPaying: subscriptionUsers.has(business.owner_id),
+        credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
+        creditDebt: asNumber(ownerAccount?.debt_credits),
+        tasks: { total: businessTasks.length, completed, failed, paused, completionRate: terminal ? completed / terminal : null },
+        campaigns: {
+          total: businessCampaigns.length,
+          active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
+          paused: businessCampaigns.filter((row) => String(row.status).toLowerCase().includes("paused")).length,
+          current,
+          previous,
+          trend,
+          performanceDays: new Set(businessPerformance.map((row) => row.date)).size,
+        },
+        ai: { providerCostUsd: sum(accountUsage, "provider_cost_usd"), creditsCharged: sum(accountUsage, "credits_charged"), events: accountUsage.length },
+        monitoring: { runs: businessMonitoring.length, pauses: businessMonitoring.filter((row) => row.action_taken === "paused").length, pendingApprovals: businessMonitoring.filter((row) => row.approval_status === "pending").length },
+        creatives: { total: businessCreatives.length, images: businessCreatives.filter((row) => row.media_type === "image").length, videos: businessCreatives.filter((row) => row.media_type === "video").length },
+      };
+    });
+
+    const taskCompleted = tasks.filter((row) => row.status === "completed").length;
+    const taskFailed = tasks.filter((row) => row.status === "failed").length;
+    const taskPaused = tasks.filter((row) => row.status === "paused").length;
+    const taskTerminal = taskCompleted + taskFailed;
+    const activeCampaigns = campaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length;
+    const currentDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const currentPerformance = performance.filter((row) => row.date >= currentDate);
+    const currentTotals = {
+      impressions: sum(currentPerformance, "impressions"),
+      reach: sum(currentPerformance, "reach"),
+      clicks: sum(currentPerformance, "clicks"),
+      spendMinor: sum(currentPerformance, "spend_minor"),
+      results: sum(currentPerformance, "results"),
+    };
+    return {
+      generatedAt: new Date().toISOString(),
+      windowDays: 60,
+      summary: {
+        businesses: businesses.length,
+        payingBusinesses: new Set(businessReports.filter((row) => row.isPaying).map((row) => row.id)).size,
+        activeCampaigns,
+        campaignsWithPerformanceData: new Set(performance.map((row) => row.campaign_id)).size,
+        taskCompleted,
+        taskFailed,
+        taskPaused,
+        taskCompletionRate: taskTerminal ? taskCompleted / taskTerminal : null,
+        providerCostUsd: sum(usage, "provider_cost_usd"),
+        creditsCharged: sum(usage, "credits_charged"),
+        currentPerformance: currentTotals,
+        improvingBusinesses: businessReports.filter((row) => row.campaigns.trend === "improving").length,
+        decliningBusinesses: businessReports.filter((row) => row.campaigns.trend === "declining").length,
+        insufficientCampaignData: businessReports.filter((row) => row.campaigns.trend === "insufficient_data").length,
+      },
+      businesses: businessReports,
+    };
+  });
