@@ -45,7 +45,7 @@ export function ProductionWorkspace() {
     enabled: !!account.data,
     queryFn: async () => {
       const { data, error } = await supabase.from("workspace_items")
-        .select("id,kind,title,description,status,created_at")
+        .select("id,kind,title,category,description,status,created_at")
         .order("updated_at", { ascending: false }).limit(30);
       if (error) throw new Error("Your ideas and projects could not be loaded.");
       return data ?? [];
