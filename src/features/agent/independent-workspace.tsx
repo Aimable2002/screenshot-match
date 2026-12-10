@@ -33,6 +33,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const composerRef = useRef<HTMLTextAreaElement>(null);
+  const newConversationRequested = useRef(false);
 
   const conversations = useQuery({
     queryKey: ["kaliza-workspace-conversations"],
@@ -83,7 +84,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
 
   useEffect(() => { setMessages(conversationId ? storedMessages.data ?? [] : []); }, [conversationId, storedMessages.data]);
   useEffect(() => {
-    if (!conversationId && conversations.isSuccess) setConversationId(conversations.data[0]?.id ?? null);
+    if (!conversationId && conversations.isSuccess && !newConversationRequested.current) setConversationId(conversations.data[0]?.id ?? null);
   }, [conversationId, conversations.data, conversations.isSuccess]);
   useEffect(() => {
     const status = task.data?.status;
@@ -113,6 +114,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
         if ("conversationId" in result && result.conversationId) setConversationId(result.conversationId);
         setNotice(result.message); return;
       }
+      newConversationRequested.current = false;
       setConversationId(result.conversationId);
       if ("reply" in result && typeof result.reply === "string")
         setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
@@ -138,7 +140,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
   const busy = send.isPending || !!pendingTaskId || resume.isPending;
   const empty = messages.length === 0;
-  const newConversation = () => { setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
+  const newConversation = () => { newConversationRequested.current = true; setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const content = draft.trim();
@@ -147,7 +149,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   };
   const history = <>
     <div className="side-label">Recent conversations</div>
-    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { setConversationId(item.id); setNotice(""); }}>
+    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setNotice(""); }}>
       <span className="truncate">{item.title || "New conversation"}</span>
     </Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
