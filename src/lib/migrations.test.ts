@@ -57,6 +57,11 @@ const allMigrations = [
   "0050_agent_task_resume_rate_limit_leases.sql",
   "0051_provider_reported_ai_costs.sql",
   "0052_openrouter_embedding_model_registry.sql",
+  "0053_campaign_agent_monitoring.sql",
+  "0054_campaign_monitoring_approvals.sql",
+  "0055_admin_package_pricing_and_purchase_snapshots.sql",
+  "0056_version_ai_credit_package_pricing.sql",
+  "0057_snapshot_subscription_purchase_terms.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
