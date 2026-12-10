@@ -135,7 +135,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         },
         ai: { providerCostUsd: sum(accountUsage, "provider_cost_usd") + sum(businessMonitoring, "provider_cost_usd"), creditsCharged: sum(accountUsage, "credits_charged"), events: accountUsage.length + businessMonitoring.length },
         creditSufficiency: remainingCredits === null || projectedCreditsToFinish === null ? "unknown" : remainingCredits >= projectedCreditsToFinish ? "sufficient" : "at_risk",
-        monitoring: { runs: businessMonitoring.length, pauses: businessMonitoring.filter((row) => row.action_taken === "paused").length, pendingApprovals: businessMonitoring.filter((row) => row.approval_status === "pending").length },
+        monitoring: { runs: businessMonitoring.length, pauses: businessMonitoring.filter((row) => row.action_taken === "paused").length, pendingApprovals: businessMonitoring.filter((row) => row.approval_status === "pending").length, approved: businessMonitoring.filter((row) => row.approval_status === "approved").length, rejected: businessMonitoring.filter((row) => row.approval_status === "rejected").length },
         creatives: { total: businessCreatives.length, images: businessCreatives.filter((row) => row.media_type === "image").length, videos: businessCreatives.filter((row) => row.media_type === "video").length, imageRevisions: businessImageJobs.filter((row) => row.source_creative_id !== null).length },
       };
     });
