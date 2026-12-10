@@ -289,7 +289,7 @@ export function Terms() {
     <PublicLayout>
       <section className="public-section">
         <h1>Terms and conditions</h1>
-        <p className="response-meta mb-8">Effective 4 December 2026 · Version 2026-12-04</p>
+        <p className="response-meta mb-8">Effective 10 December 2026 · Version 2026-12-10</p>
         <div className="terms-content">
           <p>These terms govern your use of Kaliza, an intelligence platform for exploring opportunities, validating ideas, developing projects and supporting existing businesses with AI-assisted research, strategy and approved execution capabilities. By creating an account, you agree to these terms and acknowledge the data policy described below.</p>
           <h2>1. The service</h2>
