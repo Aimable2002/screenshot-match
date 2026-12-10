@@ -99,12 +99,19 @@ export default async function processAgentTask(request: Request) {
   } finally {
     const leaseRequestId = payload.rateLimitRequestId ?? payload.requestId;
     const { error: rateLimitUpdateError } = releaseRateLimitLease
-      ? await admin
-          .from("business_rate_limit_events")
-          .update({ completed_at: new Date().toISOString() })
-          .eq("request_id", leaseRequestId)
-          .eq("bucket_key", "agent")
-          .is("completed_at", null)
+      ? payload.businessId
+        ? await admin
+            .from("business_rate_limit_events")
+            .update({ completed_at: new Date().toISOString() })
+            .eq("request_id", leaseRequestId)
+            .eq("bucket_key", "agent")
+            .is("completed_at", null)
+        : await admin
+            .from("user_rate_limit_events")
+            .update({ completed_at: new Date().toISOString() })
+            .eq("request_id", leaseRequestId)
+            .eq("bucket_key", "agent_workspace")
+            .is("completed_at", null)
       : { error: null };
     if (rateLimitUpdateError) {
       console.error("Could not close agent rate-limit event", {
