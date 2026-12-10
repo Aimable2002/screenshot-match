@@ -27,6 +27,7 @@ export const Route = createFileRoute("/admin/packages")({
     throw redirect({ to: "/admin", hash: "admin-packages" });
   },
   component: () => null,
+});
 
 
 function decimalPrice(minor: number, precision: number) { return (Number(minor) / Math.pow(10, precision)).toFixed(precision); }
