@@ -3,6 +3,7 @@ import { ArrowUp, Bot, LoaderCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
+import { IndependentProductionWorkspace } from "./independent-workspace";
 import { supabase } from "@/lib/supabase";
 import { businessesQuery, useActiveBusiness } from "@/lib/business";
 import { getPausedBusinessAgentTask, resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
@@ -275,24 +276,7 @@ export function ProductionWorkspace() {
   }, [account.data]);
   if (businessesLoading || account.isLoading) return <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your Kaliza workspace…</main>;
   if (businessesError) return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-semibold">Your businesses could not be loaded</h1><p className="mt-2 text-sm text-muted-foreground">{businessesError instanceof Error ? businessesError.message : "Please refresh and try again."}</p></main>;
-  if (!businesses.length) return <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-12">
-    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Bot /></div>
-    <p className="text-sm font-semibold text-primary">Your intelligence workspace</p>
-    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Start with what you have.</h1>
-    <p className="mt-3 text-sm leading-6 text-muted-foreground">You can explore an idea or develop a project before you have a business. Create a business workspace whenever you are ready to work with business-specific capabilities.</p>
-    <div className="mt-6 flex flex-wrap gap-2">
-      <Button onClick={() => { window.location.assign("/onboarding?mode=explore"); }}>Explore an opportunity</Button><Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=idea"); }}>Start with an idea</Button><Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=project"); }}>Start a project</Button>
-      <Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=business"); }}>Add a business</Button>
-    </div>
-    <section className="mt-10">
-      <h2 className="text-sm font-semibold">Your ideas and projects</h2>
-      {workspaceItems.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading your workspace…</p> :
-        workspaceItems.error ? <p role="alert" className="mt-3 text-sm text-destructive">{workspaceItems.error.message}</p> :
-        workspaceItems.data?.length ? <div className="mt-3 space-y-2">{workspaceItems.data.map((item) => <article key={item.id} className="rounded-xl border border-border bg-card p-4"><div className="flex items-center justify-between gap-3"><h3 className="font-medium">{item.title}</h3><span className="text-xs capitalize text-muted-foreground">{item.kind}</span></div>{item.category && <p className="mt-1 text-xs text-muted-foreground">{item.category}</p>}{item.description && <p className="mt-2 text-sm text-muted-foreground">{item.description}</p>}<div className="mt-3 flex flex-wrap gap-2"><Button size="sm" variant="outline" onClick={() => { window.location.assign("/onboarding?mode=business&workspaceItem=" + encodeURIComponent(item.id)); }}>Develop into a business</Button></div></article>)}</div> :
-        <p className="mt-3 text-sm text-muted-foreground">Nothing saved yet. Start with a question, an idea or a project.</p>}
-    </section>
-    <button className="mt-8 w-fit text-sm text-muted-foreground underline" onClick={signOut}>Sign out</button>
-  </main>;
+  if (!businesses.length) return <IndependentProductionWorkspace items={workspaceItems.data ?? []} signOut={signOut} firstName={firstName} />;
   const history = <>
     <div className="side-label">Recent conversations</div>
     {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => chooseConversation(item.id)}><span className="truncate">{item.title || "New conversation"}</span></Button>)}
