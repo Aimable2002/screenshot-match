@@ -1754,7 +1754,13 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
         return { ok: false as const, code: "rate_limit_configuration" as const, message: "The workspace rate-limit policy is unavailable. The task remains paused." };
       }
       const rateLimitRequestId = crypto.randomUUID();
-      await admin.from("agent_tasks").update({ active_rate_limit_request_id: rateLimitRequestId }).eq("id", task.id).eq("status", "queued");
+      const { error: leaseUpdateError } = await admin.from("agent_tasks")
+        .update({ active_rate_limit_request_id: rateLimitRequestId })
+        .eq("id", task.id).eq("status", "queued");
+      if (leaseUpdateError) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: task.pause_reason ?? "worker_interruption", paused_at: new Date().toISOString() }).eq("id", task.id).eq("status", "queued");
+        return { ok: false as const, code: "rate_limit_unavailable" as const, message: "The workspace task lease could not be recorded. It remains paused." };
+      }
       const { data: rateLimit, error: rateLimitError } = await admin.rpc("kaliza_consume_user_rate_limit", {
         p_user_id: user.id, p_request_id: rateLimitRequestId, p_bucket_key: "agent_workspace",
         p_hourly_limit: hourly, p_concurrent_limit: concurrent,
