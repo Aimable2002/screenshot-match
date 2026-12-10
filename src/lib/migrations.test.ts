@@ -157,6 +157,8 @@ describe("operations migration contract", () => {
     const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     const independentWorkspaceUi = readFileSync(resolve(process.cwd(), "src/features/agent/independent-workspace.tsx"), "utf8");
     expect(independentAgent).toContain("getWorkspaceAgentTaskStatus");
+    expect(independentAgent).toContain('error_code: insufficient ? "insufficient_credits" : "credit_reservation"');
+    expect(independentWorkspaceUi).toContain('errorCode === "insufficient_credits"');
     expect(independentWorkspaceUi).toContain("getWorkspaceAgentTaskStatus");
     expect(independentWorkspaceUi).not.toContain('.from("agent_tasks").select');
     expect(independentWorkspaceUi).toContain("latestConversationTask");
