@@ -29,7 +29,7 @@ export const Route = createFileRoute("/onboarding")({
   component: Onboarding,
 });
 
-type StartMode = "idea" | "project" | "business";
+type StartMode = "explore" | "idea" | "project" | "business";
 type Values = {
   name: string;
   business_type: string;
@@ -109,13 +109,13 @@ function Onboarding() {
   const create = useMutation({
     mutationFn: async () => {
       const name = values.name.trim();
-      if (!name) throw new Error(mode === "business" ? "Add your business name to continue." : "Add a working title to continue.");
+      if (!name && mode !== "explore") throw new Error(mode === "business" ? "Add your business name to continue." : "Add a working title to continue.");
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("Your session has expired. Sign in again.");
 
       if (mode !== "business") {
         const { data: item, error: itemError } = await supabase.from("workspace_items").insert({
-          owner_id: auth.user.id, kind: mode, title: name,
+          owner_id: auth.user.id, kind: mode === "explore" ? "exploration" : mode, title: name || "Open exploration",
           category: values.business_type.trim() || null,
           description: values.description.trim() || null, status: "active",
         }).select("id").single();
@@ -203,16 +203,16 @@ function Onboarding() {
 
       <form onSubmit={submit} className="mt-8 space-y-5">
         <div className="grid grid-cols-3 gap-2">
-          {(["idea", "project", "business"] as const).map((option) => <button key={option} type="button" onClick={() => setMode(option)} aria-pressed={mode === option} className={`rounded-xl border px-3 py-3 text-left text-sm capitalize transition ${mode === option ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted"}`}>{option}</button>)}
+          {(["explore", "idea", "project", "business"] as const).map((option) => <button key={option} type="button" onClick={() => setMode(option)} aria-pressed={mode === option} className={`rounded-xl border px-3 py-3 text-left text-sm capitalize transition ${mode === option ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted"}`}>{option}</button>)}
         </div>
         <div className="space-y-2">
-          <label htmlFor="business-name" className="text-sm font-medium">{mode === "business" ? "Business name" : mode === "idea" ? "What's your idea?" : "What are you building?"}</label>
+          <label htmlFor="business-name" className="text-sm font-medium">{mode === "business" ? "Business name" : mode === "idea" ? "What's your idea?" : mode === "project" ? "What are you building?" : "What would you like to explore?"}</label>
           <Input
             id="business-name"
             autoFocus
-            required
+            {...(mode !== "explore" ? { required: true } : {})}
             maxLength={160}
-            placeholder={mode === "business" ? "e.g. Umucyo Coffee" : mode === "idea" ? "e.g. Affordable home energy" : "e.g. Community delivery platform"}
+            placeholder={mode === "business" ? "e.g. Umucyo Coffee" : mode === "idea" ? "e.g. Affordable home energy" : mode === "project" ? "e.g. Community delivery platform" : "Optional: a topic, problem or area of interest"}
             value={values.name}
             onChange={(event) => setValues((old) => ({ ...old, name: event.target.value }))}
           />
@@ -252,9 +252,9 @@ function Onboarding() {
           <p className="text-xs text-muted-foreground">Only used as context if you later explore advertising. This does not deposit money or authorize a campaign.</p>
         </div>}
         {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
-        <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending || !values.name.trim()}>
+        <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending || (mode !== "explore" && !values.name.trim())}>
           {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {create.isPending ? "Saving your starting point…" : mode === "business" ? "Create business workspace" : mode === "idea" ? "Save my idea" : "Create my project"}
+          {create.isPending ? "Saving your starting point…" : mode === "business" ? "Create business workspace" : mode === "idea" ? "Save my idea" : mode === "project" ? "Create my project" : "Start exploring"}
         </Button>
         <p className="text-xs text-muted-foreground">
           {draftSaveState === "saving" && "Saving your progress…"}
