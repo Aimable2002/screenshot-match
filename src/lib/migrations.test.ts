@@ -64,6 +64,7 @@ const allMigrations = [
   "0057_snapshot_subscription_purchase_terms.sql",
   "0058_snapshot_full_subscription_package_terms.sql",
   "0059_user_workspace_items.sql",
+  "0060_independent_agent_workspaces.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -82,6 +83,19 @@ const applicationSources = [
 ].map((file) => readFileSync(resolve(process.cwd(), file), "utf8"));
 
 describe("operations migration contract", () => {
+  it("supports independent user workspaces without weakening business ownership", () => {
+    const workspaceMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0060_independent_agent_workspaces.sql"),
+      "utf8",
+    );
+    expect(workspaceMigration).toContain("alter column business_id drop not null");
+    expect(workspaceMigration).toContain("business_id is null and user_id = (select auth.uid())");
+    expect(workspaceMigration).toContain("kaliza_consume_user_rate_limit");
+    expect(workspaceMigration).toContain("kaliza_reserve_ai_credits");
+    expect(workspaceMigration).toContain("coalesce(acct.debt_credits,0) > 0 or available <= 0");
+    expect(workspaceMigration).toContain("p_business_id is not null and not exists");
+  });
+
   it("has balanced PostgreSQL dollar-quoted function bodies", () => {
     expect((migration.match(/\$\$/g) ?? []).length % 2).toBe(0);
     expect(migration).not.toMatch(/end\s+\$;/);
