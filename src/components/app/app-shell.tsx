@@ -116,10 +116,15 @@ export function AppShell({
               </Button>
             ))}
             {adminAccess.data && (
-              <Button variant="ghost" className={`side-item ${path === "/admin" ? "active" : ""}`} asChild>
-                <Link to="/admin" onClick={() => setDrawer(false)}><ShieldCheck />Admin console</Link>
-              </Button>
-            )}
+              <>
+                <Button variant="ghost" className={`side-item ${path === "/admin/insights" ? "active" : ""}`} asChild>
+                  <Link to="/admin/insights" onClick={() => setDrawer(false)}><BarChart3 />Portfolio intelligence</Link>
+                </Button>
+                <Button variant="ghost" className={`side-item ${path === "/admin" ? "active" : ""}`} asChild>
+                  <Link to="/admin" onClick={() => setDrawer(false)}><ShieldCheck />Platform settings</Link>
+                </Button>
+              </>
+            )}}
             <Button variant="ghost" className="side-item" asChild>
               <Link to="/website"><Globe />Kaliza website<ExternalLink className="ml-auto" /></Link>
             </Button>
