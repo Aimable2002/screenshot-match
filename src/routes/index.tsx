@@ -5,8 +5,8 @@ export const Route = createFileRoute("/")({
   head: () => ({ meta: [
     { title: "Intelligence workspace — Kaliza" },
     { name: "description", content: "Your conversational Kaliza business intelligence workspace." },
-    { property: "og:title", content: "Growth workspace — Kaliza" },
-    { property: "og:description", content: "Your conversational Kaliza business growth workspace." },
+    { property: "og:title", content: "Intelligence workspace — Kaliza" },
+    { property: "og:description", content: "Your conversational Kaliza business intelligence workspace." },
     { property: "og:type", content: "website" },
     { name: "twitter:card", content: "summary_large_image" },
   ] }),
