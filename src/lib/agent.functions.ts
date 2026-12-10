@@ -1367,7 +1367,8 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
       if (Array.isArray(priorCheckpoint.usageDetails)) usageDetails.push(...priorCheckpoint.usageDetails as JsonObject[]);
       if (typeof priorCheckpoint.reply === "string") reply = priorCheckpoint.reply;
     }
-    if (checkpoint?.stage !== "final_ready" || !reply) {\n    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools);
+    if (checkpoint?.stage !== "final_ready" || !reply) {
+    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools);
     let usage = completionUsage(completion);
     inputTokens += usage.input; outputTokens += usage.output; providerCost += usage.cost;
     if (!usage.known) providerUnknown = true;
@@ -1408,7 +1409,8 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     reply = String(completion.choices?.[0]?.message?.content ?? "").trim();
     if (!reply) throw new Error("The agent returned an empty response.");
     await saveCheckpoint("final_ready");
-    }\n    const { data: existingAssistantMessage } = await admin.from("business_messages")
+    }
+    const { data: existingAssistantMessage } = await admin.from("business_messages")
       .select("id").eq("task_id", task.id).eq("role", "assistant").maybeSingle();
     if (!existingAssistantMessage) {
       const { error: messageError } = await admin.from("business_messages").insert({
