@@ -167,7 +167,8 @@ export default async function maintenance(request: Request) {
   await admin.from("phone_verification_challenges").delete().lt("created_at", thirtyDaysAgo);
   const rateLimitEventsCutoff = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { count: rateLimitEventsPruned } = await admin.from("business_rate_limit_events").delete({ count: "exact" }).lt("created_at", rateLimitEventsCutoff);
-  results["rateLimitEventsPruned"] = rateLimitEventsPruned ?? 0;
+  const { count: userRateLimitEventsPruned } = await admin.from("user_rate_limit_events").delete({ count: "exact" }).lt("created_at", rateLimitEventsCutoff);
+  results["rateLimitEventsPruned"] = (rateLimitEventsPruned ?? 0) + (userRateLimitEventsPruned ?? 0);
   const staleBefore = new Date(Date.now() - 10 * 60 * 1000).toISOString();
   const { data: staleImageJobs } = await admin
     .from("image_generation_jobs")
@@ -263,7 +264,7 @@ export default async function maintenance(request: Request) {
   const staleTaskBefore = new Date(Date.now() - 20 * 60 * 1000).toISOString();
   const { data: staleTasks } = await admin
     .from("agent_tasks")
-    .select("id,request_id,active_rate_limit_request_id")
+    .select("id,request_id,business_id,active_rate_limit_request_id")
     .in("status", ["queued", "processing"])
     .lt("updated_at", staleTaskBefore)
     .limit(50);
@@ -299,9 +300,21 @@ export default async function maintenance(request: Request) {
   const staleRequestIds = (staleTasks ?? [])
     .map((task) => task.active_rate_limit_request_id ?? task.request_id)
     .filter(Boolean);
-  if (staleRequestIds.length) {
+  const staleBusinessRequestIds = (staleTasks ?? [])
+    .filter((task) => task.business_id !== null)
+    .map((task) => task.active_rate_limit_request_id ?? task.request_id)
+    .filter(Boolean);
+  const staleWorkspaceRequestIds = (staleTasks ?? [])
+    .filter((task) => task.business_id === null)
+    .map((task) => task.active_rate_limit_request_id ?? task.request_id)
+    .filter(Boolean);
+  if (staleBusinessRequestIds.length) {
     await admin.from("business_rate_limit_events").update({ completed_at: checkedAt })
-      .in("request_id", staleRequestIds).eq("bucket_key", "agent").is("completed_at", null);
+      .in("request_id", staleBusinessRequestIds).eq("bucket_key", "agent").is("completed_at", null);
+  }
+  if (staleWorkspaceRequestIds.length) {
+    await admin.from("user_rate_limit_events").update({ completed_at: checkedAt })
+      .in("request_id", staleWorkspaceRequestIds).eq("bucket_key", "agent_workspace").is("completed_at", null);
   }
 
   await admin.from("integration_health").upsert({
