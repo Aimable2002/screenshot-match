@@ -7,7 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
-import { createAiCreditPackage, setBillingItemActive, updateAiCreditPackage, updateSubscriptionPlan } from "@/lib/admin-billing.functions";
+import { createAiCreditPackage, getAdminBillingCatalogue, setBillingItemActive, updateAiCreditPackage, updateSubscriptionPlan } from "@/lib/admin-billing.functions";
 
 type Plan = {
   id: string; code: string; name: string; description: string | null; price_minor: number; currency: string; currency_precision: number;
@@ -38,12 +38,9 @@ function AdminPackagesPage() {
   const catalogue = useQuery({
     queryKey: ["admin-billing-items"],
     queryFn: async () => {
-      const [plans, packages] = await Promise.all([
-        supabase.from("subscription_plans").select("id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,active,pricing_version,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max").order("sort_order"),
-        supabase.from("ai_credit_packages").select("id,code,name,description,price_minor,currency,currency_precision,credits,active,pricing_version").order("sort_order"),
-      ]);
-      if (plans.error || packages.error) throw new Error("Billing catalogue could not be loaded.");
-      return { plans: (plans.data ?? []) as Plan[], packages: (packages.data ?? []) as CreditPackage[] };
+      const session = await supabase.auth.getSession();
+      if (!session.data.session) throw new Error("Sign in again.");
+      return getAdminBillingCatalogue({ data: { accessToken: session.data.session.access_token } });
     },
   });
   const refresh = async () => { await qc.invalidateQueries({ queryKey: ["admin-billing-items"] }); };
@@ -94,11 +91,11 @@ function AdminPackagesPage() {
     mutationFn: async () => {
       const session = await supabase.auth.getSession();
       if (!session.data.session) throw new Error("Sign in again.");
-      const config = await supabase.from("platform_config").select("currency,currency_precision").eq("id", true).single();
-      if (config.error) throw new Error("Platform currency configuration is unavailable.");
+      const config = catalogue.data?.config;
+      if (!config) throw new Error("Platform currency configuration is unavailable.");
       const price = Number(newPackage.price), credits = Number(newPackage.credits);
       if (!newPackage.code.trim() || !newPackage.name.trim() || !Number.isFinite(price) || price <= 0 || !Number.isInteger(credits) || credits <= 0) throw new Error("Complete all top-up package fields.");
-      return createAiCreditPackage({ data: { accessToken: session.data.session.access_token, code: newPackage.code.trim().toLowerCase(), name: newPackage.name.trim(), description: newPackage.description, priceMinor: Math.round(price * Math.pow(10, config.data.currency_precision)), currency: config.data.currency, currencyPrecision: config.data.currency_precision, credits } });
+      return createAiCreditPackage({ data: { accessToken: session.data.session.access_token, code: newPackage.code.trim().toLowerCase(), name: newPackage.name.trim(), description: newPackage.description, priceMinor: Math.round(price * Math.pow(10, config.currency_precision)), currency: config.currency, currencyPrecision: config.currency_precision, credits } });
     },
     onSuccess: async () => { setNewPackage({ code: "", name: "", description: "", price: "", credits: "100" }); setNotice("AI top-up package created."); setErrorText(null); await refresh(); },
     onError: (error) => setErrorText(error instanceof Error ? error.message : "Package creation failed."),
