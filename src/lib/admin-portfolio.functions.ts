@@ -55,6 +55,14 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       const processing = businessTasks.filter((row) => row.status === "processing").length;
       const needsAttention = businessTasks.filter((row) => row.status === "needs_attention").length;
       const terminal = completed + failed;
+      const completedWithTiming = businessTasks.filter((row) => row.status === "completed" && row.completed_at && new Date(row.completed_at).getTime() >= new Date(row.created_at).getTime());
+      const averageCompletionMinutes = completedWithTiming.length
+        ? completedWithTiming.reduce((total, row) => total + (new Date(row.completed_at).getTime() - new Date(row.created_at).getTime()) / 60000, 0) / completedWithTiming.length
+        : null;
+      const completedWithProviderCost = businessTasks.filter((row) => row.status === "completed" && asNumber(row.provider_cost_usd) > 0);
+      const averageProviderCostPerCompletedTaskUsd = completedWithProviderCost.length
+        ? completedWithProviderCost.reduce((total, row) => total + asNumber(row.provider_cost_usd), 0) / completedWithProviderCost.length
+        : null;
       const activeTasks = businessTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
       // AI credits are owned by the user account, not partitioned by business.
       // Forecast across all of that owner's businesses to avoid reusing the full balance per business.
@@ -109,7 +117,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         isPaying: subscriptionUsers.has(business.owner_id),
         credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
         creditDebt: asNumber(ownerAccount?.debt_credits),
-        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, completionRate: terminal ? completed / terminal : null },
+        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, averageCompletionMinutes, averageProviderCostPerCompletedTaskUsd, completionRate: terminal ? completed / terminal : null, failureRate: terminal ? failed / terminal : null },
         campaigns: {
           total: businessCampaigns.length,
           active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
@@ -144,6 +152,14 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     const taskFailed = tasks.filter((row) => row.status === "failed").length;
     const taskPaused = tasks.filter((row) => row.status === "paused").length;
     const taskTerminal = taskCompleted + taskFailed;
+    const completedWithTiming = tasks.filter((row) => row.status === "completed" && row.completed_at && new Date(row.completed_at).getTime() >= new Date(row.created_at).getTime());
+    const averageCompletionMinutes = completedWithTiming.length
+      ? completedWithTiming.reduce((total, row) => total + (new Date(row.completed_at).getTime() - new Date(row.created_at).getTime()) / 60000, 0) / completedWithTiming.length
+      : null;
+    const completedWithProviderCost = tasks.filter((row) => row.status === "completed" && asNumber(row.provider_cost_usd) > 0);
+    const averageProviderCostPerCompletedTaskUsd = completedWithProviderCost.length
+      ? completedWithProviderCost.reduce((total, row) => total + asNumber(row.provider_cost_usd), 0) / completedWithProviderCost.length
+      : null;
     const accountsAtCreditRisk = new Set(businessReports.filter((row) => row.creditSufficiency === "at_risk").map((row) => row.ownerId)).size;
     const activeCampaigns = campaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length;
     const currentDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
@@ -183,6 +199,9 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         taskFailed,
         taskPaused,
         taskCompletionRate: taskTerminal ? taskCompleted / taskTerminal : null,
+        taskFailureRate: taskTerminal ? taskFailed / taskTerminal : null,
+        averageCompletionMinutes,
+        averageProviderCostPerCompletedTaskUsd,
         providerCostUsd: sum(usage, "provider_cost_usd") + sum(monitoring, "provider_cost_usd"),
         creditsCharged: sum(usage, "credits_charged"),
         accountsAtCreditRisk,
