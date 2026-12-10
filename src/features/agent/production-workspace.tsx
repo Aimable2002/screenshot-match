@@ -40,6 +40,17 @@ export function ProductionWorkspace() {
       return data.user;
     },
   });
+  const workspaceItems = useQuery({
+    queryKey: ["kaliza-workspace-items", account.data?.id],
+    enabled: !!account.data && !businessesLoading && businesses.length === 0,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("workspace_items")
+        .select("id,kind,title,description,status,created_at")
+        .order("updated_at", { ascending: false }).limit(30);
+      if (error) throw new Error("Your ideas and projects could not be loaded.");
+      return data ?? [];
+    },
+  });
   const artifactConfig = useQuery({
     queryKey: ["business-artifact-config"],
     enabled: !!active,
@@ -261,13 +272,23 @@ export function ProductionWorkspace() {
   }, [account.data]);
   if (businessesLoading || account.isLoading) return <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your Kaliza workspace…</main>;
   if (businessesError) return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-semibold">Your businesses could not be loaded</h1><p className="mt-2 text-sm text-muted-foreground">{businessesError instanceof Error ? businessesError.message : "Please refresh and try again."}</p></main>;
-  if (!businesses.length) return <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6">
+  if (!businesses.length) return <main className="mx-auto flex min-h-screen max-w-2xl flex-col justify-center px-6 py-12">
     <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Bot /></div>
-    <p className="text-sm font-semibold text-primary">Business intelligence</p>
-    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Let's build your business intelligence.</h1>
-    <p className="mt-3 text-sm leading-6 text-muted-foreground">Create your business profile first. Kaliza will use it as context for research, shared insights and better-informed decisions.</p>
-    <Button className="mt-6 w-fit" onClick={() => { window.location.assign("/onboarding"); }}>Set up my business</Button>
-    <button className="mt-5 w-fit text-sm text-muted-foreground underline" onClick={signOut}>Sign out</button>
+    <p className="text-sm font-semibold text-primary">Your intelligence workspace</p>
+    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Start with what you have.</h1>
+    <p className="mt-3 text-sm leading-6 text-muted-foreground">You can explore an idea or develop a project before you have a business. Create a business workspace whenever you are ready to work with business-specific capabilities.</p>
+    <div className="mt-6 flex flex-wrap gap-2">
+      <Button onClick={() => { window.location.assign("/onboarding"); }}>Start an idea or project</Button>
+      <Button variant="outline" onClick={() => { window.location.assign("/onboarding"); }}>Add a business</Button>
+    </div>
+    <section className="mt-10">
+      <h2 className="text-sm font-semibold">Your ideas and projects</h2>
+      {workspaceItems.isLoading ? <p className="mt-3 text-sm text-muted-foreground">Loading your workspace…</p> :
+        workspaceItems.error ? <p role="alert" className="mt-3 text-sm text-destructive">{workspaceItems.error.message}</p> :
+        workspaceItems.data?.length ? <div className="mt-3 space-y-2">{workspaceItems.data.map((item) => <article key={item.id} className="rounded-xl border border-border bg-card p-4"><div className="flex items-center justify-between gap-3"><h3 className="font-medium">{item.title}</h3><span className="text-xs capitalize text-muted-foreground">{item.kind}</span></div>{item.description && <p className="mt-2 text-sm text-muted-foreground">{item.description}</p>}</article>)}</div> :
+        <p className="mt-3 text-sm text-muted-foreground">Nothing saved yet. Start with a question, an idea or a project.</p>}
+    </section>
+    <button className="mt-8 w-fit text-sm text-muted-foreground underline" onClick={signOut}>Sign out</button>
   </main>;
   const history = <>
     <div className="side-label">Recent conversations</div>
