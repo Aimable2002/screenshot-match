@@ -3,8 +3,8 @@ import { ProductionWorkspace } from "@/features/agent/production-workspace";
 import { supabase } from "@/lib/supabase";
 export const Route = createFileRoute("/")({
   head: () => ({ meta: [
-    { title: "Growth workspace — Kaliza" },
-    { name: "description", content: "Your conversational Kaliza business growth workspace." },
+    { title: "Intelligence workspace — Kaliza" },
+    { name: "description", content: "Your conversational Kaliza business intelligence workspace." },
     { property: "og:title", content: "Growth workspace — Kaliza" },
     { property: "og:description", content: "Your conversational Kaliza business growth workspace." },
     { property: "og:type", content: "website" },
