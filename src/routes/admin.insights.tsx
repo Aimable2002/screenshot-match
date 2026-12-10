@@ -156,6 +156,5 @@ export function AdminInsightsPanel() {
         </section>}
         <p className="portfolio-updated">Data refreshed {new Date(data?.generatedAt ?? Date.now()).toLocaleString()} · Source window: 60 days</p>
       </>}
-    </div>
-  </div>;
+    </div>;
 }
