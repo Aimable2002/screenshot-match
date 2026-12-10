@@ -103,7 +103,7 @@ export const setSubscriptionPlanSharedIntelligence = createServerFn({ method: "P
     const { admin, user } = await requireAdmin(data.accessToken);
     const { data: plan, error: readError } = await admin
       .from("subscription_plans")
-      .select("id,code,price_minor,entitlements")
+      .select("id,code,price_minor,entitlements,pricing_version")
       .eq("id", data.id)
       .single();
     if (readError || !plan) throw new Error("Subscription plan could not be loaded.");
@@ -116,6 +116,7 @@ export const setSubscriptionPlanSharedIntelligence = createServerFn({ method: "P
       .from("subscription_plans")
       .update({
         entitlements: { ...existing, shared_intelligence: data.enabled },
+        pricing_version: Number(plan.pricing_version ?? 1) + 1,
         updated_at: new Date().toISOString(),
       })
       .eq("id", data.id);
@@ -125,7 +126,7 @@ export const setSubscriptionPlanSharedIntelligence = createServerFn({ method: "P
       action: "subscription_plan_shared_intelligence_changed",
       entity_type: "subscription_plan",
       entity_id: data.id,
-      details: { code: plan.code, shared_intelligence: data.enabled },
+      details: { code: plan.code, shared_intelligence: data.enabled, pricing_version: Number(plan.pricing_version ?? 1) + 1 },
     });
     return { ok: true as const };
   });
