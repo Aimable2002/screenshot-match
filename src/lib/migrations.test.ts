@@ -63,6 +63,7 @@ const allMigrations = [
   "0056_version_ai_credit_package_pricing.sql",
   "0057_snapshot_subscription_purchase_terms.sql",
   "0058_snapshot_full_subscription_package_terms.sql",
+  "0059_user_workspace_items.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
