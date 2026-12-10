@@ -199,7 +199,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       creditAmount: number | null = null;
     let packageId: string | null = null,
       planId: string | null = null,
-      billingPeriodSnapshot: "monthly" | "yearly" | null = null;
+      billingPeriodSnapshot: "monthly" | "yearly" | null = null,
+      planSnapshot: Record<string, unknown> | null = null;
     const providerVersion = "v4" as const;
     if (data.purpose === "ad_deposit") {
       if (!data.businessId || !data.amountMinor)
@@ -236,7 +237,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!data.planId || data.businessId) throw new Error("Choose a valid subscription plan.");
       const { data: plan } = await admin
         .from("subscription_plans")
-        .select("id,price_minor,currency,currency_precision,billing_period,included_credits,active")
+        .select("id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max,active")
         .eq("id", data.planId)
         .eq("active", true)
         .maybeSingle();
@@ -247,6 +248,22 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       currencyPrecision = Number(plan.currency_precision);
       creditAmount = Number(plan.included_credits);
       billingPeriodSnapshot = plan.billing_period as "monthly" | "yearly";
+      planSnapshot = {
+        id: plan.id,
+        code: plan.code,
+        name: plan.name,
+        description: plan.description,
+        price_minor: Number(plan.price_minor),
+        currency: plan.currency,
+        currency_precision: Number(plan.currency_precision),
+        billing_period: plan.billing_period,
+        included_credits: Number(plan.included_credits),
+        entitlements: plan.entitlements,
+        image_commitment_min: plan.image_commitment_min,
+        image_commitment_max: plan.image_commitment_max,
+        video_commitment_min: plan.video_commitment_min,
+        video_commitment_max: plan.video_commitment_max,
+      };
       planId = plan.id;
     }
 
@@ -411,6 +428,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         currency,
         credit_amount: creditAmount,
         billing_period_snapshot: billingPeriodSnapshot,
+        plan_snapshot: planSnapshot,
         package_id: packageId,
         subscription_plan_id: planId,
         provider_version: providerVersion,
