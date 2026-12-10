@@ -389,9 +389,11 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
       "utf8",
     );
-    expect(maintenance).toContain('.select("id,request_id,active_rate_limit_request_id")');
+    expect(maintenance).toContain('.select("id,request_id,business_id,active_rate_limit_request_id")');
     expect(maintenance).toContain("task.active_rate_limit_request_id ?? task.request_id");
-    expect(maintenance).toContain('.in("request_id", staleRequestIds)');
+    expect(maintenance).toContain('.in("request_id", staleBusinessRequestIds)');
+    expect(maintenance).toContain('.in("request_id", staleWorkspaceRequestIds)');
+    expect(maintenance).toContain('.from("user_rate_limit_events")');
     expect(maintenance).not.toContain('.in("request_id", staleTaskIds)');
   });
 
