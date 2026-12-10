@@ -852,6 +852,10 @@ function AdminPage() {
           Commercial policy and operational switches. Provider secrets remain in the server
           environment, never in this page.
         </p>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button variant="outline" asChild><a href="/admin/insights">Portfolio intelligence</a></Button>
+          <Button variant="outline" asChild><a href="/admin/packages">Manage packages & pricing</a></Button>
+        </div>
       </header>
       <section className="grid gap-5 sm:grid-cols-3">
         <div className="border-b border-border/70 pb-5 sm:border-b-0 sm:border-r sm:pr-6">
