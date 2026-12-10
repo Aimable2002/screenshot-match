@@ -238,7 +238,7 @@ function Onboarding() {
           />
         </div>
         {mode === "business" && <div className="space-y-2">
-          <label htmlFor="initial-budget" className="text-sm font-medium">Optional advertising test budget <span className="text-muted-foreground">(optional)</span></label>}
+          <label htmlFor="initial-budget" className="text-sm font-medium">Optional advertising test budget <span className="text-muted-foreground">(optional)</span></label>
           <Input
             id="initial-budget"
             type="number"
