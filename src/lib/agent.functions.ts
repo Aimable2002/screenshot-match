@@ -1231,6 +1231,8 @@ async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }
   if (existingTask) {
     if (["completed","needs_attention"].includes(existingTask.status) && existingTask.result_text)
       return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: existingTask.status, reply: existingTask.result_text, creditsUsed: 0, replayed: true };
+    if (existingTask.status === "completed" || existingTask.status === "needs_attention")
+      return { ok: false as const, code: "needs_attention" as const, conversationId: existingTask.conversation_id, message: "This task needs administrator reconciliation before it can be retried. Start a new conversation message to continue." };
     if (existingTask.status === "processing") return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: "processing" as const };
     if (existingTask.status === "paused") return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: "paused" as const };
     if (existingTask.status === "failed") return { ok: false as const, code: "failed" as const, conversationId: existingTask.conversation_id, message: "The previous attempt failed. Send the message again to start a new task." };
