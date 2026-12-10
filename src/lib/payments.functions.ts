@@ -356,9 +356,12 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         )
         .eq("user_id", user.id)
         .eq("purpose", data.purpose)
-        .eq("amount_minor", amountMinor)
-        .eq("currency", currency)
         .in("status", ["pending", "processing"]);
+      // Subscription and top-up catalogue prices can change while an earlier checkout is pending.
+      // Find the prior intent by the item identity, then refuse a second checkout if its saved quote differs.
+      if (data.purpose === "ad_deposit") {
+        unresolvedQuery = unresolvedQuery.eq("amount_minor", amountMinor).eq("currency", currency);
+      }
       unresolvedQuery = data.businessId
         ? unresolvedQuery.eq("business_id", data.businessId)
         : unresolvedQuery.is("business_id", null);
@@ -378,6 +381,9 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         );
       const previous = unresolved?.[0];
       if (previous) {
+        if (Number(previous.amount_minor) !== amountMinor || previous.currency !== currency) {
+          throw new Error("A previous checkout for this item is still awaiting confirmation at its earlier price. Resolve or allow it to expire before starting a checkout at the updated price.");
+        }
         if (previous.status === "processing" && previous.checkout_url)
           return {
             ok: true as const,
