@@ -39,7 +39,11 @@ type Values = {
 
 function Onboarding() {
   const qc = useQueryClient();
-  const [mode, setMode] = useState<StartMode>("idea");
+  const [mode, setMode] = useState<StartMode>(() => {
+    if (typeof window === "undefined") return "idea";
+    const requested = new URLSearchParams(window.location.search).get("mode");
+    return requested === "explore" || requested === "idea" || requested === "project" || requested === "business" ? requested : "idea";
+  });
   const [values, setValues] = useState<Values>({
     name: "",
     business_type: "",
@@ -158,11 +162,16 @@ function Onboarding() {
           console.error("Business onboarding knowledge seeding failed", memoryError);
         }
       }
+      const sourceWorkspaceItemId = new URLSearchParams(window.location.search).get("workspaceItem");
+      if (sourceWorkspaceItemId) {
+        const { error: linkError } = await supabase.from("workspace_items").update({ linked_business_id: business.id, status: "converted" }).eq("id", sourceWorkspaceItemId).eq("owner_id", auth.user.id);
+        if (linkError) throw new Error("Your business was created, but Kaliza could not link the existing idea or project. You can link it later from your workspace.");
+      }
       await supabase.from("business_onboarding_drafts").delete().eq("user_id", auth.user.id);
       return { kind: "business" as const, id: business.id as string };
     },
     onSuccess: async (created) => {
-      if (created.kind !== "business") { window.location.assign("/?workspaceItem=created"); return; }
+      if (created.kind !== "business") { window.location.assign("/?workspaceItem=" + encodeURIComponent(created.id)); return; }
       setActiveBusiness(created.id);
       await qc.invalidateQueries({ queryKey: businessesQuery.queryKey });
       window.location.assign("/?onboarding=1");
@@ -171,14 +180,14 @@ function Onboarding() {
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    if (!create.isPending && values.name.trim()) create.mutate();
+    if (!create.isPending && (mode === "explore" || values.name.trim())) create.mutate();
   }
 
   if (!draftLoaded) {
     return (
       <div className="mx-auto flex min-h-[calc(100dvh-12rem)] max-w-2xl items-center justify-center py-8">
         <div className="flex items-center gap-3 text-sm text-muted-foreground">
-          <Loader2 className="h-4 w-4 animate-spin" /> Restoring your business setup…
+          <Loader2 className="h-4 w-4 animate-spin" /> Restoring your workspace setup…
         </div>
       </div>
     );
