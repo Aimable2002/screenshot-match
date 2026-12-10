@@ -138,11 +138,12 @@ export const Route = createFileRoute("/admin")({
       { name: "description", content: "Platform operations and configurable commercial policy." },
     ],
   }),
-  component: () => <ShellPage title="Admin console"><div className="admin-layout"><AdminJumpNav /><div className="min-w-0"><AdminPage /></div></div></ShellPage>,
+  component: () => <ShellPage title="Admin console"><AdminPage /></ShellPage>,
 });
 
 function AdminPage() {
   const qc = useQueryClient();
+  const [activeSection, setActiveSection] = useState<"overview" | "packages" | "settings" | "operations">("overview");
   const [payoutReferences, setPayoutReferences] = useState<Record<string, string>>({});
   const [withdrawalNotes, setWithdrawalNotes] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
@@ -846,9 +847,12 @@ function AdminPage() {
     );
 
   return (
-    <div className="admin-control-page space-y-6">
-      <section id="admin-portfolio"><AdminInsightsPanel /></section>
-      <section id="admin-packages"><AdminPackagesPanel /></section>
+    <div className="admin-control-page mx-auto w-full max-w-7xl space-y-6">
+      <nav aria-label="Admin console navigation" className="sticky top-0 z-20 -mx-4 flex gap-2 overflow-x-auto border-b border-border bg-background/95 px-4 py-3 backdrop-blur sm:mx-0 sm:rounded-xl sm:border sm:px-3">
+        {([["overview", "Overview & intelligence"], ["packages", "Packages & billing"], ["settings", "Platform settings"], ["operations", "Operations"]] as const).map(([key, label]) => <Button key={key} type="button" size="sm" variant={activeSection === key ? "default" : "ghost"} aria-current={activeSection === key ? "page" : undefined} onClick={() => setActiveSection(key)}>{label}</Button>)}
+      </nav>
+      <section hidden={activeSection !== "overview"} id="admin-portfolio"><AdminInsightsPanel /></section>
+      <section hidden={activeSection !== "packages"} id="admin-packages"><AdminPackagesPanel /></section>
       <header className="workspace-page-header">
         <p className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.16em] text-muted-foreground">
           <ShieldCheck className="h-4 w-4" /> Platform administration
@@ -858,12 +862,9 @@ function AdminPage() {
           Commercial policy and operational switches. Provider secrets remain in the server
           environment, never in this page.
         </p>
-        <div className="mt-5 flex flex-wrap gap-2">
-          <Button variant="outline" asChild><a href="#admin-portfolio">Portfolio intelligence</a></Button>
-          <Button variant="outline" asChild><a href="#admin-packages">Manage packages & pricing</a></Button>
-        </div>
+        <p className="mt-3 text-xs text-muted-foreground">Use the console navigation above to switch between management areas.</p>
       </header>
-      <section className="grid gap-5 sm:grid-cols-3">
+      <section hidden={activeSection !== "overview"} className="grid gap-5 sm:grid-cols-3">
         <div className="border-b border-border/70 pb-5 sm:border-b-0 sm:border-r sm:pr-6">
           <div className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.14em] text-muted-foreground">
             <Building2 className="h-4 w-4" /> Businesses
@@ -894,7 +895,7 @@ function AdminPage() {
         </p>
       ) : (
         <>
-          <section id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Advertising wallet policy</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -943,7 +944,7 @@ function AdminPage() {
             </p>
           </section>
 
-          <section id="admin-ai-credits-and-usage-pricing" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-ai-credits-and-usage-pricing" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">AI credits and usage pricing</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1039,7 +1040,7 @@ function AdminPage() {
             </p>
           </section>
 
-          <section id="admin-business-memory-and-agent-limits" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-business-memory-and-agent-limits" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Business memory and agent limits</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1163,7 +1164,7 @@ function AdminPage() {
             </div>
           </section>
 
-          <section id="admin-campaign-policy" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-campaign-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Campaign policy</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1273,7 +1274,7 @@ function AdminPage() {
             </div>
           </section>
 
-          <section id="admin-creative-generation-limits" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-creative-generation-limits" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Creative generation limits</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1434,7 +1435,7 @@ function AdminPage() {
             </label>
           </section>
 
-          <section id="admin-cross-business-intelligence-network" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-cross-business-intelligence-network" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Cross-business intelligence network</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1474,7 +1475,7 @@ function AdminPage() {
             </div>
           </section>
 
-          <section id="admin-business-learning-engine" className="space-y-5 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-business-learning-engine" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Business learning engine</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1498,7 +1499,7 @@ function AdminPage() {
             <p className="text-xs text-muted-foreground">These thresholds affect future business-local learning patterns. Changing them recalculates existing eligible patterns; no cross-business sharing is enabled by these settings.</p>
           </section>
 
-          <section id="admin-service-switches" className="space-y-4 border-t border-border/70 pt-7">
+          <section hidden={activeSection !== "settings"} id="admin-service-switches" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Service switches</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -1552,7 +1553,7 @@ function AdminPage() {
           </div>
         </>
       )}
-      <section id="admin-provider-health" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-provider-health" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Provider health</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1602,7 +1603,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-user-and-business-access" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-user-and-business-access" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">User and business access</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1649,7 +1650,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-agent-task-monitoring" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-agent-task-monitoring" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Agent task monitoring</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1702,7 +1703,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-meta-campaign-reconciliation" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-meta-campaign-reconciliation" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Meta campaign reconciliation</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1748,7 +1749,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-withdrawal-review" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-withdrawal-review" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Withdrawal review</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1859,7 +1860,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-payment-reconciliation" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-payment-reconciliation" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Payment reconciliation</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1905,7 +1906,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-business-document-processing" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-business-document-processing" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Business document processing</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -1971,7 +1972,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-recent-ai-usage" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-recent-ai-usage" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Recent AI usage</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2028,7 +2029,7 @@ function AdminPage() {
         )}
       </section>
 
-      <section id="admin-administrator-audit-log" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-administrator-audit-log" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Administrator audit log</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2060,7 +2061,7 @@ function AdminPage() {
 
 
 
-      <section id="admin-subscription-plan-intelligence-access" className="space-y-5 border-t border-border/70 pt-7">
+      <section hidden={activeSection !== "operations"} id="admin-subscription-plan-intelligence-access" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Subscription plan intelligence access</h2>
           <p className="mt-1 text-sm text-muted-foreground">
@@ -2123,15 +2124,3 @@ function AdminPage() {
   );
 }
 
-const adminSections = [{"label":"Portfolio overview & business reports","id":"admin-portfolio"},{"label":"Packages & pricing","id":"admin-packages"},{"label": "Advertising wallet policy", "id": "admin-advertising-wallet-policy"}, {"label": "AI credits and usage pricing", "id": "admin-ai-credits-and-usage-pricing"}, {"label": "Business memory and agent limits", "id": "admin-business-memory-and-agent-limits"}, {"label": "Campaign policy", "id": "admin-campaign-policy"}, {"label": "Creative generation limits", "id": "admin-creative-generation-limits"}, {"label": "Cross-business intelligence network", "id": "admin-cross-business-intelligence-network"}, {"label": "Business learning engine", "id": "admin-business-learning-engine"}, {"label": "Service switches", "id": "admin-service-switches"}, {"label": "Provider health", "id": "admin-provider-health"}, {"label": "User and business access", "id": "admin-user-and-business-access"}, {"label": "Agent task monitoring", "id": "admin-agent-task-monitoring"}, {"label": "Meta campaign reconciliation", "id": "admin-meta-campaign-reconciliation"}, {"label": "Withdrawal review", "id": "admin-withdrawal-review"}, {"label": "Payment reconciliation", "id": "admin-payment-reconciliation"}, {"label": "Business document processing", "id": "admin-business-document-processing"}, {"label": "Recent AI usage", "id": "admin-recent-ai-usage"}, {"label": "Administrator audit log", "id": "admin-administrator-audit-log"}, {"label": "Subscription plan intelligence access", "id": "admin-subscription-plan-intelligence-access"}];
-
-function AdminJumpNav() {
-  return (
-    <nav className="admin-jump" aria-label="Admin sections">
-      <p className="admin-jump-title">Sections</p>
-      {adminSections.map((s) => (
-        <a key={s.id} href={`#${s.id}`}>{s.label}</a>
-      ))}
-    </nav>
-  );
-}
