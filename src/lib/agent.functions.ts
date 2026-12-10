@@ -1772,9 +1772,16 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
         });
         return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "queued" as const };
       } catch (error) {
-        await admin.from("agent_tasks").update({ status: "paused", pause_reason: "worker_interruption", paused_at: new Date().toISOString(), active_rate_limit_request_id: null }).eq("id", task.id).eq("status", "queued");
-        await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", rateLimitRequestId).eq("bucket_key", "agent_workspace");
-        return { ok: false as const, code: "dispatch" as const, message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused." };
+        const { data: pausedBeforeStart } = await admin.from("agent_tasks").update({
+          status: "paused", pause_reason: "worker_interruption", paused_at: new Date().toISOString(),
+          active_rate_limit_request_id: null, updated_at: new Date().toISOString(),
+        }).eq("id", task.id).eq("status", "queued").select("id").maybeSingle();
+        if (pausedBeforeStart) {
+          await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() })
+            .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent_workspace");
+          return { ok: false as const, code: "dispatch" as const, message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused." };
+        }
+        return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "processing" as const };
       }
     }
     const { data: business } = await admin.from("businesses")
