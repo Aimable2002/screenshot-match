@@ -75,7 +75,7 @@ function AdminInsightsPage() {
           <p>See business activity, campaign movement, task completion and AI operating costs from recorded platform data.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild><Link to="/admin">Platform settings <ArrowUpRight className="ml-2 h-4 w-4" /></Link></Button>
+          <Button variant="outline" asChild><Link to="/admin/settings">Platform settings <ArrowUpRight className="ml-2 h-4 w-4" /></Link></Button>
           <Button variant="outline" onClick={() => void portfolio.refetch()} disabled={portfolio.isFetching}>Refresh data</Button>
         </div>
       </header>
