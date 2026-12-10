@@ -12,10 +12,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 type Message = { role: "user" | "assistant"; content: string };
 type ConversationRow = { id: string; title: string; updated_at: string };
 const starters = [
-  "Build a clear picture of my business and its current position.",
-  "Research my market, customers and competitors.",
-  "Explore the shared intelligence relevant to my business.",
-  "Identify opportunities and explain what evidence supports them.",
+  "Help me understand a problem or opportunity worth exploring.",
+  "Research a market, industry, customer need or competitor landscape.",
+  "Evaluate an idea and identify the assumptions we should validate.",
+  "Compare possible directions and recommend evidence-based next steps.",
 ];
 
 export function ProductionWorkspace() {
