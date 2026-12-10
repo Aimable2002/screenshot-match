@@ -34,6 +34,7 @@ const agentSchema = z.object({
   accessToken: z.string().min(20),
   requestId: z.string().uuid(),
   businessId: z.string().uuid(),
+  workspaceItemId: z.string().uuid().optional(),
   conversationId: z.string().uuid().nullable().optional(),
   rateLimitRequestId: z.string().uuid().optional(),
   messages: z.array(messageSchema).min(1).max(16),
@@ -709,6 +710,7 @@ async function executeAgentTool(input: {
   currency: string;
   embeddingModel: string;
   idempotencyKey: string;
+  workspaceItemId?: string;
 }): Promise<Record<string, unknown>> {
   const {
     name,
@@ -722,18 +724,25 @@ async function executeAgentTool(input: {
     currency,
     embeddingModel,
     idempotencyKey,
+    workspaceItemId,
   } = input;
   if (name === "research_external_market") {
     const parsed = externalResearchSchema.parse(args);
-    const { data: businessContext } = await admin.from("businesses")
-      .select("name,business_type,description,location,website,products,pricing,target_customers,goals")
-      .eq("id", businessId).eq("owner_id", userId).maybeSingle();
+    const [{ data: businessContext }, { data: workspaceContext }] = await Promise.all([
+      admin.from("businesses")
+        .select("name,business_type,description,location,website,products,pricing,target_customers,goals")
+        .eq("id", businessId).eq("owner_id", userId).maybeSingle(),
+      workspaceItemId
+        ? admin.from("workspace_items").select("kind,title,category,description").eq("id", workspaceItemId).eq("owner_id", userId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
     const prompt = [
       "You are Kaliza's independent market and opportunity research analyst. Use web search for evidence. Current date: " + new Date().toISOString().slice(0, 10) + ".",
       "Research type: " + parsed.researchType,
       "Research question: " + parsed.topic,
       "Business context: " + JSON.stringify(businessContext ?? {}),
-      "Geography: " + (parsed.location || businessContext?.location || "Use the business location if known; otherwise state what geography can be verified."),
+      "Separate idea/project context: " + JSON.stringify(workspaceContext ?? {}),
+      "Geography: " + (parsed.location || businessContext?.location || "Use geography supplied in the research question; otherwise state what geography can be verified."),
       "Named competitors: " + ((parsed.competitors ?? []).join(", ") || "Identify relevant competitors; do not invent names."),
       "Timeframe: " + parsed.timeframe,
       "Decision objective: " + (parsed.objective || "Help the user understand the topic, evaluate options and make an evidence-informed decision."),
@@ -1181,6 +1190,15 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         code: "forbidden" as const,
         message: "This business is not available to your account.",
       };
+    if (data.workspaceItemId) {
+      const { data: workspaceItem } = await admin.from("workspace_items")
+        .select("id")
+        .eq("id", data.workspaceItemId)
+        .eq("owner_id", user.id)
+        .maybeSingle();
+      if (!workspaceItem)
+        return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+    }
     if (!config?.agent_enabled)
       return {
         ok: false as const,
@@ -1586,6 +1604,17 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         code: "forbidden" as const,
         message: "This business is not available to your account.",
       };
+    let workspaceItem: { kind: string; title: string; category: string | null; description: string | null } | null = null;
+    if (data.workspaceItemId) {
+      const { data: ownedItem } = await admin.from("workspace_items")
+        .select("kind,title,category,description")
+        .eq("id", data.workspaceItemId)
+        .eq("owner_id", user.id)
+        .maybeSingle();
+      if (!ownedItem)
+        return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+      workspaceItem = ownedItem;
+    }
     if (configError || !config)
       return {
         ok: false as const,
@@ -1772,6 +1801,16 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       .eq("business_id", business.id)
       .order("created_at", { ascending: true })
       .limit(Number(config.agent_max_conversation_messages));
+    const workspaceItemContext = workspaceItem
+      ? [
+          "Separate user workspace context (not part of the selected business):",
+          "Type: " + workspaceItem.kind,
+          "Title: " + workspaceItem.title,
+          workspaceItem.category && "Category: " + workspaceItem.category,
+          workspaceItem.description && "Description: " + workspaceItem.description,
+          "Keep this idea/project distinct from the selected business unless the user explicitly connects them.",
+        ].filter(Boolean).join("\n")
+      : "";
     const profileContext = [
       "Business: " + business.name,
       business.business_type && "Type: " + business.business_type,
@@ -1837,7 +1876,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
     ].join("\n");
     const system =
       "You are Kaliza, the business-growth manager for the selected business. You are an agent that can inspect business data, manage Meta campaigns and maintain business knowledge—not a generic chatbot. Give practical, specific and honest guidance. Ask only one concise follow-up question when a required fact is missing.\n\n" +
-      "You may execute tools only within this selected business. Never use information from another business. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n" +
+      "You may execute tools only within this selected business. Never use information from another business. A separately selected idea/project is additional user context, not part of this business unless the user explicitly links it. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n" +
       "EXECUTION RULES\n" +
       "- Use list_campaigns and get_advertising_wallet before making claims about campaign status or available advertising funds.\n" +
       "- Use refresh_campaign_metrics when the user asks for current/latest results; clearly identify the date range returned.\n" +
@@ -1863,6 +1902,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       "When the owner is completing business setup, act as an interviewer and growth manager, not a form. Review the available business profile and business-scoped knowledge first. Identify the most useful missing information for understanding the business and its next growth opportunity. Ask exactly one concise, natural follow-up question at a time. Choose each next question dynamically from the answers already given; do not follow a fixed checklist, repeat known information, or ask low-value questions just to fill fields. Prefer concrete, high-impact questions about the offer, customers, location or coverage, pricing, differentiation, current acquisition, goals and constraints when relevant. Accept partial answers and skips without blocking progress. When the owner states or corrects a stable fact, use save_business_knowledge with factStatus confirmed; do not save guesses as facts. Briefly acknowledge the answer, then ask the next most useful question. When enough context exists to make a useful first growth plan, stop interviewing and offer the first practical next step. Keep all saved information scoped to this business.\n\n" +
       "BUSINESS PROFILE\n" +
       profileContext +
+      (workspaceItemContext ? "\n\nSELECTED IDEA OR PROJECT\n" + workspaceItemContext : "") +
       "\n\nBUSINESS-SCOPED KNOWLEDGE\n" +
       (memoryContext || "No additional business knowledge has been recorded yet.") +
       "\n\nBUSINESS DOCUMENTS\n" +
@@ -2436,6 +2476,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               currency: config.currency,
               embeddingModel,
               idempotencyKey: eventKey,
+              ...(data.workspaceItemId ? { workspaceItemId: data.workspaceItemId } : {}),
             });
             if (output["_needsAttention"] === true) providerOutcomeUnknown = true;
             const embeddingUsage = output["_usage"] as
