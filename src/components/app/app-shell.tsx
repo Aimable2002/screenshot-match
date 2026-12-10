@@ -127,7 +127,7 @@ export function AppShell({
                   <Link to="/admin" onClick={() => setDrawer(false)}><ShieldCheck />Platform settings</Link>
                 </Button>
               </>
-            )}}
+            )}
             <Button variant="ghost" className="side-item" asChild>
               <Link to="/website"><Globe />Kaliza website<ExternalLink className="ml-auto" /></Link>
             </Button>
