@@ -155,6 +155,11 @@ describe("operations migration contract", () => {
 
 
     const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const independentWorkspaceUi = readFileSync(resolve(process.cwd(), "src/features/agent/independent-workspace.tsx"), "utf8");
+    expect(independentAgent).toContain("getWorkspaceAgentTaskStatus");
+    expect(independentWorkspaceUi).toContain("getWorkspaceAgentTaskStatus");
+    expect(independentWorkspaceUi).not.toContain('.from("agent_tasks").select');
+    expect(independentWorkspaceUi).toContain("latestConversationTask");
     expect(independentAgent).toContain("save_workspace_knowledge");
     expect(independentAgent).toContain("Private long-term workspace memory");
     expect(independentAgent).toContain("workspace_memory_saved");
