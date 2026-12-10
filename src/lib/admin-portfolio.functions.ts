@@ -51,11 +51,15 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       const paused = businessTasks.filter((row) => row.status === "paused").length;
       const terminal = completed + failed;
       const activeTasks = businessTasks.filter((row) => ["queued", "processing", "paused"].includes(String(row.status).toLowerCase()));
-      const completedWithUsage = businessTasks.filter((row) => row.status === "completed" && asNumber(row.actual_credits) > 0);
+      // AI credits are owned by the user account, not partitioned by business.
+      // Forecast across all of that owner's businesses to avoid reusing the full balance per business.
+      const ownerTasks = tasks.filter((row) => row.user_id === business.owner_id);
+      const ownerOutstandingTasks = ownerTasks.filter((row) => ["queued", "processing", "paused"].includes(String(row.status).toLowerCase()));
+      const completedWithUsage = ownerTasks.filter((row) => row.status === "completed" && asNumber(row.actual_credits) > 0);
       const averageCompletedTaskCredits = completedWithUsage.length
         ? completedWithUsage.reduce((total, row) => total + asNumber(row.actual_credits), 0) / completedWithUsage.length
         : null;
-      const projectedCreditsToFinish = activeTasks.length === 0 ? 0 : averageCompletedTaskCredits === null ? null : Math.ceil(averageCompletedTaskCredits * activeTasks.length);
+      const projectedCreditsToFinish = ownerOutstandingTasks.length === 0 ? 0 : averageCompletedTaskCredits === null ? null : Math.ceil(averageCompletedTaskCredits * ownerOutstandingTasks.length);
       const businessCampaigns = campaigns.filter((row) => row.business_id === business.id);
       const businessPerformance = performance.filter((row) => row.business_id === business.id);
       const businessUsage = usage.filter((row) => row.business_id === business.id);
@@ -96,7 +100,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         isPaying: subscriptionUsers.has(business.owner_id),
         credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
         creditDebt: asNumber(ownerAccount?.debt_credits),
-        tasks: { total: businessTasks.length, completed, failed, paused, outstanding: activeTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, completionRate: terminal ? completed / terminal : null },
+        tasks: { total: businessTasks.length, completed, failed, paused, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, completionRate: terminal ? completed / terminal : null },
         campaigns: {
           total: businessCampaigns.length,
           active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
@@ -117,7 +121,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     const taskFailed = tasks.filter((row) => row.status === "failed").length;
     const taskPaused = tasks.filter((row) => row.status === "paused").length;
     const taskTerminal = taskCompleted + taskFailed;
-    const businessesAtCreditRisk = businessReports.filter((row) => row.creditSufficiency === "at_risk").length;
+    const accountsAtCreditRisk = new Set(businessReports.filter((row) => row.creditSufficiency === "at_risk").map((row) => row.ownerId)).size;
     const activeCampaigns = campaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length;
     const currentDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const currentPerformance = performance.filter((row) => row.date >= currentDate);
@@ -158,7 +162,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         taskCompletionRate: taskTerminal ? taskCompleted / taskTerminal : null,
         providerCostUsd: sum(usage, "provider_cost_usd") + sum(monitoring, "provider_cost_usd"),
         creditsCharged: sum(usage, "credits_charged"),
-        businessesAtCreditRisk,
+        accountsAtCreditRisk,
         currentPerformance: currentTotals,
         improvingBusinesses: businessReports.filter((row) => row.campaigns.trend === "improving").length,
         decliningBusinesses: businessReports.filter((row) => row.campaigns.trend === "declining").length,
