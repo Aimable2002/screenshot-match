@@ -178,3 +178,138 @@ export const setBillingItemActive = createServerFn({ method: "POST" })
     });
     return { ok: true as const };
   });
+
+
+const editPlanSchema = auth.extend({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(1),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500),
+  priceMinor: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  currencyPrecision: z.number().int().min(0).max(8),
+  billingPeriod: z.enum(["monthly", "yearly"]),
+  includedCredits: z.number().int().min(0),
+  imageCommitmentMin: z.number().int().min(0).nullable(),
+  imageCommitmentMax: z.number().int().min(0).nullable(),
+  videoCommitmentMin: z.number().int().min(0).nullable(),
+  videoCommitmentMax: z.number().int().min(0).nullable(),
+  sharedIntelligence: z.boolean(),
+});
+
+export const updateSubscriptionPlan = createServerFn({ method: "POST" })
+  .inputValidator((v) => editPlanSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    if (data.imageCommitmentMin !== null && data.imageCommitmentMax !== null && data.imageCommitmentMax < data.imageCommitmentMin)
+      throw new Error("Maximum image commitment must be greater than or equal to the minimum.");
+    if (data.videoCommitmentMin !== null && data.videoCommitmentMax !== null && data.videoCommitmentMax < data.videoCommitmentMin)
+      throw new Error("Maximum video commitment must be greater than or equal to the minimum.");
+
+    const { data: before, error: readError } = await admin
+      .from("subscription_plans")
+      .select("id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,active,pricing_version,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max")
+      .eq("id", data.id)
+      .single();
+    if (readError || !before) throw new Error("Subscription plan could not be loaded.");
+    if (Number(before.pricing_version ?? 1) !== data.expectedVersion)
+      throw new Error("This plan was changed by another administrator. Refresh the catalogue and try again.");
+    if (data.sharedIntelligence && data.priceMinor <= 0)
+      throw new Error("Premium shared intelligence can only be enabled for a paid plan.");
+
+    const entitlements = before.entitlements && typeof before.entitlements === "object" && !Array.isArray(before.entitlements)
+      ? before.entitlements as Record<string, unknown>
+      : {};
+    const { data: updated, error } = await admin
+      .from("subscription_plans")
+      .update({
+        name: data.name,
+        description: data.description || null,
+        price_minor: data.priceMinor,
+        currency: data.currency,
+        currency_precision: data.currencyPrecision,
+        billing_period: data.billingPeriod,
+        included_credits: data.includedCredits,
+        image_commitment_min: data.imageCommitmentMin,
+        image_commitment_max: data.imageCommitmentMax,
+        video_commitment_min: data.videoCommitmentMin,
+        video_commitment_max: data.videoCommitmentMax,
+        entitlements: { ...entitlements, shared_intelligence: data.sharedIntelligence },
+        pricing_version: data.expectedVersion + 1,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id)
+      .eq("pricing_version", data.expectedVersion)
+      .select("id,pricing_version")
+      .maybeSingle();
+    if (error || !updated) throw new Error("The plan could not be updated. Refresh the catalogue and retry.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "subscription_plan_pricing_updated",
+      entity_type: "subscription_plan",
+      entity_id: data.id,
+      details: {
+        version: updated.pricing_version,
+        before: { name: before.name, description: before.description, price_minor: before.price_minor, currency: before.currency, currency_precision: before.currency_precision, billing_period: before.billing_period, included_credits: before.included_credits, image_commitment_min: before.image_commitment_min, image_commitment_max: before.image_commitment_max, video_commitment_min: before.video_commitment_min, video_commitment_max: before.video_commitment_max },
+        after: { name: data.name, description: data.description, price_minor: data.priceMinor, currency: data.currency, currency_precision: data.currencyPrecision, billing_period: data.billingPeriod, included_credits: data.includedCredits, image_commitment_min: data.imageCommitmentMin, image_commitment_max: data.imageCommitmentMax, video_commitment_min: data.videoCommitmentMin, video_commitment_max: data.videoCommitmentMax },
+        existing_paid_subscriptions_keep_their_current_period_and_granted_credits: true,
+        pending_checkout_uses_payment_intent_snapshot: true,
+      },
+    });
+    return updated;
+  });
+
+const editPackageSchema = auth.extend({
+  id: z.string().uuid(),
+  expectedVersion: z.number().int().min(1),
+  name: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500),
+  priceMinor: z.number().int().positive(),
+  currency: z.string().regex(/^[A-Z]{3}$/),
+  currencyPrecision: z.number().int().min(0).max(8),
+  credits: z.number().int().positive(),
+});
+
+export const updateAiCreditPackage = createServerFn({ method: "POST" })
+  .inputValidator((v) => editPackageSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: before, error: readError } = await admin
+      .from("ai_credit_packages")
+      .select("id,code,name,description,price_minor,currency,currency_precision,credits,active,pricing_version")
+      .eq("id", data.id)
+      .single();
+    if (readError || !before) throw new Error("AI credit package could not be loaded.");
+    if (Number(before.pricing_version ?? 1) !== data.expectedVersion)
+      throw new Error("This package was changed by another administrator. Refresh the catalogue and try again.");
+    const { data: updated, error } = await admin
+      .from("ai_credit_packages")
+      .update({
+        name: data.name,
+        description: data.description || null,
+        price_minor: data.priceMinor,
+        currency: data.currency,
+        currency_precision: data.currencyPrecision,
+        credits: data.credits,
+        pricing_version: data.expectedVersion + 1,
+        updated_at: new Date().toISOString(),
+      })
+      .eq("id", data.id)
+      .eq("pricing_version", data.expectedVersion)
+      .select("id,pricing_version")
+      .maybeSingle();
+    if (error || !updated) throw new Error("The credit package could not be updated. Refresh the catalogue and retry.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "ai_credit_package_pricing_updated",
+      entity_type: "ai_credit_package",
+      entity_id: data.id,
+      details: {
+        version: updated.pricing_version,
+        before: { name: before.name, description: before.description, price_minor: before.price_minor, currency: before.currency, currency_precision: before.currency_precision, credits: before.credits },
+        after: { name: data.name, description: data.description, price_minor: data.priceMinor, currency: data.currency, currency_precision: data.currencyPrecision, credits: data.credits },
+        already_created_payment_intents_keep_their_purchase_snapshot: true,
+      },
+    });
+    return updated;
+  });
