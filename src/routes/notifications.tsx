@@ -46,7 +46,7 @@ function NotificationsPage() {
   const items = notifications.data ?? [];
   const unread = items.filter((item) => !item.read_at && item.channel === "in_app").length;
   return (
-    <div className="notifications-page space-y-6">
+    <div className="account-page notifications-page">
       <PageHeader
         title="Notifications"
         description="Payment, campaign, balance and withdrawal updates."
