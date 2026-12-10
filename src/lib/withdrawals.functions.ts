@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { centralAdvertisingAccountId, runAdvertisingOperation } from "./advertising-provider.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
 
@@ -80,10 +80,9 @@ export const requestBusinessWithdrawal = createServerFn({ method: "POST" })
     const failures: string[] = [];
     for (const campaign of activeCampaigns ?? []) {
       try {
-        await runMetaTool(
-          "meta_ads_set_campaign_status",
+        await runAdvertisingOperation("campaign.status.set",
           {
-            accountId: centralMetaAccountId(),
+            accountId: centralAdvertisingAccountId(),
             campaignId: campaign.provider_campaign_id,
             status: "PAUSED",
           },
