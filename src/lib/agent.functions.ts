@@ -2324,6 +2324,15 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           "Keep this idea/project distinct from the selected business unless the user explicitly connects them.",
         ].filter(Boolean).join("\n")
       : "";
+    const { data: workspaceKnowledge } = workspaceItem
+      ? await admin.from("workspace_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+          .eq("owner_id", user.id).eq("workspace_item_id", data.workspaceItemId!)
+          .in("fact_status", ["confirmed","assumption","needs_confirmation"])
+          .order("updated_at", { ascending: false }).limit(20)
+      : { data: [] };
+    const workspaceKnowledgeContext = (workspaceKnowledge ?? [])
+      .map((fact) => `[${fact.fact_status}; confidence ${fact.confidence}] ${fact.category}/${fact.knowledge_key}: ${JSON.stringify(fact.value)}`)
+      .join("\n");
     const profileContext = [
       "Business: " + business.name,
       business.business_type && "Type: " + business.business_type,
@@ -2416,6 +2425,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       "BUSINESS PROFILE\n" +
       profileContext +
       (workspaceItemContext ? "\n\nSELECTED IDEA OR PROJECT\n" + workspaceItemContext : "") +
+      (workspaceKnowledgeContext ? "\n\nPRIVATE IDEA/PROJECT MEMORY\n" + workspaceKnowledgeContext : "") +
       "\n\nBUSINESS-SCOPED KNOWLEDGE\n" +
       (memoryContext || "No additional business knowledge has been recorded yet.") +
       "\n\nBUSINESS DOCUMENTS\n" +
