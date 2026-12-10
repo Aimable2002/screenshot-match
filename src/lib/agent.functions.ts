@@ -1719,7 +1719,7 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
     const admin = getAdminClient();
     const { data: task, error: taskError } = await admin
       .from("agent_tasks")
-      .select("id,request_id,business_id,user_id,conversation_id,input_text,status,pause_reason")
+      .select("id,request_id,business_id,user_id,conversation_id,input_text,status,pause_reason,workspace_item_id")
       .eq("id", data.taskId)
       .eq("user_id", user.id)
       .maybeSingle();
@@ -1876,6 +1876,25 @@ export const getPausedBusinessAgentTask = createServerFn({ method: "POST" })
       .limit(1)
       .maybeSingle();
     if (error) throw new Error("Paused agent tasks could not be loaded.");
+    return task ? { id: task.id, pauseReason: task.pause_reason, pausedAt: task.paused_at } : null;
+  });
+
+
+const pausedWorkspaceTaskLookupSchema = z.object({
+  accessToken: z.string().min(20),
+  conversationId: z.string().uuid(),
+});
+export const getPausedWorkspaceAgentTask = createServerFn({ method: "POST" })
+  .inputValidator((value) => pausedWorkspaceTaskLookupSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: task, error } = await admin.from("agent_tasks")
+      .select("id,pause_reason,paused_at")
+      .is("business_id", null).eq("user_id", user.id)
+      .eq("conversation_id", data.conversationId).eq("status", "paused")
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error("Paused workspace tasks could not be loaded.");
     return task ? { id: task.id, pauseReason: task.pause_reason, pausedAt: task.paused_at } : null;
   });
 
