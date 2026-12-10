@@ -33,7 +33,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
   const [notice, setNotice] = useState("");
   const composerRef = useRef<HTMLTextAreaElement>(null);
-  const newConversationRequested = useRef(false);
+  const newConversationRequested = useRef(typeof window !== "undefined" && !!new URLSearchParams(window.location.search).get("workspaceItem"));
 
   const conversations = useQuery({
     queryKey: ["kaliza-workspace-conversations"],
@@ -41,7 +41,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
       const { data: user } = await supabase.auth.getUser();
       if (!user.user) return [];
       const { data, error } = await supabase.from("business_conversations")
-        .select("id,title,updated_at").eq("user_id", user.user.id).is("business_id", null)
+        .select("id,title,updated_at,workspace_item_id").eq("user_id", user.user.id).is("business_id", null)
         .order("updated_at", { ascending: false }).limit(40);
       if (error) throw new Error("Your conversations could not be loaded.");
       return data ?? [];
@@ -84,7 +84,11 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
 
   useEffect(() => { setMessages(conversationId ? storedMessages.data ?? [] : []); }, [conversationId, storedMessages.data]);
   useEffect(() => {
-    if (!conversationId && conversations.isSuccess && !newConversationRequested.current) setConversationId(conversations.data[0]?.id ?? null);
+    if (!conversationId && conversations.isSuccess && !newConversationRequested.current) {
+      const firstConversation = conversations.data[0];
+      setConversationId(firstConversation?.id ?? null);
+      if (firstConversation?.workspace_item_id) setSelectedItemId(firstConversation.workspace_item_id);
+    }
   }, [conversationId, conversations.data, conversations.isSuccess]);
   useEffect(() => {
     const status = task.data?.status;
@@ -104,7 +108,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
       if (!session.session) throw new Error("Sign in again to message Kaliza.");
       return runBusinessAgent({ data: {
         accessToken: session.session.access_token, requestId: crypto.randomUUID(),
-        ...(selectedItemId ? { workspaceItemId: selectedItemId } : {}),
+        workspaceItemId: selectedItemId,
         conversationId, messages: [{ role: "user", content }],
       }});
     },
@@ -149,7 +153,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   };
   const history = <>
     <div className="side-label">Recent conversations</div>
-    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setNotice(""); }}>
+    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setSelectedItemId(item.workspace_item_id ?? null); setNotice(""); }}>
       <span className="truncate">{item.title || "New conversation"}</span>
     </Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
