@@ -114,6 +114,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
           current: { ...current, spendMinor: spendCurrency === "MULTIPLE" ? null : current.spendMinor },
           previous: { ...previous, spendMinor: spendCurrency === "MULTIPLE" ? null : previous.spendMinor },
           resultType: resultTypes.length === 1 ? resultTypes[0] : null,
+          trendMetric: outcomeMetric,
           resultTypesCount: resultTypes.length,
           spendCurrency,
           trend,
