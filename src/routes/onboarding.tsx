@@ -116,6 +116,7 @@ function Onboarding() {
       if (mode !== "business") {
         const { data: item, error: itemError } = await supabase.from("workspace_items").insert({
           owner_id: auth.user.id, kind: mode, title: name,
+          category: values.business_type.trim() || null,
           description: values.description.trim() || null, status: "active",
         }).select("id").single();
         if (itemError || !item) throw new Error("We couldn't save your starting point. Please try again.");
