@@ -17,7 +17,6 @@ import {
   createSubscriptionPlan,
   setBillingItemActive,
   setSubscriptionPlanSharedIntelligence,
-  updateBillingItem,
 } from "@/lib/admin-billing.functions";
 import { listOpenRouterImageModels, listOpenRouterVideoModels } from "@/lib/creatives.server";
 import {
@@ -163,17 +162,6 @@ function AdminPage() {
   const [packageName, setPackageName] = useState("");
   const [packagePrice, setPackagePrice] = useState("");
   const [packageCredits, setPackageCredits] = useState("100");
-  const [editingBillingItem, setEditingBillingItem] = useState<{ id: string; kind: "plan" | "package" } | null>(null);
-  const [editName, setEditName] = useState("");
-  const [editDescription, setEditDescription] = useState("");
-  const [editPrice, setEditPrice] = useState("");
-  const [editCredits, setEditCredits] = useState("");
-  const [editPeriod, setEditPeriod] = useState<"monthly" | "yearly">("monthly");
-  const [editImageMin, setEditImageMin] = useState("0");
-  const [editImageMax, setEditImageMax] = useState("0");
-  const [editVideoMin, setEditVideoMin] = useState("0");
-  const [editVideoMax, setEditVideoMax] = useState("0");
-
   const access = useQuery({
     queryKey: ["admin-access"],
     queryFn: async () => {
@@ -460,56 +448,6 @@ function AdminPage() {
     onError: (error) =>
       setErrorText(error instanceof Error ? error.message : "Credit package creation failed."),
   });
-
-  const saveBillingItem = useMutation({
-    mutationFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session || !config.data || !editingBillingItem) throw new Error("Sign in again and reload billing settings.");
-      const price = Number(editPrice);
-      const credits = Number(editCredits);
-      if (!Number.isFinite(price) || price <= 0 || !Number.isInteger(credits) || credits < 0) throw new Error("Enter a valid price and included credit amount.");
-      return updateBillingItem({
-        data: {
-          accessToken: session.session.access_token,
-          id: editingBillingItem.id,
-          kind: editingBillingItem.kind,
-          name: editName.trim(),
-          description: editDescription.trim() || null,
-          priceMinor: Math.round(price * Math.pow(10, config.data.currency_precision)),
-          currency: config.data.currency,
-          currencyPrecision: config.data.currency_precision,
-          includedCredits: credits,
-          ...(editingBillingItem.kind === "plan" ? {
-            billingPeriod: editPeriod,
-            imageCommitmentMin: Number(editImageMin),
-            imageCommitmentMax: Number(editImageMax),
-            videoCommitmentMin: Number(editVideoMin),
-            videoCommitmentMax: Number(editVideoMax),
-          } : {}),
-        },
-      });
-    },
-    onSuccess: async () => {
-      setEditingBillingItem(null);
-      setNotice("Billing item updated. Existing subscriptions retain the saved purchase snapshot.");
-      setErrorText(null);
-      await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
-    },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Billing item could not be updated."),
-  });
-
-  const openBillingEditor = (item: any, kind: "plan" | "package") => {
-    setEditingBillingItem({ id: item.id, kind });
-    setEditName(item.name ?? "");
-    setEditDescription(item.description ?? "");
-    setEditPrice((Number(item.price_minor) / Math.pow(10, Number(item.currency_precision ?? config.data?.currency_precision ?? 0))).toString());
-    setEditCredits(String(kind === "plan" ? item.included_credits ?? 0 : item.credits ?? 0));
-    setEditPeriod(item.billing_period === "yearly" ? "yearly" : "monthly");
-    setEditImageMin(String(item.image_commitment_min ?? 0));
-    setEditImageMax(String(item.image_commitment_max ?? 0));
-    setEditVideoMin(String(item.video_commitment_min ?? 0));
-    setEditVideoMax(String(item.video_commitment_max ?? 0));
-  };
 
   const toggleBillingItem = useMutation({
     mutationFn: async (input: { id: string; kind: "plan" | "package"; active: boolean }) => {
@@ -2116,35 +2054,6 @@ function AdminPage() {
 
 
 
-      <section id="admin-billing-catalogue" className="admin-packages-page border-t border-border/70 pt-7">
-        <div>
-          <h2 className="text-xl font-semibold">Packages and subscription pricing</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Edit the catalogue offered to new purchases. Existing subscriptions keep the saved purchase terms.</p>
-        </div>
-        <div className="grid gap-5 lg:grid-cols-2">
-          <div className="rounded-xl border border-border/70 p-4">
-            <h3 className="font-semibold">Subscription plans</h3>
-            <div className="admin-price-list">
-              {(billingItems.data?.plans ?? []).map((plan) => <div className="admin-price-item" key={plan.id}>
-                <div><strong>{plan.name}</strong><p>{plan.currency} {(Number(plan.price_minor) / Math.pow(10, Number(plan.currency_precision))).toLocaleString()} · {plan.billing_period} · {plan.included_credits} credits</p><small>{plan.image_commitment_min ?? 0}–{plan.image_commitment_max ?? 0} images · {plan.video_commitment_min ?? 0}–{plan.video_commitment_max ?? 0} videos · v{plan.pricing_version ?? 1}</small></div>
-                <div className="flex items-center gap-2"><StatusBadge status={plan.active ? "active" : "inactive"} /><Button size="sm" variant="outline" onClick={() => openBillingEditor(plan, "plan")}>Edit</Button><Button size="sm" variant="ghost" onClick={() => toggleBillingItem.mutate({ id: plan.id, kind: "plan", active: !plan.active })}>{plan.active ? "Deactivate" : "Activate"}</Button></div>
-              </div>)}
-              {!billingItems.data?.plans.length && <p className="py-4 text-sm text-muted-foreground">No subscription plans found.</p>}
-            </div>
-          </div>
-          <div className="rounded-xl border border-border/70 p-4">
-            <h3 className="font-semibold">AI top-up packages</h3>
-            <div className="admin-price-list">
-              {(billingItems.data?.packages ?? []).map((pack) => <div className="admin-price-item" key={pack.id}>
-                <div><strong>{pack.name}</strong><p>{pack.currency} {(Number(pack.price_minor) / Math.pow(10, Number(pack.currency_precision))).toLocaleString()} · {pack.credits} credits</p><small>v{pack.pricing_version ?? 1}</small></div>
-                <div className="flex items-center gap-2"><StatusBadge status={pack.active ? "active" : "inactive"} /><Button size="sm" variant="outline" onClick={() => openBillingEditor(pack, "package")}>Edit</Button><Button size="sm" variant="ghost" onClick={() => toggleBillingItem.mutate({ id: pack.id, kind: "package", active: !pack.active })}>{pack.active ? "Deactivate" : "Activate"}</Button></div>
-              </div>)}
-              {!billingItems.data?.packages.length && <p className="py-4 text-sm text-muted-foreground">No top-up packages found.</p>}
-            </div>
-          </div>
-        </div>
-      </section>
-
       <section id="admin-subscription-plan-intelligence-access" className="space-y-5 border-t border-border/70 pt-7">
         <div>
           <h2 className="text-xl font-semibold">Subscription plan intelligence access</h2>
@@ -2193,28 +2102,6 @@ function AdminPage() {
       </section>
 
 
-      {editingBillingItem && (
-        <div className="admin-editor-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget && !saveBillingItem.isPending) setEditingBillingItem(null); }}>
-          <form className="admin-editor" onSubmit={(event) => { event.preventDefault(); saveBillingItem.mutate(); }}>
-            <header><div><p className="portfolio-eyebrow">Catalogue editor</p><h2>Edit {editingBillingItem.kind === "plan" ? "subscription plan" : "top-up package"}</h2></div><Button type="button" variant="ghost" onClick={() => setEditingBillingItem(null)}>Close</Button></header>
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div className="space-y-1"><Label htmlFor="edit-billing-name">Name</Label><Input id="edit-billing-name" value={editName} onChange={(event) => setEditName(event.target.value)} required /></div>
-              <div className="space-y-1"><Label htmlFor="edit-billing-price">Price ({config.data?.currency})</Label><Input id="edit-billing-price" type="number" min="0.01" step="0.01" value={editPrice} onChange={(event) => setEditPrice(event.target.value)} required /></div>
-              <div className="space-y-1 sm:col-span-2"><Label htmlFor="edit-billing-description">Description</Label><Input id="edit-billing-description" value={editDescription} onChange={(event) => setEditDescription(event.target.value)} /></div>
-              <div className="space-y-1"><Label htmlFor="edit-billing-credits">Included AI credits</Label><Input id="edit-billing-credits" type="number" min="0" step="1" value={editCredits} onChange={(event) => setEditCredits(event.target.value)} required /></div>
-              {editingBillingItem.kind === "plan" && <>
-                <div className="space-y-1"><Label htmlFor="edit-billing-period">Billing period</Label><select id="edit-billing-period" value={editPeriod} onChange={(event) => setEditPeriod(event.target.value as "monthly" | "yearly")} className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm"><option value="monthly">Monthly</option><option value="yearly">Yearly</option></select></div>
-                <div className="space-y-1"><Label htmlFor="edit-image-min">Minimum images</Label><Input id="edit-image-min" type="number" min="0" value={editImageMin} onChange={(event) => setEditImageMin(event.target.value)} /></div>
-                <div className="space-y-1"><Label htmlFor="edit-image-max">Maximum images</Label><Input id="edit-image-max" type="number" min="0" value={editImageMax} onChange={(event) => setEditImageMax(event.target.value)} /></div>
-                <div className="space-y-1"><Label htmlFor="edit-video-min">Minimum videos</Label><Input id="edit-video-min" type="number" min="0" value={editVideoMin} onChange={(event) => setEditVideoMin(event.target.value)} /></div>
-                <div className="space-y-1"><Label htmlFor="edit-video-max">Maximum videos</Label><Input id="edit-video-max" type="number" min="0" value={editVideoMax} onChange={(event) => setEditVideoMax(event.target.value)} /></div>
-              </>}
-            </div>
-            <footer><Button type="button" variant="outline" onClick={() => setEditingBillingItem(null)}>Cancel</Button><Button type="submit" disabled={saveBillingItem.isPending || !editName.trim() || !editPrice.trim()}>{saveBillingItem.isPending ? "Saving…" : "Save changes"}</Button></footer>
-          </form>
-        </div>
-      )}
-
       {errorText && (
         <p role="alert" className="text-sm text-destructive">
           {errorText}
@@ -2230,7 +2117,7 @@ function AdminPage() {
   );
 }
 
-const adminSections = [{"label": "Advertising wallet policy", "id": "admin-advertising-wallet-policy"}, {"label": "AI credits and usage pricing", "id": "admin-ai-credits-and-usage-pricing"}, {"label": "Business memory and agent limits", "id": "admin-business-memory-and-agent-limits"}, {"label": "Campaign policy", "id": "admin-campaign-policy"}, {"label": "Creative generation limits", "id": "admin-creative-generation-limits"}, {"label": "Cross-business intelligence network", "id": "admin-cross-business-intelligence-network"}, {"label": "Business learning engine", "id": "admin-business-learning-engine"}, {"label": "Service switches", "id": "admin-service-switches"}, {"label": "Provider health", "id": "admin-provider-health"}, {"label": "User and business access", "id": "admin-user-and-business-access"}, {"label": "Agent task monitoring", "id": "admin-agent-task-monitoring"}, {"label": "Meta campaign reconciliation", "id": "admin-meta-campaign-reconciliation"}, {"label": "Withdrawal review", "id": "admin-withdrawal-review"}, {"label": "Payment reconciliation", "id": "admin-payment-reconciliation"}, {"label": "Business document processing", "id": "admin-business-document-processing"}, {"label": "Recent AI usage", "id": "admin-recent-ai-usage"}, {"label": "Administrator audit log", "id": "admin-administrator-audit-log"}, {"label": "Packages and subscription pricing", "id": "admin-billing-catalogue"}, {"label": "Subscription plan intelligence access", "id": "admin-subscription-plan-intelligence-access"}];
+const adminSections = [{"label": "Advertising wallet policy", "id": "admin-advertising-wallet-policy"}, {"label": "AI credits and usage pricing", "id": "admin-ai-credits-and-usage-pricing"}, {"label": "Business memory and agent limits", "id": "admin-business-memory-and-agent-limits"}, {"label": "Campaign policy", "id": "admin-campaign-policy"}, {"label": "Creative generation limits", "id": "admin-creative-generation-limits"}, {"label": "Cross-business intelligence network", "id": "admin-cross-business-intelligence-network"}, {"label": "Business learning engine", "id": "admin-business-learning-engine"}, {"label": "Service switches", "id": "admin-service-switches"}, {"label": "Provider health", "id": "admin-provider-health"}, {"label": "User and business access", "id": "admin-user-and-business-access"}, {"label": "Agent task monitoring", "id": "admin-agent-task-monitoring"}, {"label": "Meta campaign reconciliation", "id": "admin-meta-campaign-reconciliation"}, {"label": "Withdrawal review", "id": "admin-withdrawal-review"}, {"label": "Payment reconciliation", "id": "admin-payment-reconciliation"}, {"label": "Business document processing", "id": "admin-business-document-processing"}, {"label": "Recent AI usage", "id": "admin-recent-ai-usage"}, {"label": "Administrator audit log", "id": "admin-administrator-audit-log"}, {"label": "Subscription plan intelligence access", "id": "admin-subscription-plan-intelligence-access"}];
 
 function AdminJumpNav() {
   return (
