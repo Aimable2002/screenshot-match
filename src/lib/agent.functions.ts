@@ -1422,6 +1422,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     let calls = completion.choices?.[0]?.message?.tool_calls ?? [];
     const content = completion.choices?.[0]?.message?.content ?? "";
     if (calls.length) {
+      messages.push({ role: "assistant", content: content || null, tool_calls: calls });
       for (const call of calls) {
         if (call.function.name === "save_workspace_knowledge") {
           const args = workspaceKnowledgeSchema.parse(JSON.parse(call.function.arguments || "{}"));
@@ -1455,7 +1456,6 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
             if (saveError) throw new Error("Workspace memory could not be saved.");
             memoryId = savedFact?.id ?? null;
           }
-          messages.push({ role: "assistant", content: content || null, tool_calls: calls });
           messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ saved: true, memoryId, factStatus: args.factStatus, scope: selectedWorkspaceItemId ? "selected_workspace_item" : "user_workspace" }) });
           await saveCheckpoint("workspace_memory_saved");
           continue;
@@ -1477,7 +1477,6 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
         if (ru.costSource !== "provider") providerUnknown = true;
         firstRequestId = firstRequestId ?? ru.requestId; model = ru.model ?? model;
         usageDetails.push(toJsonObject({ component_type: "external_research", provider_model: ru.model, provider_request_id: ru.requestId, input_tokens: ru.inputTokens, output_tokens: ru.outputTokens, provider_cost_usd: ru.providerCost, cost_source: ru.costSource }));
-        messages.push({ role: "assistant", content: content || null, tool_calls: calls });
         messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ findings: research.findings, citations: research.citations, researchEngine: research.researchEngine }) });
         await saveCheckpoint("research_completed");
       }
