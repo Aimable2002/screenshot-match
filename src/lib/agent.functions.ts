@@ -1340,9 +1340,10 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   let inputTokens = 0, outputTokens = 0, providerCost = 0, providerUnknown = false;
   let firstRequestId: string | null = null, model = "openrouter/auto";
   const usageDetails: JsonObject[] = [];
+  let reply = typeof checkpoint?.reply === "string" ? checkpoint.reply : "";
   const saveCheckpoint = async (stage: string) => {
     const { error } = await admin.from("agent_tasks").update({
-      execution_checkpoint: { version: 1, stage, messages, inputTokens, outputTokens, providerCost, providerUnknown, firstRequestId, model, usageDetails },
+      execution_checkpoint: { version: 1, stage, messages, inputTokens, outputTokens, providerCost, providerUnknown, firstRequestId, model, usageDetails, reply },
       provider_model: model, provider_request_id: firstRequestId, provider_cost_usd: providerCost,
       input_tokens: inputTokens, output_tokens: outputTokens, provider_usage_details: usageDetails,
       lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(), updated_at: new Date().toISOString(),
@@ -1359,8 +1360,9 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
       firstRequestId = typeof priorCheckpoint.firstRequestId === "string" ? priorCheckpoint.firstRequestId : null;
       model = typeof priorCheckpoint.model === "string" ? priorCheckpoint.model : model;
       if (Array.isArray(priorCheckpoint.usageDetails)) usageDetails.push(...priorCheckpoint.usageDetails as JsonObject[]);
+      if (typeof priorCheckpoint.reply === "string") reply = priorCheckpoint.reply;
     }
-    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools);
+    if (checkpoint?.stage !== "final_ready" || !reply) {\n    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools);
     let usage = completionUsage(completion);
     inputTokens += usage.input; outputTokens += usage.output; providerCost += usage.cost;
     if (!usage.known) providerUnknown = true;
@@ -1398,10 +1400,10 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
       firstRequestId = firstRequestId ?? completion.id ?? null; model = completion.model ?? model;
       usageDetails.push(toJsonObject({ component_type: "completion", provider_model: model, provider_request_id: completion.id ?? null, input_tokens: usage.input, output_tokens: usage.output, provider_cost_usd: usage.cost, cost_source: usage.costSource }));
     }
-    const reply = String(completion.choices?.[0]?.message?.content ?? "").trim();
+    reply = String(completion.choices?.[0]?.message?.content ?? "").trim();
     if (!reply) throw new Error("The agent returned an empty response.");
     await saveCheckpoint("final_ready");
-    const { data: existingAssistantMessage } = await admin.from("business_messages")
+    }\n    const { data: existingAssistantMessage } = await admin.from("business_messages")
       .select("id").eq("task_id", task.id).eq("role", "assistant").maybeSingle();
     if (!existingAssistantMessage) {
       const { error: messageError } = await admin.from("business_messages").insert({
