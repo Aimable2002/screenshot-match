@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
 import { supabase } from "@/lib/supabase";
-import { getPausedWorkspaceAgentTask, resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
+import { getPausedWorkspaceAgentTask, resumeBusinessAgentTask, runBusinessAgent, setWorkspaceConversationContext } from "@/lib/agent.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -127,6 +127,22 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "Your message could not be sent."),
   });
+  const updateContext = useMutation({
+    mutationFn: async (workspaceItemId: string | null) => {
+      if (!conversationId) return;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again to update this conversation.");
+      return setWorkspaceConversationContext({ data: {
+        accessToken: session.session.access_token, conversationId, workspaceItemId,
+      }});
+    },
+    onSuccess: async () => {
+      setSelectedItemId(null);
+      window.history.replaceState(window.history.state, "", window.location.pathname);
+      await qc.invalidateQueries({ queryKey: ["kaliza-workspace-conversations"] });
+    },
+    onError: (error) => setNotice(error instanceof Error ? error.message : "The context could not be cleared."),
+  });
   const resume = useMutation({
     mutationFn: async (taskId: string) => {
       const { data: session } = await supabase.auth.getSession();
@@ -142,7 +158,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   });
 
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
-  const busy = send.isPending || !!pendingTaskId || resume.isPending;
+  const busy = send.isPending || !!pendingTaskId || resume.isPending || updateContext.isPending;
   const empty = messages.length === 0;
   const newConversation = () => { newConversationRequested.current = true; setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
   const submit = (event: FormEvent) => {
@@ -171,7 +187,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     <div className="workspace-body">
       {selectedItem && <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
         <div className="min-w-0"><p className="text-xs text-muted-foreground">Working context · {selectedItem.kind}</p><p className="truncate font-medium">{selectedItem.title}</p></div>
-        <button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { setSelectedItemId(null); window.history.replaceState(window.history.state, "", window.location.pathname); }}>Clear context</button>
+        <button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { if (conversationId) updateContext.mutate(null); else { setSelectedItemId(null); window.history.replaceState(window.history.state, "", window.location.pathname); } }} disabled={updateContext.isPending}>Clear context</button>
       </div>}
       {empty ? <div className="welcome"><div className="welcome-intro"><Mascot />
         <h1>What should we understand or build?</h1>
