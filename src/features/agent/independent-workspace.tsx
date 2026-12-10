@@ -221,7 +221,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     <div className="workspace-body">
       {selectedItem && <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
         <div className="min-w-0"><p className="text-xs text-muted-foreground">Working context · {selectedItem.kind}</p><p className="truncate font-medium">{selectedItem.title}</p></div>
-        onClick={() => { if (conversationId) updateContext.mutate(null); else { setSelectedItemId(null); updateWorkspaceUrl(null, null); } }} disabled={updateContext.isPending}>Clear context</button>
+        <button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { if (conversationId) updateContext.mutate(null); else { setSelectedItemId(null); updateWorkspaceUrl(null, null); } }} disabled={updateContext.isPending}>Clear context</button>
       </div>}
       {empty ? <div className="welcome"><div className="welcome-intro"><Mascot />
         <h1>What should we understand or build?</h1>
