@@ -281,7 +281,7 @@ export function ProductionWorkspace() {
     <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Start with what you have.</h1>
     <p className="mt-3 text-sm leading-6 text-muted-foreground">You can explore an idea or develop a project before you have a business. Create a business workspace whenever you are ready to work with business-specific capabilities.</p>
     <div className="mt-6 flex flex-wrap gap-2">
-      <Button onClick={() => { window.location.assign("/onboarding?mode=explore"); }}>Explore an opportunity</Button><Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=idea"); }}>Start with an idea</Button>
+      <Button onClick={() => { window.location.assign("/onboarding?mode=explore"); }}>Explore an opportunity</Button><Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=idea"); }}>Start with an idea</Button><Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=project"); }}>Start a project</Button>
       <Button variant="outline" onClick={() => { window.location.assign("/onboarding?mode=business"); }}>Add a business</Button>
     </div>
     <section className="mt-10">
@@ -297,7 +297,7 @@ export function ProductionWorkspace() {
     <div className="side-label">Recent conversations</div>
     {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => chooseConversation(item.id)}><span className="truncate">{item.title || "New conversation"}</span></Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
-    {!!workspaceItems.data?.length && <><div className="side-label mt-4">Ideas & projects</div>{workspaceItems.data.slice(0, 8).map((item) => <div key={item.id} className="px-2 py-1"><button onClick={() => { setSelectedWorkspaceItemId(item.id); newConversation(); }} className={`block w-full rounded-md px-2 py-2 text-left hover:bg-muted ${selectedWorkspaceItemId === item.id ? "bg-muted" : ""}`}><p className="truncate text-xs font-medium">{item.title}</p><p className="text-[11px] capitalize text-muted-foreground">{item.kind}{item.category ? " · " + item.category : ""}{item.linked_business_id ? " · linked" : ""}</p></button></div>)}</>}
+    {!!workspaceItems.data?.length && <><div className="side-label mt-4">Ideas & projects</div>{workspaceItems.data.slice(0, 8).map((item) => <div key={item.id} className="px-2 py-1"><button onClick={() => { setSelectedWorkspaceItemId(item.id); window.history.replaceState(window.history.state, "", window.location.pathname + "?workspaceItem=" + encodeURIComponent(item.id)); newConversation(); }} className={`block w-full rounded-md px-2 py-2 text-left hover:bg-muted ${selectedWorkspaceItemId === item.id ? "bg-muted" : ""}`}><p className="truncate text-xs font-medium">{item.title}</p><p className="text-[11px] capitalize text-muted-foreground">{item.kind}{item.category ? " · " + item.category : ""}{item.linked_business_id ? " · linked" : ""}</p></button></div>)}</>}
   </>;
   const busy = send.isPending || !!pendingTaskId || resume.isPending;
   const empty = messages.length === 0;
