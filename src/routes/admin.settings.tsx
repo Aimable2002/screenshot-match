@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/lib/supabase";
+import { assertAdminRouteAccess } from "@/lib/admin.functions";
 import { formatMoney } from "@/lib/finance";
 import { StatusBadge } from "@/components/app/kit";
 import { adminWithdrawalAction } from "@/lib/withdrawals.functions";
@@ -123,19 +124,11 @@ export const Route = createFileRoute("/admin/settings")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/login" });
+    await assertAdminRouteAccess({ data: { accessToken: data.session.access_token } });
+    throw redirect({ to: "/admin", hash: "admin-platform-settings" });
   },
-  head: () => ({
-    meta: [
-      { title: "Platform settings — Kaliza" },
-      { property: "og:title", content: "Admin control centre — Kaliza" },
-      { property: "og:description", content: "Platform operations and configurable commercial policy." },
-      { property: "og:type", content: "website" },
-      { name: "twitter:card", content: "summary_large_image" },
-      { name: "description", content: "Platform operations and configurable commercial policy." },
-    ],
-  }),
-  component: () => <ShellPage title="Admin console"><div className="admin-layout"><AdminJumpNav /><div className="min-w-0"><AdminPage /></div></div></ShellPage>,
-});
+  component: () => null,
+
 
 function AdminPage() {
   const qc = useQueryClient();
