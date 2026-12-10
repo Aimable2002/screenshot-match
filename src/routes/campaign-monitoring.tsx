@@ -18,7 +18,7 @@ export const Route = createFileRoute("/campaign-monitoring")({
     if (!data.session) throw redirect({ to: "/login" });
   },
   head: () => ({ meta: [{ title: "Campaign learning — Kaliza" }, { name: "description", content: "Review campaign evidence, observations, learning and owner approvals." }] }),
-  component: () => <ShellPage title="Campaign intelligence"><CampaignMonitoringPage /></ShellPage>,
+  component: () => <ShellPage title="Campaign learning"><CampaignMonitoringPage /></ShellPage>,
 });
 
 type MonitoringRun = {
