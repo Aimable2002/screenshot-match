@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
 import { supabase } from "@/lib/supabase";
-import { getPausedWorkspaceAgentTask, resumeBusinessAgentTask, runBusinessAgent, setWorkspaceConversationContext } from "@/lib/agent.functions";
+import { getPausedWorkspaceAgentTask, getWorkspaceAgentTaskStatus, resumeBusinessAgentTask, runBusinessAgent, setWorkspaceConversationContext } from "@/lib/agent.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Message = { role: "user" | "assistant"; content: string };
@@ -75,9 +75,23 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     refetchInterval: 4000,
     queryFn: async () => {
       if (!pendingTaskId) return null;
-      const { data, error } = await supabase.from("agent_tasks").select("status,result_text,error_code").eq("id", pendingTaskId).maybeSingle();
-      if (error) throw new Error("The task status could not be checked.");
-      return data;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again to check task progress.");
+      return getWorkspaceAgentTaskStatus({ data: {
+        accessToken: session.session.access_token, taskId: pendingTaskId,
+      }});
+    },
+  });
+  const latestConversationTask = useQuery({
+    queryKey: ["kaliza-workspace-latest-task", conversationId],
+    enabled: !!conversationId && !pendingTaskId,
+    queryFn: async () => {
+      if (!conversationId) return null;
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again to restore task progress.");
+      return getWorkspaceAgentTaskStatus({ data: {
+        accessToken: session.session.access_token, conversationId,
+      }});
     },
   });
   const pausedTask = useQuery({
@@ -100,6 +114,16 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
       if (firstConversation) updateWorkspaceUrl(firstConversation.id, firstConversation.workspace_item_id ?? null);
     }
   }, [conversationId, conversations.data, conversations.isSuccess]);
+  useEffect(() => {
+    const restored = latestConversationTask.data;
+    if (pendingTaskId || !restored) return;
+    if (restored.status === "queued" || restored.status === "processing") {
+      setPendingTaskId(restored.id);
+      return;
+    }
+    if (restored.status === "needs_attention") setNotice("The response is saved, but usage needs administrator reconciliation.");
+    if (restored.status === "failed") setNotice("Kaliza could not complete that request. You can try again.");
+  }, [latestConversationTask.data, pendingTaskId]);
   useEffect(() => {
     const status = task.data?.status;
     if (!status || !pendingTaskId || !["completed", "needs_attention", "failed", "paused"].includes(status)) return;
@@ -130,6 +154,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
       }
       newConversationRequested.current = false;
       setConversationId(result.conversationId);
+      updateWorkspaceUrl(result.conversationId, selectedItemId);
       if ("reply" in result && typeof result.reply === "string")
         setMessages((current) => [...current, { role: "assistant", content: result.reply }]);
       else if ("taskId" in result && typeof result.taskId === "string") setPendingTaskId(result.taskId);
@@ -170,7 +195,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   const selectedItem = items.find((item) => item.id === selectedItemId) ?? null;
   const busy = send.isPending || !!pendingTaskId || resume.isPending || updateContext.isPending;
   const empty = messages.length === 0;
-  const newConversation = () => { newConversationRequested.current = true; setConversationId(null); updateWorkspaceUrl(null, selectedItemId); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
+  const newConversation = (contextItemId: string | null = selectedItemId) => { newConversationRequested.current = true; setConversationId(null); updateWorkspaceUrl(null, contextItemId); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const content = draft.trim();
@@ -179,15 +204,13 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
   };
   const history = <>
     <div className="side-label">Recent conversations</div>
-    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setSelectedItemId(item.workspace_item_id ?? null); updateWorkspaceUrl(item.id, item.workspace_item_id ?? null); setNotice(""); }}>
+    {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => { newConversationRequested.current = false; setConversationId(item.id); setSelectedItemId(item.workspace_item_id ?? null); setPendingTaskId(null); updateWorkspaceUrl(item.id, item.workspace_item_id ?? null); setNotice(""); }}>
       <span className="truncate">{item.title || "New conversation"}</span>
     </Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
     {!!items.length && <><div className="side-label mt-4">Ideas & projects</div>{items.slice(0, 12).map((item) => <button key={item.id} onClick={() => {
-      newConversationRequested.current = true;
-      setConversationId(null);
-      updateWorkspaceUrl(null, item.id);
-      setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus();
+      setSelectedItemId(item.id);
+      newConversation(item.id);
     }} className={`block w-full rounded-md px-3 py-2 text-left hover:bg-muted ${selectedItemId === item.id ? "bg-muted" : ""}`}>
       <p className="truncate text-xs font-medium">{item.title}</p><p className="text-[11px] capitalize text-muted-foreground">{item.kind}{item.category ? " · " + item.category : ""}</p>
     </button>)}</>}
