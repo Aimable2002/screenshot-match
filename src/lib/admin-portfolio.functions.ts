@@ -55,7 +55,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       const averageCompletedTaskCredits = completedWithUsage.length
         ? completedWithUsage.reduce((total, row) => total + asNumber(row.actual_credits), 0) / completedWithUsage.length
         : null;
-      const projectedCreditsToFinish = averageCompletedTaskCredits === null ? null : Math.ceil(averageCompletedTaskCredits * activeTasks.length);
+      const projectedCreditsToFinish = activeTasks.length === 0 ? 0 : averageCompletedTaskCredits === null ? null : Math.ceil(averageCompletedTaskCredits * activeTasks.length);
       const businessCampaigns = campaigns.filter((row) => row.business_id === business.id);
       const businessPerformance = performance.filter((row) => row.business_id === business.id);
       const businessUsage = usage.filter((row) => row.business_id === business.id);
@@ -75,10 +75,15 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       });
       const current = totals(businessPerformance.filter((row) => row.date >= new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
       const previous = totals(businessPerformance.filter((row) => row.date < new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
-      const trend = current.clicks + current.impressions + current.spendMinor === 0 || previous.clicks + previous.impressions + previous.spendMinor === 0
+      const hasCurrent = current.clicks + current.impressions + current.spendMinor > 0;
+      const hasPrevious = previous.clicks + previous.impressions + previous.spendMinor > 0;
+      const outcomeMetric = current.results + previous.results > 0 ? "results" : "clicks";
+      const currentOutcome = current[outcomeMetric];
+      const previousOutcome = previous[outcomeMetric];
+      const trend = !hasCurrent || !hasPrevious
         ? "insufficient_data"
-        : current.clicks >= previous.clicks && current.results >= previous.results ? "improving"
-        : current.clicks < previous.clicks && current.results < previous.results ? "declining" : "mixed";
+        : currentOutcome > previousOutcome ? "improving"
+        : currentOutcome < previousOutcome ? "declining" : "stable";
       const accountUsage = businessUsage;
       return {
         id: business.id,
