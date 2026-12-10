@@ -3,7 +3,7 @@
 create table if not exists public.workspace_items (
   id uuid primary key default gen_random_uuid(),
   owner_id uuid not null references auth.users(id) on delete cascade,
-  kind text not null check (kind in ('idea', 'project')),
+  kind text not null check (kind in ('exploration', 'idea', 'project')),
   title text not null check (char_length(trim(title)) between 1 and 160),
   description text,
   status text not null default 'active' check (status in ('active', 'archived', 'converted')),
