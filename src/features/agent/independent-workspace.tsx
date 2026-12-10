@@ -97,6 +97,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
       const firstConversation = conversations.data[0];
       setConversationId(firstConversation?.id ?? null);
       if (firstConversation?.workspace_item_id) setSelectedItemId(firstConversation.workspace_item_id);
+      if (firstConversation) updateWorkspaceUrl(firstConversation.id, firstConversation.workspace_item_id ?? null);
     }
   }, [conversationId, conversations.data, conversations.isSuccess]);
   useEffect(() => {
@@ -183,9 +184,10 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     </Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
     {!!items.length && <><div className="side-label mt-4">Ideas & projects</div>{items.slice(0, 12).map((item) => <button key={item.id} onClick={() => {
-      setSelectedItemId(item.id);
-      window.history.replaceState(window.history.state, "", window.location.pathname + "?workspaceItem=" + encodeURIComponent(item.id));
-      newConversation();
+      newConversationRequested.current = true;
+      setConversationId(null);
+      updateWorkspaceUrl(null, item.id);
+      setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus();
     }} className={`block w-full rounded-md px-3 py-2 text-left hover:bg-muted ${selectedItemId === item.id ? "bg-muted" : ""}`}>
       <p className="truncate text-xs font-medium">{item.title}</p><p className="text-[11px] capitalize text-muted-foreground">{item.kind}{item.category ? " · " + item.category : ""}</p>
     </button>)}</>}
@@ -196,7 +198,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     <div className="workspace-body">
       {selectedItem && <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm">
         <div className="min-w-0"><p className="text-xs text-muted-foreground">Working context · {selectedItem.kind}</p><p className="truncate font-medium">{selectedItem.title}</p></div>
-        <button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { if (conversationId) updateContext.mutate(null); else { setSelectedItemId(null); window.history.replaceState(window.history.state, "", window.location.pathname); } }} disabled={updateContext.isPending}>Clear context</button>
+        onClick={() => { if (conversationId) updateContext.mutate(null); else { setSelectedItemId(null); updateWorkspaceUrl(null, null); } }} disabled={updateContext.isPending}>Clear context</button>
       </div>}
       {empty ? <div className="welcome"><div className="welcome-intro"><Mascot />
         <h1>What should we understand or build?</h1>
