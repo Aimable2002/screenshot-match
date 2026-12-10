@@ -1,5 +1,5 @@
 import { requiredEnv, requestId } from "./provider-http.server";
-import { AdvertisingProviderError, type AdvertisingOperation, type AdvertisingProvider } from "./advertising-provider.server";
+import { AdvertisingProviderError, type AdvertisingOperation, type AdvertisingProvider } from "./advertising-provider.contract";
 
 const API = "https://api.superclerk.com/v1";
 type RunResult = {
