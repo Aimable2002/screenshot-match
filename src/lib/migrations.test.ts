@@ -157,7 +157,7 @@ describe("operations migration contract", () => {
     expect(selectorMigration).toContain("grant select (id) on public.platform_config to authenticated");
     expect(configMigration).not.toContain("grant select on public.platform_config to authenticated");
     const admin = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
-    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
+    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
     expect(admin).toContain("export const getAdminPlatformConfig");
     expect(admin).toContain("const { admin } = await requireAdmin(data.accessToken)");
     expect(adminRoute).toContain("getAdminPlatformConfig");
@@ -268,7 +268,7 @@ describe("operations migration contract", () => {
     const agent = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
     const billing = readFileSync(resolve(process.cwd(), "src/routes/billing.tsx"), "utf8");
     const wallet = readFileSync(resolve(process.cwd(), "src/routes/wallet.tsx"), "utf8");
-    const admin = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
+    const admin = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
     expect(readMigration).toContain("revoke select on public.ai_usage_events from anon, authenticated");
     expect(readMigration).not.toContain("provider_cost_usd");
     expect(readMigration).toContain("customer_message");
@@ -470,7 +470,7 @@ describe("operations migration contract", () => {
       "utf8",
     );
     const admin = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
-    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/admin.tsx"), "utf8");
+    const adminRoute = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(profileMigration).toContain("create table if not exists public.platform_provider_profiles");
     expect(profileMigration).toContain("enable row level security");
