@@ -145,10 +145,11 @@ describe("operations migration contract", () => {
     expect(independentAgent).toContain("save_workspace_knowledge");
     expect(independentAgent).toContain("Private long-term workspace memory");
     expect(independentAgent).toContain("workspace_memory_saved");
-
-
-
-
+    expect(independentAgent).toContain('if (existingTask.status === "completed" || existingTask.status === "needs_attention")');
+    expect(independentAgent).toContain('name: "research_external_market"');
+    expect(independentAgent).toContain('name: "save_workspace_knowledge"');
+    expect(independentAgent.match(/messages\\.push\\(\\{ role: "assistant", content: content \\|\\| null, tool_calls: calls \\}\\);/g)).toHaveLength(1);
+    expect(worker).toContain('payload.businessId');
 
   });
 
