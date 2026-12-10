@@ -256,6 +256,8 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         currentPerformance: currentTotals,
         improvingBusinesses: businessReports.filter((row) => row.campaigns.trend === "improving").length,
         decliningBusinesses: businessReports.filter((row) => row.campaigns.trend === "declining").length,
+        stableBusinesses: businessReports.filter((row) => row.campaigns.trend === "stable").length,
+        mixedBusinesses: businessReports.filter((row) => row.campaigns.trend === "mixed").length,
         insufficientCampaignData: businessReports.filter((row) => row.campaigns.trend === "insufficient_data").length,
       },
       finance: { serviceRevenue, adManagementFees },
