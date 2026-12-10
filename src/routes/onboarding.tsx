@@ -225,7 +225,7 @@ function Onboarding() {
           />
         </div>
         <div className="space-y-2">
-          <label htmlFor="initial-budget" className="text-sm font-medium">Current business or growth budget <span className="text-muted-foreground">(optional)</span></label>
+          <label htmlFor="initial-budget" className="text-sm font-medium">Optional advertising test budget <span className="text-muted-foreground">(optional)</span></label>
           <Input
             id="initial-budget"
             type="number"
@@ -235,7 +235,7 @@ function Onboarding() {
             value={values.initial_budget}
             onChange={(event) => setValues((old) => ({ ...old, initial_budget: event.target.value }))}
           />
-          <p className="text-xs text-muted-foreground">Optional context only. This does not deposit money or authorize any external activity.</p>
+          <p className="text-xs text-muted-foreground">Only used as context if you later explore advertising. This does not deposit money or authorize a campaign.</p>
         </div>
         {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
         <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending || !values.name.trim()}>
