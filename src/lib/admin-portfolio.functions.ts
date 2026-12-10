@@ -140,6 +140,15 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       });
       const current = totals(businessPerformance.filter((row) => row.date >= currentDate));
       const previous = totals(businessPerformance.filter((row) => row.date < currentDate));
+      const dailyMap = new Map<string, { date: string; clicks: number; impressions: number }>();
+      for (const row of businessPerformance) {
+        const date = String(row.date);
+        const day = dailyMap.get(date) ?? { date, clicks: 0, impressions: 0 };
+        day.clicks += asNumber(row.clicks);
+        day.impressions += asNumber(row.impressions);
+        dailyMap.set(date, day);
+      }
+      const dailyPerformance = [...dailyMap.values()].sort((a, b) => a.date.localeCompare(b.date));
       const resultTypes = [...new Set(businessPerformance.map((row) => String(row.result_type ?? "").trim()).filter(Boolean))];
       const campaignCurrencies = [...new Set(businessCampaigns.map((row) => String(row.currency ?? "").trim()).filter(Boolean))];
       const spendCurrency = campaignCurrencies.length === 1 ? campaignCurrencies[0] : campaignCurrencies.length > 1 ? "MULTIPLE" : null;
@@ -186,6 +195,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
           trendMetric: outcomeMetric,
           resultTypesCount: resultTypes.length,
           spendCurrency,
+          daily: dailyPerformance,
           trend,
           performanceDays: new Set(businessPerformance.map((row) => row.date)).size,
         },
