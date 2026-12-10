@@ -1,7 +1,7 @@
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { Activity, ArrowUpRight, BarChart3, Building2, CheckCircle2, Coins, Search, Target, TrendingDown, TrendingUp } from "lucide-react";
+import { Activity, AlertTriangle, ArrowUpRight, BarChart3, Building2, CheckCircle2, Coins, Receipt, Search, Target, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { ShellPage } from "@/components/app/app-shell";
 import { Button } from "@/components/ui/button";
@@ -24,6 +24,14 @@ function money(value: number) {
 }
 function percent(value: number | null) {
   return value === null ? "Not enough data" : `${(value * 100).toFixed(1)}%`;
+}
+function moneyGroups(rows: Array<{ currency: string; precision: number; amountMinor: number }>) {
+  if (!rows.length) return "No records";
+  return rows.map((row) => `${row.currency} ${new Intl.NumberFormat(undefined, { maximumFractionDigits: row.precision }).format(row.amountMinor / Math.pow(10, row.precision))}`).join(" · ");
+}
+function CreditRunway({ status, estimate }: { status: string; estimate: number | null }) {
+  if (status === "unknown") return <span className="text-xs text-muted-foreground">Not enough history</span>;
+  return <span className={status === "at_risk" ? "text-xs font-semibold text-destructive" : "text-xs font-medium text-emerald-700"}>{status === "at_risk" ? "At risk" : "Sufficient"} · {estimate === null ? "—" : compact(estimate)} estimated credits</span>;
 }
 function compact(value: number) {
   return new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(value);
@@ -77,6 +85,9 @@ function AdminInsightsPage() {
           <MetricCard label="Active campaigns" value={String(summary?.activeCampaigns ?? 0)} detail={`${summary?.campaignsWithPerformanceData ?? 0} campaigns with recorded metrics`} icon={Target} />
           <MetricCard label="Task completion" value={percent(summary?.taskCompletionRate ?? null)} detail={`${summary?.taskCompleted ?? 0} completed · ${summary?.taskFailed ?? 0} failed · ${summary?.taskPaused ?? 0} paused`} icon={CheckCircle2} />
           <MetricCard label="AI provider cost" value={money(summary?.providerCostUsd ?? 0)} detail={`${compact(summary?.creditsCharged ?? 0)} customer credits charged`} icon={Coins} />
+          <MetricCard label="Businesses low on runway" value={String(summary?.businessesAtCreditRisk ?? 0)} detail="Balance below estimated cost of outstanding tasks" icon={AlertTriangle} />
+          <MetricCard label="Service revenue" value={moneyGroups(data?.finance.serviceRevenue ?? [])} detail="Subscriptions and AI top-ups; grouped by currency" icon={Receipt} />
+          <MetricCard label="Ad management fees" value={moneyGroups(data?.finance.adManagementFees ?? [])} detail="Kaliza fee only; advertising principal excluded" icon={Wallet} />
         </section>
 
         <section className="portfolio-insight-grid">
@@ -98,12 +109,13 @@ function AdminInsightsPage() {
             <div><h2>Business performance</h2><p>Open a business report to inspect credits, completed work, campaigns and creative production.</p></div>
             <div className="relative w-full sm:max-w-xs"><Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" /><Input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search businesses…" className="pl-9" /></div>
           </div>
-          <div className="portfolio-table-wrap"><table className="portfolio-table"><thead><tr><th>Business</th><th>Plan</th><th>AI credits</th><th>Tasks completed</th><th>Campaign trend</th><th>AI cost</th><th></th></tr></thead><tbody>
+          <div className="portfolio-table-wrap"><table className="portfolio-table"><thead><tr><th>Business</th><th>Plan</th><th>AI credits</th><th>Tasks completed</th><th>Credit runway</th><th>Campaign trend</th><th>AI cost</th><th></th></tr></thead><tbody>
             {filtered.map((business) => <tr key={business.id} className={selectedId === business.id ? "selected" : ""}>
               <td><button className="portfolio-business-link" onClick={() => setSelectedId(business.id)}><strong>{business.name}</strong><span>{business.businessType || business.location || "Business profile"}</span></button></td>
               <td>{business.isPaying ? <span className="portfolio-tag paid">Paid</span> : <span className="portfolio-tag">No active plan</span>}</td>
               <td>{business.credits === null ? "Unavailable" : compact(business.credits)}{business.creditDebt > 0 && <span className="block text-xs text-destructive">{compact(business.creditDebt)} debt</span>}</td>
               <td>{business.tasks.total ? `${business.tasks.completed}/${business.tasks.total}` : "No tasks"}</td>
+              <td><CreditRunway status={business.creditSufficiency} estimate={business.tasks.projectedCreditsToFinish} /></td>
               <td><Trend value={business.campaigns.trend} /></td>
               <td>{money(business.ai.providerCostUsd)}</td>
               <td><Button size="sm" variant="ghost" onClick={() => setSelectedId(business.id)}>Report <ArrowUpRight className="ml-1 h-3.5 w-3.5" /></Button></td>
@@ -119,12 +131,13 @@ function AdminInsightsPage() {
             <div><span>Task completion rate</span><strong>{percent(selected.tasks.completionRate)}</strong><small>{selected.tasks.completed} complete · {selected.tasks.failed} failed · {selected.tasks.paused} paused</small></div>
             <div><span>Campaigns</span><strong>{selected.campaigns.active} active / {selected.campaigns.total} total</strong><small>{selected.campaigns.paused} paused</small></div>
             <div><span>Provider AI cost</span><strong>{money(selected.ai.providerCostUsd)}</strong><small>{compact(selected.ai.creditsCharged)} credits charged · 60-day window</small></div>
+            <div><span>Estimated credits to finish work</span><strong>{selected.tasks.projectedCreditsToFinish === null ? "Unavailable" : compact(selected.tasks.projectedCreditsToFinish)}</strong><small>{selected.tasks.outstanding} queued, processing or paused tasks · historical task average</small></div>
           </div>
           <div className="portfolio-report-sections">
             <article><h3>Campaign performance · last 30 days</h3><Trend value={selected.campaigns.trend} /><dl><div><dt>Impressions</dt><dd>{compact(selected.campaigns.current.impressions)}</dd></div><div><dt>Reach</dt><dd>{compact(selected.campaigns.current.reach)}</dd></div><div><dt>Clicks</dt><dd>{compact(selected.campaigns.current.clicks)}</dd></div><div><dt>Results</dt><dd>{compact(selected.campaigns.current.results)}</dd></div><div><dt>Spend</dt><dd>{selected.campaigns.performanceDays ? compact(selected.campaigns.current.spendMinor) + " minor units" : "No data"}</dd></div></dl><p className="portfolio-footnote">Previous 30 days: {compact(selected.campaigns.previous.clicks)} clicks · {compact(selected.campaigns.previous.results)} results. Performance rows: {selected.campaigns.performanceDays} days.</p></article>
-            <article><h3>Work delivered</h3><dl><div><dt>Completed tasks</dt><dd>{selected.tasks.completed}</dd></div><div><dt>Failed tasks</dt><dd>{selected.tasks.failed}</dd></div><div><dt>Paused tasks</dt><dd>{selected.tasks.paused}</dd></div><div><dt>Monitoring runs</dt><dd>{selected.monitoring.runs}</dd></div><div><dt>Monitoring pauses</dt><dd>{selected.monitoring.pauses}</dd></div><div><dt>Pending approvals</dt><dd>{selected.monitoring.pendingApprovals}</dd></div><div><dt>Creatives produced</dt><dd>{selected.creatives.total} ({selected.creatives.images} images · {selected.creatives.videos} videos)</dd></div></dl></article>
+            <article><h3>Work delivered</h3><dl><div><dt>Completed tasks</dt><dd>{selected.tasks.completed}</dd></div><div><dt>Failed tasks</dt><dd>{selected.tasks.failed}</dd></div><div><dt>Paused tasks</dt><dd>{selected.tasks.paused}</dd></div><div><dt>Outstanding tasks</dt><dd>{selected.tasks.outstanding}</dd></div><div><dt>Average completed task cost</dt><dd>{selected.tasks.averageCompletedTaskCredits === null ? "Unavailable" : compact(selected.tasks.averageCompletedTaskCredits) + " credits"}</dd></div><div><dt>Monitoring runs</dt><dd>{selected.monitoring.runs}</dd></div><div><dt>Monitoring pauses</dt><dd>{selected.monitoring.pauses}</dd></div><div><dt>Pending approvals</dt><dd>{selected.monitoring.pendingApprovals}</dd></div><div><dt>Creatives produced</dt><dd>{selected.creatives.total} ({selected.creatives.images} images · {selected.creatives.videos} videos)</dd></div></dl></article>
           </div>
-          <p className="portfolio-footnote">Credit sufficiency is shown as the current account balance; a reliable forecast to finish outstanding work requires task-level remaining-cost estimates, which are not yet recorded. Unavailable values are intentionally not inferred.</p>
+          <p className="portfolio-footnote">Estimated credits to finish outstanding tasks use the business’s average actual credits consumed by completed tasks in the reporting window. It is a planning estimate, not a guaranteed task cost. If there is no completed-task usage history, the estimate is marked unavailable. Revenue is separated by currency; advertising principal is excluded and only the configured management fee is counted.</p>
         </section>}
         <p className="portfolio-updated">Data refreshed {new Date(data?.generatedAt ?? Date.now()).toLocaleString()} · Source window: 60 days</p>
       </>}
