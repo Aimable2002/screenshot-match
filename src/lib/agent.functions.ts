@@ -1353,16 +1353,33 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   const { data: prior } = await admin.from("business_messages").select("id,role,content")
     .eq("conversation_id", task.conversation_id).is("business_id", null)
     .order("created_at", { ascending: true }).limit(Number(config.agent_max_conversation_messages));
+  const [globalKnowledge, itemKnowledge] = await Promise.all([
+    admin.from("workspace_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+      .eq("owner_id", user.id).is("workspace_item_id", null)
+      .in("fact_status", ["confirmed","assumption","needs_confirmation"])
+      .order("updated_at", { ascending: false }).limit(20),
+    selectedWorkspaceItemId
+      ? admin.from("workspace_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+          .eq("owner_id", user.id).eq("workspace_item_id", selectedWorkspaceItemId)
+          .in("fact_status", ["confirmed","assumption","needs_confirmation"])
+          .order("updated_at", { ascending: false }).limit(20)
+      : Promise.resolve({ data: [] }),
+  ]);
   const itemContext = workspaceItem ? [
     "Selected user-owned context:", "Kind: " + workspaceItem.kind, "Title: " + workspaceItem.title,
     workspaceItem.category ? "Category: " + workspaceItem.category : "",
     workspaceItem.description ? "Description: " + workspaceItem.description : "",
   ].filter(Boolean).join("\n") : "No specific idea or project is selected.";
+  const knowledgeContext = [...(globalKnowledge.data ?? []), ...(itemKnowledge.data ?? [])]
+    .map((fact) => `[${fact.fact_status}; confidence ${fact.confidence}] ${fact.category}/${fact.knowledge_key}: ${JSON.stringify(fact.value)}`)
+    .join("\n");
   const system = [
     "You are Kaliza, a universal intelligence partner. Help the user explore problems and opportunities, validate ideas, develop projects, research markets, reason through decisions and plan practical next steps. The user does not need an existing business.",
     "Do not assume an idea, business, budget, geography or goal the user has not supplied. Ask one useful question at a time when essential context is missing. Preserve the distinction between verified evidence, interpretation and hypothesis. Never claim market demand or willingness to pay without evidence.",
     "You can use research_external_market for current outside evidence. Cite source URLs and dates, explain limitations and never invent statistics or sources. Do not launch ads, spend money, contact people or take external actions from this independent workspace.",
+    "Use save_workspace_knowledge only for durable facts, goals, constraints, decisions or assumptions explicitly supplied by the user. Keep assumptions labeled, never store guesses as confirmed, and never store sensitive personal information.",
     itemContext,
+    knowledgeContext ? "Private long-term workspace memory:\n" + knowledgeContext : "No durable private workspace facts have been saved yet.",
   ].join("\n\n");
   const history = (prior ?? []).filter((m) => m.id !== task.input_message_id && (m.role === "assistant" || m.role === "user"))
     .map((m) => ({ role: m.role, content: m.content }));
@@ -1405,6 +1422,43 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     const content = completion.choices?.[0]?.message?.content ?? "";
     if (calls.length) {
       for (const call of calls) {
+        if (call.function.name === "save_workspace_knowledge") {
+          const args = workspaceKnowledgeSchema.parse(JSON.parse(call.function.arguments || "{}"));
+          const sourceId = task.id + ":workspace_knowledge:" + args.key.toLowerCase();
+          const { data: existingSource } = await admin.from("workspace_knowledge")
+            .select("id").eq("owner_id", user.id).eq("source_id", sourceId).maybeSingle();
+          let memoryId = existingSource?.id ?? null;
+          if (!memoryId) {
+            let priorQuery = admin.from("workspace_knowledge").select("id,version")
+              .eq("owner_id", user.id).eq("knowledge_key", args.key)
+              .order("version", { ascending: false }).limit(1);
+            priorQuery = selectedWorkspaceItemId
+              ? priorQuery.eq("workspace_item_id", selectedWorkspaceItemId)
+              : priorQuery.is("workspace_item_id", null);
+            const { data: priorFact } = await priorQuery.maybeSingle();
+            if (priorFact) {
+              const { error: staleError } = await admin.from("workspace_knowledge")
+                .update({ fact_status: "stale", valid_until: new Date().toISOString(), updated_at: new Date().toISOString() })
+                .eq("id", priorFact.id).eq("owner_id", user.id);
+              if (staleError) throw new Error("Existing workspace memory could not be versioned.");
+            }
+            const { data: savedFact, error: saveError } = await admin.from("workspace_knowledge").upsert({
+              owner_id: user.id, workspace_item_id: selectedWorkspaceItemId ?? null,
+              conversation_id: task.conversation_id, source_message_id: task.input_message_id,
+              category: args.category, knowledge_key: args.key, value: args.value,
+              confidence: args.confidence ?? 0.7, fact_status: args.factStatus,
+              source_type: args.factStatus === "confirmed" ? "owner_input" : "conversation",
+              source_id: sourceId, version: (priorFact?.version ?? 0) + 1,
+              supersedes_id: priorFact?.id ?? null,
+            }, { onConflict: "owner_id,source_id", ignoreDuplicates: true }).select("id").maybeSingle();
+            if (saveError) throw new Error("Workspace memory could not be saved.");
+            memoryId = savedFact?.id ?? null;
+          }
+          messages.push({ role: "assistant", content: content || null, tool_calls: calls });
+          messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ saved: true, memoryId, factStatus: args.factStatus, scope: selectedWorkspaceItemId ? "selected_workspace_item" : "user_workspace" }) });
+          await saveCheckpoint("workspace_memory_saved");
+          continue;
+        }
         if (call.function.name !== "research_external_market") throw new Error("This independent workspace does not permit that action.");
         const args = externalResearchSchema.parse(JSON.parse(call.function.arguments || "{}"));
         const research = await openRouterResearch({ key: openRouterKey, prompt: [
