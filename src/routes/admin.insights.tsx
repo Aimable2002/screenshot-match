@@ -19,6 +19,7 @@ export const Route = createFileRoute("/admin/insights")({
     throw redirect({ to: "/admin", hash: "admin-portfolio" });
   },
   component: () => null,
+});
 
 
 function money(value: number) {
