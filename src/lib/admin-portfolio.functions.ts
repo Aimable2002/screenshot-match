@@ -49,8 +49,11 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       const completed = businessTasks.filter((row) => row.status === "completed").length;
       const failed = businessTasks.filter((row) => row.status === "failed").length;
       const paused = businessTasks.filter((row) => row.status === "paused").length;
+      const queued = businessTasks.filter((row) => row.status === "queued").length;
+      const processing = businessTasks.filter((row) => row.status === "processing").length;
+      const needsAttention = businessTasks.filter((row) => row.status === "needs_attention").length;
       const terminal = completed + failed;
-      const activeTasks = businessTasks.filter((row) => ["queued", "processing", "paused"].includes(String(row.status).toLowerCase()));
+      const activeTasks = businessTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
       // AI credits are owned by the user account, not partitioned by business.
       // Forecast across all of that owner's businesses to avoid reusing the full balance per business.
       const ownerTasks = tasks.filter((row) => row.user_id === business.owner_id);
@@ -100,7 +103,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         isPaying: subscriptionUsers.has(business.owner_id),
         credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
         creditDebt: asNumber(ownerAccount?.debt_credits),
-        tasks: { total: businessTasks.length, completed, failed, paused, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, completionRate: terminal ? completed / terminal : null },
+        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, completionRate: terminal ? completed / terminal : null },
         campaigns: {
           total: businessCampaigns.length,
           active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
