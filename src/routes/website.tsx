@@ -1,5 +1,6 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Landing, pageHead } from "@/features/public/public";
+import { pageHead } from "@/features/public/public";
+import { Landing } from "@/features/public/landing";
 import { creativeUrl } from "@/features/agent/brand";
 export const Route = createFileRoute("/website")({
   head: () =>

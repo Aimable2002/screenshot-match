@@ -5,13 +5,9 @@ import {
   ArrowRight,
   Check,
   CircleAlert,
-  MessageSquare,
-  Search,
-  Sparkles,
-  Target,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Brand, Mascot, creativeUrl } from "@/features/agent/brand";
+import { Brand, Mascot } from "@/features/agent/brand";
 import { supabase } from "@/lib/supabase";
 import { registerAccount } from "@/lib/auth.functions";
 import { DATA_POLICY_VERSION, DATA_POLICY_SUMMARY, TERMS_VERSION } from "@/lib/data-policy";
@@ -43,102 +39,6 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         </span>
       </footer>
     </div>
-  );
-}
-export function Landing() {
-  return (
-    <PublicLayout>
-      <section className="public-hero">
-        <img src={creativeUrl} alt="A sunlit coffee and flower shop" />
-        <div className="hero-content">
-          <p className="eyebrow">AI Growth Platform</p>
-          <h1>Your AI Growth Partner.</h1>
-          <h2>Less software. More growth.</h2>
-          <p>
-            Tell Kaliza what you want to achieve. Kaliza understands your business, figures out what
-            needs to be done, helps you decide, and carries out the work you authorize.
-          </p>
-          <div className="hero-actions">
-            <Button size="lg" variant="secondary" asChild>
-              <Link to="/register">
-                Start growing <ArrowRight />
-              </Link>
-            </Button>
-            <Button
-              size="lg"
-              variant="outline"
-              className="bg-transparent text-primary-foreground border-primary-foreground hover:bg-primary-foreground hover:text-primary"
-              asChild
-            >
-              <Link to="/">Try the workspace</Link>
-            </Button>
-          </div>
-        </div>
-      </section>
-      <section className="public-section">
-        <h2>Stop operating tools. Start delegating growth.</h2>
-        <p className="section-intro">
-          Traditional platforms ask you to learn dashboards, connect data, and decide what to do.
-          Kaliza turns goals into understanding, plans, and approved action — all in one
-          conversation.
-        </p>
-        <div className="public-grid">
-          {[
-            {
-              i: Search,
-              t: "Understand",
-              d: "Kaliza builds context around your business, customers and market, then turns information into insight.",
-            },
-            {
-              i: Sparkles,
-              t: "Discover",
-              d: "Find opportunities with transparent evidence — clearly separating what is known from what should be tested.",
-            },
-            {
-              i: Target,
-              t: "Act together",
-              d: "Plan campaigns and creative conversationally, then review every detail before anything is approved.",
-            },
-          ].map((x) => (
-            <article className="public-feature" key={x.t}>
-              <x.i className="text-primary" />
-              <h3>{x.t}</h3>
-              <p>{x.d}</p>
-            </article>
-          ))}
-        </div>
-      </section>
-      <section className="public-section pt-0">
-        <div className="grid md:grid-cols-2 gap-12 items-center">
-          <div>
-            <h2>One conversation. Every next step.</h2>
-            <p className="section-intro">
-              Ask how campaigns are performing, request a strategy, or create an advertisement.
-              Kaliza chooses the right report, plan, preview or approval moment — then learns from
-              every result.
-            </p>
-            <Button asChild>
-              <Link to="/how-it-works">See how it works</Link>
-            </Button>
-          </div>
-          <div className="response-card">
-            <div className="agent-message-head">
-              <Mascot className="h-7 w-7" />
-              <span>Kaliza</span>
-            </div>
-            <p className="agent-text">
-              Your weekday visits are an opportunity worth testing. I’d start with a focused, local
-              experiment before increasing your budget.
-            </p>
-            <div className="evidence mt-4">
-              We can compare weekday and weekend demand using your verified campaign and business data, then test a focused response.
-              <br />
-              Hypothesis: a coffee-and-flowers bundle could close the gap.
-            </div>
-          </div>
-        </div>
-      </section>
-    </PublicLayout>
   );
 }
 export function HowItWorks() {
