@@ -65,6 +65,8 @@ const allMigrations = [
   "0058_snapshot_full_subscription_package_terms.sql",
   "0059_user_workspace_items.sql",
   "0060_independent_agent_workspaces.sql",
+  "0061_independent_agent_task_events.sql",
+  "0062_agent_task_workspace_context.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -94,6 +96,24 @@ describe("operations migration contract", () => {
     expect(workspaceMigration).toContain("kaliza_reserve_ai_credits");
     expect(workspaceMigration).toContain("coalesce(acct.debt_credits,0) > 0 or available <= 0");
     expect(workspaceMigration).toContain("p_business_id is not null and not exists");
+    const taskEventsMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0061_independent_agent_task_events.sql"),
+      "utf8",
+    );
+    const contextMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0062_agent_task_workspace_context.sql"),
+      "utf8",
+    );
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
+    expect(taskEventsMigration).toContain("agent_task_events alter column business_id drop not null");
+    expect(contextMigration).toContain("workspace_item_id uuid references public.workspace_items(id)");
+    expect(agent).toContain("runWorkspaceAgentRequest");
+    expect(agent).toContain("processWorkspaceAgentRequest");
+    expect(agent).toContain("kaliza_consume_user_rate_limit");
+    expect(agent).toContain("independent_workspace_agent");
+    expect(worker).toContain('.from("user_rate_limit_events")');
+
   });
 
   it("has balanced PostgreSQL dollar-quoted function bodies", () => {
