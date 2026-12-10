@@ -1181,7 +1181,7 @@ const workspaceResearchTools = [{
       required: ["researchType","topic"],
       additionalProperties: false
     }
-  },
+  }},
   {
     type: "function",
     function: {
@@ -1200,7 +1200,7 @@ const workspaceResearchTools = [{
         additionalProperties: false
       }
     }
-  }
+  }}
 ];
 
 const workspaceKnowledgeSchema = z.object({
