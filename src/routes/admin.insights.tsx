@@ -7,6 +7,7 @@ import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Too
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
+import { assertAdminRouteAccess } from "@/lib/admin.functions";
 import { getAdminPortfolio } from "@/lib/admin-portfolio.functions";
 
 export const Route = createFileRoute("/admin/insights")({
@@ -14,10 +15,11 @@ export const Route = createFileRoute("/admin/insights")({
   beforeLoad: async () => {
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/login" });
+    await assertAdminRouteAccess({ data: { accessToken: data.session.access_token } });
+    throw redirect({ to: "/admin", hash: "admin-portfolio" });
   },
-  head: () => ({ meta: [{ title: "Admin intelligence — Kaliza" }, { name: "description", content: "Portfolio performance, business value and AI operations." }] }),
-  component: AdminInsightsPanel,
-});
+  component: () => null,
+
 
 function money(value: number) {
   return new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(value);
