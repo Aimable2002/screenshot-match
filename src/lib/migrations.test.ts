@@ -113,6 +113,13 @@ describe("operations migration contract", () => {
     expect(agent).toContain("kaliza_consume_user_rate_limit");
     expect(agent).toContain("independent_workspace_agent");
     expect(worker).toContain('.from("user_rate_limit_events")');
+    const adminFunctions = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
+    const adminSettings = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
+    expect(adminFunctions).toContain("agent_max_requests_per_user_per_hour: z.number()");
+    expect(adminFunctions).toContain("agent_max_concurrent_tasks_per_user: z.number()");
+    expect(adminSettings).toContain("Maximum independent workspace requests per user per hour");
+    expect(adminSettings).toContain("Maximum concurrent independent workspace tasks per user");
+
 
   });
 
