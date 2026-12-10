@@ -40,7 +40,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       loadAllPages((from, to) => admin.from("campaigns").select("id,business_id,name,status,created_at,last_synced_at,currency,budget_minor,reserved_minor,manually_paused").order("created_at", { ascending: false }).range(from, to)),
       loadAllPages((from, to) => admin.from("campaign_performance").select("business_id,campaign_id,date,impressions,reach,clicks,landing_page_views,spend_minor,results,result_type,cpc_minor").gte("date", sinceDate).range(from, to)),
       loadAllPages((from, to) => admin.from("campaign_monitoring_runs").select("business_id,campaign_id,status,decision,action_taken,approval_status,provider_cost_usd,scheduled_at,completed_at").gte("created_at", since).range(from, to)),
-      loadAllPages((from, to) => admin.from("subscriptions").select("user_id,status,amount_minor,currency,currency_precision,current_period_end,subscription_plans(name)").in("status", ["active", "trialing", "past_due"]).range(from, to)),
+      loadAllPages((from, to) => admin.from("subscriptions").select("user_id,status,amount_minor,currency,currency_precision,current_period_end,plan_snapshot,subscription_plans(name)").in("status", ["active", "trialing", "past_due"]).range(from, to)),
       loadAllPages((from, to) => admin.from("business_creatives").select("business_id,media_type,status,created_at").gte("created_at", since).range(from, to)),
       loadAllPages((from, to) => admin.from("payment_intents").select("purpose,status,amount_minor,fee_minor,currency,currency_precision,created_at").eq("status", "succeeded").gte("created_at", since).range(from, to)),
       loadAllPages((from, to) => admin.from("image_generation_jobs").select("business_id,source_creative_id,status,created_at").gte("created_at", since).range(from, to)),
@@ -92,7 +92,8 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     const activePlanByUser = new Map(activeSubscriptions.map((row) => {
       const relation = row.subscription_plans;
       const plan = Array.isArray(relation) ? relation[0] : relation;
-      return [row.user_id, typeof plan?.name === "string" ? plan.name : "Paid"] as const;
+      const snapshotName = row.plan_snapshot && typeof row.plan_snapshot === "object" ? (row.plan_snapshot as Record<string, unknown>).name : null;
+      return [row.user_id, typeof snapshotName === "string" ? snapshotName : typeof plan?.name === "string" ? plan.name : "Paid"] as const;
     }));
     const businessReports = businesses.map((business) => {
       const businessTasks = tasksByBusiness.get(business.id) ?? [];
