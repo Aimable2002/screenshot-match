@@ -22,3 +22,5 @@ create policy "Users can update their workspace items" on public.workspace_items
 drop policy if exists "Users can delete their workspace items" on public.workspace_items;
 create policy "Users can delete their workspace items" on public.workspace_items for delete to authenticated using (owner_id = (select auth.uid()));
 grant select, insert, update, delete on public.workspace_items to authenticated;
+
+alter table public.workspace_items add column if not exists category text;
