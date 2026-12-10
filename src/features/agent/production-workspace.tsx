@@ -42,7 +42,7 @@ export function ProductionWorkspace() {
   });
   const workspaceItems = useQuery({
     queryKey: ["kaliza-workspace-items", account.data?.id],
-    enabled: !!account.data && !businessesLoading && businesses.length === 0,
+    enabled: !!account.data,
     queryFn: async () => {
       const { data, error } = await supabase.from("workspace_items")
         .select("id,kind,title,description,status,created_at")
@@ -294,6 +294,7 @@ export function ProductionWorkspace() {
     <div className="side-label">Recent conversations</div>
     {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => chooseConversation(item.id)}><span className="truncate">{item.title || "New conversation"}</span></Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
+    {!!workspaceItems.data?.length && <><div className="side-label mt-4">Ideas & projects</div>{workspaceItems.data.slice(0, 8).map((item) => <div key={item.id} className="px-3 py-2"><p className="truncate text-xs font-medium">{item.title}</p><p className="text-[11px] capitalize text-muted-foreground">{item.kind}{item.category ? " · " + item.category : ""}</p></div>)}</>}
   </>;
   const busy = send.isPending || !!pendingTaskId || resume.isPending;
   const empty = messages.length === 0;
