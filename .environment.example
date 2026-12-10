@@ -21,6 +21,9 @@ FLUTTERWAVE_CLIENT_SECRET=
 FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
 FLUTTERWAVE_WEBHOOK_SECRET=
 
+# Advertising execution adapter. Supported now: superclerk. Future adapters can be selected without changing campaign workflows.
+KALIZA_ADVERTISING_PROVIDER=superclerk
+
 # Superclerk (API key identifies the workspace; needs connections:read and Meta Ads tool execution; connection/assets are discovered through the API)
 SUPERCLERK_API_KEY=
 
