@@ -164,8 +164,8 @@ function Onboarding() {
       }
       const sourceWorkspaceItemId = new URLSearchParams(window.location.search).get("workspaceItem");
       if (sourceWorkspaceItemId) {
-        const { error: linkError } = await supabase.from("workspace_items").update({ linked_business_id: business.id, status: "converted" }).eq("id", sourceWorkspaceItemId).eq("owner_id", auth.user.id);
-        if (linkError) throw new Error("Your business was created, but Kaliza could not link the existing idea or project. You can link it later from your workspace.");
+        const { data: linkedItem, error: linkError } = await supabase.from("workspace_items").update({ linked_business_id: business.id, status: "converted" }).eq("id", sourceWorkspaceItemId).eq("owner_id", auth.user.id).select("id").maybeSingle();
+        if (linkError || !linkedItem) throw new Error("Your business was created, but Kaliza could not link the selected idea or project. You can link it later from your workspace.");
       }
       await supabase.from("business_onboarding_drafts").delete().eq("user_id", auth.user.id);
       return { kind: "business" as const, id: business.id as string };
