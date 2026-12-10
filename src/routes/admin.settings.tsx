@@ -366,12 +366,12 @@ function AdminPage() {
         supabase
           .from("subscription_plans")
           .select(
-            "id,code,name,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,active",
+            "id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max,pricing_version,entitlements,active",
           )
           .order("sort_order"),
         supabase
           .from("ai_credit_packages")
-          .select("id,code,name,price_minor,currency,currency_precision,credits,active")
+          .select("id,code,name,description,price_minor,currency,currency_precision,credits,pricing_version,active")
           .order("sort_order"),
       ]);
       if (plans.error || packages.error) throw new Error("Billing catalogue could not be loaded.");
@@ -2230,7 +2230,7 @@ function AdminPage() {
   );
 }
 
-const adminSections = [{"label": "Advertising wallet policy", "id": "admin-advertising-wallet-policy"}, {"label": "AI credits and usage pricing", "id": "admin-ai-credits-and-usage-pricing"}, {"label": "Business memory and agent limits", "id": "admin-business-memory-and-agent-limits"}, {"label": "Campaign policy", "id": "admin-campaign-policy"}, {"label": "Creative generation limits", "id": "admin-creative-generation-limits"}, {"label": "Cross-business intelligence network", "id": "admin-cross-business-intelligence-network"}, {"label": "Business learning engine", "id": "admin-business-learning-engine"}, {"label": "Service switches", "id": "admin-service-switches"}, {"label": "Provider health", "id": "admin-provider-health"}, {"label": "User and business access", "id": "admin-user-and-business-access"}, {"label": "Agent task monitoring", "id": "admin-agent-task-monitoring"}, {"label": "Meta campaign reconciliation", "id": "admin-meta-campaign-reconciliation"}, {"label": "Withdrawal review", "id": "admin-withdrawal-review"}, {"label": "Payment reconciliation", "id": "admin-payment-reconciliation"}, {"label": "Business document processing", "id": "admin-business-document-processing"}, {"label": "Recent AI usage", "id": "admin-recent-ai-usage"}, {"label": "Administrator audit log", "id": "admin-administrator-audit-log"}, {"label": "Subscription plan intelligence access", "id": "admin-subscription-plan-intelligence-access"}];
+const adminSections = [{"label": "Advertising wallet policy", "id": "admin-advertising-wallet-policy"}, {"label": "AI credits and usage pricing", "id": "admin-ai-credits-and-usage-pricing"}, {"label": "Business memory and agent limits", "id": "admin-business-memory-and-agent-limits"}, {"label": "Campaign policy", "id": "admin-campaign-policy"}, {"label": "Creative generation limits", "id": "admin-creative-generation-limits"}, {"label": "Cross-business intelligence network", "id": "admin-cross-business-intelligence-network"}, {"label": "Business learning engine", "id": "admin-business-learning-engine"}, {"label": "Service switches", "id": "admin-service-switches"}, {"label": "Provider health", "id": "admin-provider-health"}, {"label": "User and business access", "id": "admin-user-and-business-access"}, {"label": "Agent task monitoring", "id": "admin-agent-task-monitoring"}, {"label": "Meta campaign reconciliation", "id": "admin-meta-campaign-reconciliation"}, {"label": "Withdrawal review", "id": "admin-withdrawal-review"}, {"label": "Payment reconciliation", "id": "admin-payment-reconciliation"}, {"label": "Business document processing", "id": "admin-business-document-processing"}, {"label": "Recent AI usage", "id": "admin-recent-ai-usage"}, {"label": "Administrator audit log", "id": "admin-administrator-audit-log"}, {"label": "Packages and subscription pricing", "id": "admin-billing-catalogue"}, {"label": "Subscription plan intelligence access", "id": "admin-subscription-plan-intelligence-access"}];
 
 function AdminJumpNav() {
   return (
