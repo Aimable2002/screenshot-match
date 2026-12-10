@@ -22,7 +22,7 @@ export const Route = createFileRoute("/onboarding")({
       { name: "twitter:card", content: "summary_large_image" },
       {
         name: "description",
-        content: "Start a conversation so your growth agent can learn how your business works.",
+        content: "Create your business profile so Kaliza can build context for relevant intelligence and research.",
       },
     ],
   }),
