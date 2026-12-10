@@ -527,6 +527,7 @@ async function openRouterCompletion(
   messages: Record<string, unknown>[],
   tools: boolean,
   toolSet?: unknown[],
+  parallelToolCalls = true,
 ): Promise<Completion> {
   let response: Response;
   try {
@@ -543,7 +544,7 @@ async function openRouterCompletion(
         messages,
         temperature: 0.3,
         usage: { include: true },
-        ...(tools ? { tools: toolSet ?? agentTools, tool_choice: "auto" } : { tool_choice: "none" }),
+        ...(tools ? { tools: toolSet ?? agentTools, tool_choice: "auto", parallel_tool_calls: parallelToolCalls } : { tool_choice: "none" }),
       }),
       signal: AbortSignal.timeout(45000),
     });
@@ -1412,7 +1413,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
       if (typeof priorCheckpoint.reply === "string") reply = priorCheckpoint.reply;
     }
     if (checkpoint?.stage !== "final_ready" || !reply) {
-    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools);
+    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools, false);
     let usage = completionUsage(completion);
     inputTokens += usage.input; outputTokens += usage.output; providerCost += usage.cost;
     if (!usage.known) providerUnknown = true;
