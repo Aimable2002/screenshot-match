@@ -44,6 +44,45 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     const payments = (paymentsResult.data ?? []) as Row[];
     const imageJobs = (imageJobsResult.data ?? []) as Row[];
 
+    const groupByBusiness = (rows: Row[]) => {
+      const grouped = new Map<string, Row[]>();
+      for (const row of rows) {
+        const businessId = String(row.business_id ?? "");
+        if (!businessId) continue;
+        const list = grouped.get(businessId) ?? [];
+        list.push(row);
+        grouped.set(businessId, list);
+      }
+      return grouped;
+    };
+    const tasksByBusiness = groupByBusiness(tasks);
+    const campaignsByBusiness = groupByBusiness(campaigns);
+    const performanceByBusiness = groupByBusiness(performance);
+    const usageByBusiness = groupByBusiness(usage);
+    const monitoringByBusiness = groupByBusiness(monitoring);
+    const creativesByBusiness = groupByBusiness(creatives);
+    const imageJobsByBusiness = groupByBusiness(imageJobs);
+    const businessIdsByOwner = new Map<string, string[]>();
+    for (const business of businesses) {
+      const ids = businessIdsByOwner.get(business.owner_id) ?? [];
+      ids.push(business.id);
+      businessIdsByOwner.set(business.owner_id, ids);
+    }
+    const ownerTaskStats = new Map<string, { outstanding: number; averageCredits: number | null; projectedCredits: number | null }>();
+    for (const [ownerId, businessIds] of businessIdsByOwner) {
+      const ownerTasks = businessIds.flatMap((id) => tasksByBusiness.get(id) ?? []);
+      const outstanding = ownerTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
+      const completedWithUsage = ownerTasks.filter((row) => row.status === "completed" && asNumber(row.actual_credits) > 0);
+      const averageCredits = completedWithUsage.length
+        ? completedWithUsage.reduce((total, row) => total + asNumber(row.actual_credits), 0) / completedWithUsage.length
+        : null;
+      ownerTaskStats.set(ownerId, {
+        outstanding: outstanding.length,
+        averageCredits,
+        projectedCredits: outstanding.length === 0 ? 0 : averageCredits === null ? null : Math.ceil(averageCredits * outstanding.length),
+      });
+    }
+    const currentDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const accountByUser = new Map(accounts.map((row) => [row.user_id, row]));
     const activeSubscriptions = subscriptions.filter((row) => row.status === "active" || row.status === "trialing");
     const subscriptionUsers = new Set(activeSubscriptions.map((row) => row.user_id));
@@ -53,7 +92,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       return [row.user_id, typeof plan?.name === "string" ? plan.name : "Paid"] as const;
     }));
     const businessReports = businesses.map((business) => {
-      const businessTasks = tasks.filter((row) => row.business_id === business.id);
+      const businessTasks = tasksByBusiness.get(business.id) ?? [];
       const completed = businessTasks.filter((row) => row.status === "completed").length;
       const failed = businessTasks.filter((row) => row.status === "failed").length;
       const paused = businessTasks.filter((row) => row.status === "paused").length;
@@ -70,22 +109,17 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         ? completedWithProviderCost.reduce((total, row) => total + asNumber(row.provider_cost_usd), 0) / completedWithProviderCost.length
         : null;
       const activeTasks = businessTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
-      // AI credits are owned by the user account, not partitioned by business.
-      // Forecast across all of that owner's businesses to avoid reusing the full balance per business.
-      const ownerBusinessIds = new Set(businesses.filter((row) => row.owner_id === business.owner_id).map((row) => row.id));
-      const ownerTasks = tasks.filter((row) => ownerBusinessIds.has(row.business_id));
-      const ownerOutstandingTasks = ownerTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
-      const completedWithUsage = ownerTasks.filter((row) => row.status === "completed" && asNumber(row.actual_credits) > 0);
-      const averageCompletedTaskCredits = completedWithUsage.length
-        ? completedWithUsage.reduce((total, row) => total + asNumber(row.actual_credits), 0) / completedWithUsage.length
-        : null;
-      const projectedCreditsToFinish = ownerOutstandingTasks.length === 0 ? 0 : averageCompletedTaskCredits === null ? null : Math.ceil(averageCompletedTaskCredits * ownerOutstandingTasks.length);
-      const businessCampaigns = campaigns.filter((row) => row.business_id === business.id);
-      const businessPerformance = performance.filter((row) => row.business_id === business.id);
-      const businessUsage = usage.filter((row) => row.business_id === business.id);
-      const businessMonitoring = monitoring.filter((row) => row.business_id === business.id);
-      const businessCreatives = creatives.filter((row) => row.business_id === business.id);
-      const businessImageJobs = imageJobs.filter((row) => row.business_id === business.id);
+      // AI credits are shared at account level; ownerTaskStats includes all of the owner's businesses.
+      const ownerTaskSummary = ownerTaskStats.get(business.owner_id) ?? { outstanding: 0, averageCredits: null, projectedCredits: null };
+      const averageCompletedTaskCredits = ownerTaskSummary.averageCredits;
+      const projectedCreditsToFinish = ownerTaskSummary.projectedCredits;
+      const ownerOutstandingTasksCount = ownerTaskSummary.outstanding;
+      const businessCampaigns = campaignsByBusiness.get(business.id) ?? [];
+      const businessPerformance = performanceByBusiness.get(business.id) ?? [];
+      const businessUsage = usageByBusiness.get(business.id) ?? [];
+      const businessMonitoring = monitoringByBusiness.get(business.id) ?? [];
+      const businessCreatives = creativesByBusiness.get(business.id) ?? [];
+      const businessImageJobs = imageJobsByBusiness.get(business.id) ?? [];
       const ownerAccount = accountByUser.get(business.owner_id);
       const remainingCredits = ownerAccount
         ? asNumber(ownerAccount.daily_credits_remaining) + asNumber(ownerAccount.subscription_credits) + asNumber(ownerAccount.purchased_credits) - asNumber(ownerAccount.reserved_credits) - asNumber(ownerAccount.debt_credits)
@@ -98,8 +132,8 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         spendMinor: sum(rows, "spend_minor"),
         results: sum(rows, "results"),
       });
-      const current = totals(businessPerformance.filter((row) => row.date >= new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
-      const previous = totals(businessPerformance.filter((row) => row.date < new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)));
+      const current = totals(businessPerformance.filter((row) => row.date >= currentDate));
+      const previous = totals(businessPerformance.filter((row) => row.date < currentDate));
       const resultTypes = [...new Set(businessPerformance.map((row) => String(row.result_type ?? "").trim()).filter(Boolean))];
       const campaignCurrencies = [...new Set(businessCampaigns.map((row) => String(row.currency ?? "").trim()).filter(Boolean))];
       const spendCurrency = campaignCurrencies.length === 1 ? campaignCurrencies[0] : campaignCurrencies.length > 1 ? "MULTIPLE" : null;
@@ -125,7 +159,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         planName: activePlanByUser.get(business.owner_id) ?? null,
         credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
         creditDebt: asNumber(ownerAccount?.debt_credits),
-        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, averageCompletionMinutes, averageProviderCostPerCompletedTaskUsd, completionRate: terminal ? completed / terminal : null, failureRate: terminal ? failed / terminal : null },
+        tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasksCount, averageCompletedTaskCredits, projectedCreditsToFinish, averageCompletionMinutes, averageProviderCostPerCompletedTaskUsd, completionRate: terminal ? completed / terminal : null, failureRate: terminal ? failed / terminal : null },
         campaigns: {
           total: businessCampaigns.length,
           active: businessCampaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length,
@@ -170,7 +204,6 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       : null;
     const accountsAtCreditRisk = new Set(businessReports.filter((row) => row.creditSufficiency === "at_risk").map((row) => row.ownerId)).size;
     const activeCampaigns = campaigns.filter((row) => ["active", "running", "published"].includes(String(row.status).toLowerCase())).length;
-    const currentDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const currentPerformance = performance.filter((row) => row.date >= currentDate);
     const currentTotals = {
       impressions: sum(currentPerformance, "impressions"),
