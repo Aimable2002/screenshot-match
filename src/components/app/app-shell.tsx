@@ -115,19 +115,8 @@ export function AppShell({
                 <Link to={to} onClick={() => setDrawer(false)}><Icon />{label}</Link>
               </Button>
             ))}
-            {adminAccess.data && (
-              <>
-                <Button variant="ghost" className={`side-item ${path === "/admin/insights" ? "active" : ""}`} asChild>
-                  <Link to="/admin/insights" onClick={() => setDrawer(false)}><BarChart3 />Portfolio intelligence</Link>
-                </Button>
-                <Button variant="ghost" className={`side-item ${path === "/admin/packages" ? "active" : ""}`} asChild>
-                  <Link to="/admin/packages" onClick={() => setDrawer(false)}><Wallet />Packages & pricing</Link>
-                </Button>
-                <Button variant="ghost" className={`side-item ${path === "/admin/settings" ? "active" : ""}`} asChild>
-                  <Link to="/admin/settings" onClick={() => setDrawer(false)}><ShieldCheck />Platform settings</Link>
-                </Button>
-              </>
-            )}
+            {adminAccess.data && <Button variant="ghost" className={`side-item ${path.startsWith("/admin") ? "active" : ""}`} asChild><Link to="/admin" onClick={() => setDrawer(false)}><ShieldCheck />Admin console</Link></Button>}
+
             <Button variant="ghost" className="side-item" asChild>
               <Link to="/website"><Globe />Kaliza website<ExternalLink className="ml-auto" /></Link>
             </Button>
