@@ -108,6 +108,8 @@ function AdminInsightsPage() {
             <div className="portfolio-panel-heading"><div><h2>Portfolio signals</h2><p>Business-level campaign trend classification.</p></div><Activity className="h-5 w-5 text-primary" /></div>
             <div className="portfolio-signal"><span className="signal-dot signal-good" /><div><strong>{summary?.improvingBusinesses ?? 0}</strong><span>Businesses improving</span></div></div>
             <div className="portfolio-signal"><span className="signal-dot signal-risk" /><div><strong>{summary?.decliningBusinesses ?? 0}</strong><span>Businesses declining</span></div></div>
+            <div className="portfolio-signal"><span className="signal-dot signal-neutral" /><div><strong>{summary?.stableBusinesses ?? 0}</strong><span>Businesses stable</span></div></div>
+            <div className="portfolio-signal"><span className="signal-dot signal-neutral" /><div><strong>{summary?.mixedBusinesses ?? 0}</strong><span>Mixed campaign trends</span></div></div>
             <div className="portfolio-signal"><span className="signal-dot signal-neutral" /><div><strong>{summary?.insufficientCampaignData ?? 0}</strong><span>Insufficient campaign data</span></div></div>
             <p className="portfolio-footnote">Trend labels compare recent clicks and results with the preceding period. Missing history is not classified as failure.</p>
           </article>
