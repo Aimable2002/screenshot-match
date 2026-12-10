@@ -70,6 +70,7 @@ const allMigrations = [
   "0063_workspace_policy_and_trigger_hardening.sql",
   "0064_workspace_knowledge_memory.sql",
   "0065_scope_workspace_memory_to_item_lifecycle.sql",
+  "0066_conversation_workspace_context.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -140,6 +141,12 @@ describe("operations migration contract", () => {
       "utf8",
     );
     expect(workspaceMemoryLifecycle).toContain("on delete cascade");
+    const conversationContextMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0066_conversation_workspace_context.sql"),
+      "utf8",
+    );
+    expect(conversationContextMigration).toContain("workspace_item_id uuid");
+
 
     const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(independentAgent).toContain("save_workspace_knowledge");
