@@ -1,6 +1,6 @@
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { centralAdvertisingAccountId, runAdvertisingOperation } from "./advertising-provider.server";
 import { notifyKalizaUser } from "./notifications.server";
 
 type AdminClient = ReturnType<typeof getAdminClient>;
@@ -114,13 +114,12 @@ async function analyzeCampaign(input: {
 async function pauseAndVerifyCampaign(campaign: Record<string, unknown>, runId: string) {
   const providerCampaignId = String(campaign["provider_campaign_id"] ?? "");
   if (!providerCampaignId) throw new Error("Campaign has no confirmed Meta campaign ID.");
-  await runMetaTool(
-    "meta_ads_set_campaign_status",
-    { accountId: centralMetaAccountId(), campaignId: providerCampaignId, status: "PAUSED" },
+  await runAdvertisingOperation("campaign.status.set",
+    { accountId: centralAdvertisingAccountId(), campaignId: providerCampaignId, status: "PAUSED" },
     "campaign-monitor:" + runId + ":pause",
   );
-  const verification = await runMetaTool("meta_ads_get_campaign", {
-    accountId: centralMetaAccountId(),
+  const verification = await runAdvertisingOperation("campaign.get", {
+    accountId: centralAdvertisingAccountId(),
     campaignId: providerCampaignId,
   });
   const status = String(

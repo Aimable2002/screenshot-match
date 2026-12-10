@@ -3,6 +3,7 @@ import { ArrowUp, Bot, LoaderCircle, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
+import { IndependentProductionWorkspace } from "./independent-workspace";
 import { supabase } from "@/lib/supabase";
 import { businessesQuery, useActiveBusiness } from "@/lib/business";
 import { getPausedBusinessAgentTask, resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
@@ -12,16 +13,17 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 type Message = { role: "user" | "assistant"; content: string };
 type ConversationRow = { id: string; title: string; updated_at: string };
 const starters = [
-  "Build a clear picture of my business and its current position.",
-  "Research my market, customers and competitors.",
-  "Explore the shared intelligence relevant to my business.",
-  "Identify opportunities and explain what evidence supports them.",
+  "Help me understand a problem or opportunity worth exploring.",
+  "Research a market, industry, customer need or competitor landscape.",
+  "Evaluate an idea and identify the assumptions we should validate.",
+  "Compare possible directions and recommend evidence-based next steps.",
 ];
 
 export function ProductionWorkspace() {
   const qc = useQueryClient();
   const { businesses, active, isLoading: businessesLoading, error: businessesError } = useActiveBusiness();
   const [conversationId, setConversationId] = useState<string | null>(null);
+  const [selectedWorkspaceItemId, setSelectedWorkspaceItemId] = useState<string | null>(() => typeof window === "undefined" ? null : new URLSearchParams(window.location.search).get("workspaceItem"));
   const [messages, setMessages] = useState<Message[]>([]);
   const [draft, setDraft] = useState("");
   const [pendingTaskId, setPendingTaskId] = useState<string | null>(null);
@@ -38,6 +40,17 @@ export function ProductionWorkspace() {
       const { data, error } = await supabase.auth.getUser();
       if (error || !data.user) throw new Error("Your session has expired.");
       return data.user;
+    },
+  });
+  const workspaceItems = useQuery({
+    queryKey: ["kaliza-workspace-items", account.data?.id],
+    enabled: !!account.data,
+    queryFn: async () => {
+      const { data, error } = await supabase.from("workspace_items")
+        .select("id,kind,title,category,description,status,created_at,linked_business_id")
+        .order("updated_at", { ascending: false }).limit(30);
+      if (error) throw new Error("Your ideas and projects could not be loaded.");
+      return data ?? [];
     },
   });
   const artifactConfig = useQuery({
@@ -168,6 +181,7 @@ export function ProductionWorkspace() {
         accessToken: session.session.access_token,
         requestId: crypto.randomUUID(),
         businessId: active.id,
+        ...(selectedWorkspaceItem ? { workspaceItemId: selectedWorkspaceItem.id } : {}),
         conversationId,
         messages: [{ role: "user", content }],
       }});
@@ -244,6 +258,7 @@ export function ProductionWorkspace() {
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
+  const selectedWorkspaceItem = workspaceItems.data?.find((item) => item.id === selectedWorkspaceItemId) ?? null;
   const newConversation = () => { newConversationRequested.current = true; setConversationId(null); setMessages([]); setPendingTaskId(null); setNotice(""); composerRef.current?.focus(); };
   const chooseConversation = (id: string) => { newConversationRequested.current = false; setConversationId(id); setNotice(""); };
   const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase.auth.signOut(); window.location.assign("/login"); };
@@ -261,18 +276,12 @@ export function ProductionWorkspace() {
   }, [account.data]);
   if (businessesLoading || account.isLoading) return <main className="grid min-h-screen place-items-center text-sm text-muted-foreground">Loading your Kaliza workspace…</main>;
   if (businessesError) return <main className="mx-auto max-w-xl p-8"><h1 className="text-xl font-semibold">Your businesses could not be loaded</h1><p className="mt-2 text-sm text-muted-foreground">{businessesError instanceof Error ? businessesError.message : "Please refresh and try again."}</p></main>;
-  if (!businesses.length) return <main className="mx-auto flex min-h-screen max-w-xl flex-col justify-center px-6">
-    <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-2xl bg-primary/10 text-primary"><Bot /></div>
-    <p className="text-sm font-semibold text-primary">Business intelligence</p>
-    <h1 className="mt-2 font-serif text-3xl font-medium tracking-tight">Let's build your business intelligence.</h1>
-    <p className="mt-3 text-sm leading-6 text-muted-foreground">Create your business profile first. Kaliza will use it as context for research, shared insights and better-informed decisions.</p>
-    <Button className="mt-6 w-fit" onClick={() => { window.location.assign("/onboarding"); }}>Set up my business</Button>
-    <button className="mt-5 w-fit text-sm text-muted-foreground underline" onClick={signOut}>Sign out</button>
-  </main>;
+  if (!businesses.length) return <IndependentProductionWorkspace items={workspaceItems.data ?? []} signOut={signOut} firstName={firstName} />;
   const history = <>
     <div className="side-label">Recent conversations</div>
     {(conversations.data ?? []).map((item) => <Button key={item.id} variant="ghost" className={`side-item ${conversationId === item.id ? "active" : ""}`} onClick={() => chooseConversation(item.id)}><span className="truncate">{item.title || "New conversation"}</span></Button>)}
     {!conversations.data?.length && <p className="px-3 py-2 text-xs text-muted-foreground">Your conversations will appear here.</p>}
+    {!!workspaceItems.data?.length && <><div className="side-label mt-4">Ideas & projects</div>{workspaceItems.data.slice(0, 8).map((item) => <div key={item.id} className="px-2 py-1"><button onClick={() => { setSelectedWorkspaceItemId(item.id); window.history.replaceState(window.history.state, "", window.location.pathname + "?workspaceItem=" + encodeURIComponent(item.id)); newConversation(); }} className={`block w-full rounded-md px-2 py-2 text-left hover:bg-muted ${selectedWorkspaceItemId === item.id ? "bg-muted" : ""}`}><p className="truncate text-xs font-medium">{item.title}</p><p className="text-[11px] capitalize text-muted-foreground">{item.kind}{item.category ? " · " + item.category : ""}{item.linked_business_id ? " · linked" : ""}</p></button></div>)}</>}
   </>;
   const busy = send.isPending || !!pendingTaskId || resume.isPending;
   const empty = messages.length === 0;
@@ -280,6 +289,7 @@ export function ProductionWorkspace() {
     title={empty ? undefined : <span className="truncate font-semibold">{active?.name}</span>}
     headerActions={<span className="desktop-only text-sm text-muted-foreground">Good to see you, {firstName}</span>}>
     <div className="workspace-body" >
+      {selectedWorkspaceItem && <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"><div className="min-w-0"><p className="text-xs text-muted-foreground">Working context · {selectedWorkspaceItem.kind}</p><p className="truncate font-medium">{selectedWorkspaceItem.title}</p></div><button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { setSelectedWorkspaceItemId(null); window.history.replaceState(window.history.state, "", window.location.pathname); }}>Clear context</button></div>}
       {empty ? <div className="welcome"><div className="welcome-intro">
         <Mascot />
         <h1>What should we understand about {active?.name ?? "your business"}?</h1>

@@ -63,6 +63,16 @@ const allMigrations = [
   "0056_version_ai_credit_package_pricing.sql",
   "0057_snapshot_subscription_purchase_terms.sql",
   "0058_snapshot_full_subscription_package_terms.sql",
+  "0059_user_workspace_items.sql",
+  "0060_independent_agent_workspaces.sql",
+  "0061_independent_agent_task_events.sql",
+  "0062_agent_task_workspace_context.sql",
+  "0063_workspace_policy_and_trigger_hardening.sql",
+  "0064_workspace_knowledge_memory.sql",
+  "0065_scope_workspace_memory_to_item_lifecycle.sql",
+  "0066_conversation_workspace_context.sql",
+  "0067_service_role_workspace_item_access.sql",
+  "service_role_workspace_item_access.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -81,6 +91,98 @@ const applicationSources = [
 ].map((file) => readFileSync(resolve(process.cwd(), file), "utf8"));
 
 describe("operations migration contract", () => {
+  it("supports independent user workspaces without weakening business ownership", () => {
+    const workspaceMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0060_independent_agent_workspaces.sql"),
+      "utf8",
+    );
+    expect(workspaceMigration).toContain("alter column business_id drop not null");
+    expect(workspaceMigration).toContain("business_id is null and user_id = (select auth.uid())");
+    expect(workspaceMigration).toContain("kaliza_consume_user_rate_limit");
+    expect(workspaceMigration).toContain("kaliza_reserve_ai_credits");
+    expect(workspaceMigration).toContain("coalesce(acct.debt_credits,0) > 0 or available <= 0");
+    expect(workspaceMigration).toContain("p_business_id is not null and not exists");
+    const taskEventsMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0061_independent_agent_task_events.sql"),
+      "utf8",
+    );
+    const contextMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0062_agent_task_workspace_context.sql"),
+      "utf8",
+    );
+    const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
+    expect(taskEventsMigration).toContain("agent_task_events alter column business_id drop not null");
+    expect(contextMigration).toContain("workspace_item_id uuid references public.workspace_items(id)");
+    expect(agent).toContain("runWorkspaceAgentRequest");
+    expect(agent).toContain("processWorkspaceAgentRequest");
+    expect(agent).toContain("kaliza_consume_user_rate_limit");
+    expect(agent).toContain("independent_workspace_agent");
+    expect(worker).toContain('.from("user_rate_limit_events")');
+    const adminFunctions = readFileSync(resolve(process.cwd(), "src/lib/admin.functions.ts"), "utf8");
+    const adminSettings = readFileSync(resolve(process.cwd(), "src/routes/admin.settings.tsx"), "utf8");
+    expect(adminFunctions).toContain("agent_max_requests_per_user_per_hour: z.number()");
+    expect(adminFunctions).toContain("agent_max_concurrent_tasks_per_user: z.number()");
+    expect(adminSettings).toContain("Maximum independent workspace requests per user per hour");
+    expect(adminSettings).toContain("Maximum concurrent independent workspace tasks per user");
+    const hardeningMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0063_workspace_policy_and_trigger_hardening.sql"),
+      "utf8",
+    );
+    expect(hardeningMigration).toContain("security invoker");
+    expect(hardeningMigration).toContain("drop policy if exists \"authenticated_read_all\"");
+    expect(hardeningMigration).toContain("business_id is null and user_id = (select auth.uid())");
+    const workspaceMemoryMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0064_workspace_knowledge_memory.sql"),
+      "utf8",
+    );
+    expect(workspaceMemoryMigration).toContain("create table if not exists public.workspace_knowledge");
+    expect(workspaceMemoryMigration).toContain("owner_id = (select auth.uid())");
+    const serviceRoleCompatibilityMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/service_role_workspace_item_access.sql"),
+      "utf8",
+    );
+    expect(serviceRoleCompatibilityMigration).toContain("grant select, insert, update, delete on public.workspace_items to service_role");
+
+    const workspaceMemoryLifecycle = readFileSync(
+      resolve(process.cwd(), "db/migrations/0065_scope_workspace_memory_to_item_lifecycle.sql"),
+      "utf8",
+    );
+    expect(workspaceMemoryLifecycle).toContain("on delete cascade");
+    const conversationContextMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0066_conversation_workspace_context.sql"),
+      "utf8",
+    );
+    expect(conversationContextMigration).toContain("workspace_item_id uuid");
+    const workspaceServiceAccess = readFileSync(
+      resolve(process.cwd(), "db/migrations/0067_service_role_workspace_item_access.sql"),
+      "utf8",
+    );
+    expect(workspaceServiceAccess).toContain("grant select, insert, update, delete on public.workspace_items to service_role");
+
+
+    const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    const independentWorkspaceUi = readFileSync(resolve(process.cwd(), "src/features/agent/independent-workspace.tsx"), "utf8");
+    expect(independentAgent).toContain("getWorkspaceAgentTaskStatus");
+    expect(independentAgent).toContain('error_code: insufficient ? "insufficient_credits" : "credit_reservation"');
+    expect(independentWorkspaceUi).toContain('errorCode === "insufficient_credits"');
+    expect(independentWorkspaceUi).toContain("getWorkspaceAgentTaskStatus");
+    expect(independentWorkspaceUi).not.toContain('.from("agent_tasks").select');
+    expect(independentWorkspaceUi).toContain("latestConversationTask");
+    expect(independentAgent).toContain("save_workspace_knowledge");
+    expect(independentAgent).toContain("Private long-term workspace memory");
+    expect(independentAgent).toContain("workspace_memory_saved");
+    expect(independentAgent).toContain("PRIVATE IDEA/PROJECT MEMORY");
+    expect(independentAgent).toContain("setWorkspaceConversationContext");
+
+    expect(independentAgent).toContain('if (existingTask.status === "completed" || existingTask.status === "needs_attention")');
+    expect(independentAgent).toContain('name: "research_external_market"');
+    expect(independentAgent).toContain('name: "save_workspace_knowledge"');
+    expect(independentAgent.match(/messages\.push\(\{ role: "assistant", content: content \|\| null, tool_calls: \[call\] \}\);/g)).toHaveLength(1);
+    expect(worker).toContain('payload.businessId');
+
+  });
+
   it("has balanced PostgreSQL dollar-quoted function bodies", () => {
     expect((migration.match(/\$\$/g) ?? []).length % 2).toBe(0);
     expect(migration).not.toMatch(/end\s+\$;/);
@@ -312,10 +414,10 @@ describe("operations migration contract", () => {
     expect(draftMigration).toContain("grant select, insert, update, delete");
     expect(onboarding).toContain('.from("business_onboarding_drafts")');
     expect(onboarding).toContain("onConflict: \"user_id\"");
-    expect(onboarding).toContain("Restoring your business setup");
+    expect(onboarding).toContain("Restoring your workspace setup");
     expect(onboarding).toContain("setDraftSaveState");
     expect(onboarding).toContain("toMinorUnits(Number(values.initial_budget), currencyPrecision)");
-    expect(onboarding).toContain("Your AI growth manager will then ask relevant follow-up questions one at a time");
+    expect(onboarding).toContain("Start with an idea, project or business");
     expect(onboarding).toContain("initial_budget_currency: budget === null ? null : currency");
     expect(allMigrations).toContain("add column if not exists initial_budget_currency text");
     const agentPage = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
@@ -354,9 +456,11 @@ describe("operations migration contract", () => {
       resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
       "utf8",
     );
-    expect(maintenance).toContain('.select("id,request_id,active_rate_limit_request_id")');
+    expect(maintenance).toContain('.select("id,request_id,business_id,active_rate_limit_request_id")');
     expect(maintenance).toContain("task.active_rate_limit_request_id ?? task.request_id");
-    expect(maintenance).toContain('.in("request_id", staleRequestIds)');
+    expect(maintenance).toContain('.in("request_id", staleBusinessRequestIds)');
+    expect(maintenance).toContain('.in("request_id", staleWorkspaceRequestIds)');
+    expect(maintenance).toContain('.from("user_rate_limit_events")');
     expect(maintenance).not.toContain('.in("request_id", staleTaskIds)');
   });
 

@@ -5,12 +5,12 @@ import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
-  centralMetaAccountId,
-  centralMetaPageId,
-  isSuperclerkOutcomeUnknown,
-  runMetaTool,
-  SuperclerkRunError,
-} from "./superclerk.server";
+  centralAdvertisingAccountId,
+  centralAdvertisingPageId,
+  isAdvertisingOutcomeUnknown,
+  runAdvertisingOperation,
+  AdvertisingProviderError,
+} from "./advertising-provider.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
 
@@ -180,12 +180,12 @@ export async function executeMetaTrafficCampaign(
       "This special-ad category requires its dedicated Meta compliance workflow. The standard traffic builder cannot safely launch it.",
     );
 
-  const accountId = centralMetaAccountId();
-  const pageId = centralMetaPageId();
+  const accountId = centralAdvertisingAccountId();
+  const pageId = centralAdvertisingPageId();
   const durationDays = Number(config.campaign_default_duration_days);
   if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90)
     throw new Error("Campaign duration policy is invalid.");
-  const accountResult = await runMetaTool("meta_ads_get_account", { accountId });
+  const accountResult = await runAdvertisingOperation("account.get", { accountId });
   const accountOuter = accountResult as Record<string, unknown>;
   const account = (
     accountOuter["resource"] && typeof accountOuter["resource"] === "object"
@@ -267,8 +267,7 @@ export async function executeMetaTrafficCampaign(
   const startedAt = new Date(Date.now() + 60_000);
   const endsAt = new Date(startedAt.getTime() + durationDays * 24 * 60 * 60 * 1000);
   try {
-    const campaignOutput = await runMetaTool(
-      "meta_ads_create_campaign",
+    const campaignOutput = await runAdvertisingOperation("campaign.create",
       {
         accountId,
         name: providerCampaignName,
@@ -282,7 +281,7 @@ export async function executeMetaTrafficCampaign(
     );
     created.campaignId = resourceId(campaignOutput) ?? undefined;
     if (!created.campaignId)
-      throw new SuperclerkRunError(
+      throw new AdvertisingProviderError(
         "outcome_unknown",
         "Meta accepted the campaign creation request but did not return its ID. The reservation remains held for reconciliation.",
       );
@@ -297,8 +296,7 @@ export async function executeMetaTrafficCampaign(
     if (persistCampaignError)
       throw new Error("Meta created the campaign but Kaliza could not persist its ID.");
 
-    const adSetOutput = await runMetaTool(
-      "meta_ads_create_ad_set",
+    const adSetOutput = await runAdvertisingOperation("adset.create",
       {
         accountId,
         campaignId: created.campaignId,
@@ -328,8 +326,7 @@ export async function executeMetaTrafficCampaign(
     if (persistAdSetError)
       throw new Error("Meta created the ad set but Kaliza could not persist its reference.");
 
-    const creativeOutput = await runMetaTool(
-      "meta_ads_create_ad_creative",
+    const creativeOutput = await runAdvertisingOperation("creative.create",
       {
         accountId,
         name: `${data.name} creative`,
@@ -355,8 +352,7 @@ export async function executeMetaTrafficCampaign(
     if (persistCreativeError)
       throw new Error("Meta created the creative but Kaliza could not persist its reference.");
 
-    const adOutput = await runMetaTool(
-      "meta_ads_create_ad",
+    const adOutput = await runAdvertisingOperation("ad.create",
       {
         accountId,
         adSetId: created.adSetId,
@@ -375,18 +371,15 @@ export async function executeMetaTrafficCampaign(
     if (persistAdError)
       throw new Error("Meta created the ad but Kaliza could not persist its reference.");
 
-    await runMetaTool(
-      "meta_ads_set_ad_status",
+    await runAdvertisingOperation("ad.status.set",
       { accountId, adId: created.adId, status: "ACTIVE" },
       `campaign:${campaignId}:activate-ad`,
     );
-    await runMetaTool(
-      "meta_ads_set_ad_set_status",
+    await runAdvertisingOperation("adset.status.set",
       { accountId, adSetId: created.adSetId, status: "ACTIVE" },
       `campaign:${campaignId}:activate-ad-set`,
     );
-    await runMetaTool(
-      "meta_ads_set_campaign_status",
+    await runAdvertisingOperation("campaign.status.set",
       { accountId, campaignId: created.campaignId, status: "ACTIVE" },
       `campaign:${campaignId}:activate-campaign`,
     );
@@ -411,8 +404,7 @@ export async function executeMetaTrafficCampaign(
       })
       .eq("id", campaignId);
     if (updateError) {
-      await runMetaTool(
-        "meta_ads_set_campaign_status",
+      await runAdvertisingOperation("campaign.status.set",
         { accountId, campaignId: created.campaignId, status: "PAUSED" },
         `campaign:${campaignId}:finalize-rollback`,
       ).catch(() => undefined);
@@ -439,7 +431,7 @@ export async function executeMetaTrafficCampaign(
       status: "active",
     };
   } catch (error) {
-    if (isSuperclerkOutcomeUnknown(error) && !created.campaignId) {
+    if (isAdvertisingOutcomeUnknown(error) && !created.campaignId) {
       const reconciliationData = {
         ...created,
         providerOutcomeUnknown: true,
@@ -474,8 +466,7 @@ export async function executeMetaTrafficCampaign(
     let providerPauseConfirmed = !created.campaignId;
     if (created.campaignId) {
       try {
-        await runMetaTool(
-          "meta_ads_set_campaign_status",
+        await runAdvertisingOperation("campaign.status.set",
           { accountId, campaignId: created.campaignId, status: "PAUSED" },
           `campaign:${campaignId}:rollback-pause`,
         );
@@ -490,14 +481,12 @@ export async function executeMetaTrafficCampaign(
       }
     }
     if (created.adSetId)
-      await runMetaTool(
-        "meta_ads_set_ad_set_status",
+      await runAdvertisingOperation("adset.status.set",
         { accountId, adSetId: created.adSetId, status: "PAUSED" },
         `campaign:${campaignId}:rollback-ad-set`,
       ).catch(() => undefined);
     if (created.adId)
-      await runMetaTool(
-        "meta_ads_set_ad_status",
+      await runAdvertisingOperation("ad.status.set",
         { accountId, adId: created.adId, status: "PAUSED" },
         `campaign:${campaignId}:rollback-ad`,
       ).catch(() => undefined);
@@ -611,10 +600,9 @@ export const pauseMetaCampaign = createServerFn({ method: "POST" })
     if (!business) throw new Error("Business access denied.");
     if (!campaign.provider_campaign_id) throw new Error("Campaign has no confirmed Meta ID.");
     if (campaign.status === "paused") return { ok: true as const, status: "paused" };
-    await runMetaTool(
-      "meta_ads_set_campaign_status",
+    await runAdvertisingOperation("campaign.status.set",
       {
-        accountId: centralMetaAccountId(),
+        accountId: centralAdvertisingAccountId(),
         campaignId: campaign.provider_campaign_id,
         status: "PAUSED",
       },
@@ -681,8 +669,8 @@ export async function syncMetaCampaignInsightsForBusiness(
   const allRows: Record<string, unknown>[] = [];
   let after: string | undefined;
   for (let page = 0; page < 5; page++) {
-    const output = await runMetaTool("meta_ads_get_insights", {
-      accountId: centralMetaAccountId(),
+    const output = await runAdvertisingOperation("campaign.insights.get", {
+      accountId: centralAdvertisingAccountId(),
       query: {
         level: "campaign",
         fields: [
@@ -775,10 +763,9 @@ export async function syncMetaCampaignInsightsForBusiness(
       typeof providerData["endsAt"] === "string" ? new Date(providerData["endsAt"]) : null;
     if (endsAt && Number.isFinite(endsAt.getTime()) && endsAt.getTime() <= Date.now()) {
       try {
-        await runMetaTool(
-          "meta_ads_set_campaign_status",
+        await runAdvertisingOperation("campaign.status.set",
           {
-            accountId: centralMetaAccountId(),
+            accountId: centralAdvertisingAccountId(),
             campaignId: campaign.provider_campaign_id,
             status: "PAUSED",
           },
@@ -871,8 +858,8 @@ export async function syncAllMetaCampaignInsights(admin: ReturnType<typeof getAd
   let after: string | undefined;
   if (dueCampaigns.length) {
     for (let page = 0; page < 5; page++) {
-      const output = await runMetaTool("meta_ads_get_insights", {
-        accountId: centralMetaAccountId(),
+      const output = await runAdvertisingOperation("campaign.insights.get", {
+        accountId: centralAdvertisingAccountId(),
         query: {
           level: "campaign",
           fields: [
@@ -964,10 +951,9 @@ export async function syncAllMetaCampaignInsights(admin: ReturnType<typeof getAd
       typeof providerData["endsAt"] === "string" ? new Date(providerData["endsAt"]) : null;
     if (endsAt && Number.isFinite(endsAt.getTime()) && endsAt.getTime() <= Date.now()) {
       try {
-        await runMetaTool(
-          "meta_ads_set_campaign_status",
+        await runAdvertisingOperation("campaign.status.set",
           {
-            accountId: centralMetaAccountId(),
+            accountId: centralAdvertisingAccountId(),
             campaignId: campaign.provider_campaign_id,
             status: "PAUSED",
           },
@@ -1229,10 +1215,9 @@ export async function applyCampaignOptimizationPolicies(admin: ReturnType<typeof
         ":" +
         String(campaign.updated_at ?? today);
       try {
-        await runMetaTool(
-          "meta_ads_set_campaign_status",
+        await runAdvertisingOperation("campaign.status.set",
           {
-            accountId: centralMetaAccountId(),
+            accountId: centralAdvertisingAccountId(),
             campaignId: campaign.provider_campaign_id,
             status: "PAUSED",
           },
@@ -1363,10 +1348,9 @@ export const resumeTrafficCampaign = createServerFn({ method: "POST" })
       throw new Error(reserveError.message || "Remaining campaign budget could not be reserved.");
     let providerResumed = false;
     try {
-      await runMetaTool(
-        "meta_ads_set_campaign_status",
+      await runAdvertisingOperation("campaign.status.set",
         {
-          accountId: centralMetaAccountId(),
+          accountId: centralAdvertisingAccountId(),
           campaignId: campaign.provider_campaign_id,
           status: "ACTIVE",
         },
@@ -1399,10 +1383,9 @@ export const resumeTrafficCampaign = createServerFn({ method: "POST" })
     } catch (error) {
       if (providerResumed) {
         try {
-          await runMetaTool(
-            "meta_ads_set_campaign_status",
+          await runAdvertisingOperation("campaign.status.set",
             {
-              accountId: centralMetaAccountId(),
+              accountId: centralAdvertisingAccountId(),
               campaignId: campaign.provider_campaign_id,
               status: "PAUSED",
             },
@@ -1462,7 +1445,7 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
       ].includes(String(campaign.pause_reason ?? ""))
     )
       throw new Error("This campaign does not require reconciliation.");
-    const accountId = centralMetaAccountId();
+    const accountId = centralAdvertisingAccountId();
     const providerData = (
       campaign.provider_data && typeof campaign.provider_data === "object"
         ? campaign.provider_data
@@ -1477,7 +1460,7 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
     );
     try {
       if (!providerCampaignId) {
-        const listed = await runMetaTool("meta_ads_list_campaigns", { accountId, limit: 100 });
+        const listed = await runAdvertisingOperation("campaigns.list", { accountId, limit: 100 });
         const match = findNamedCampaign(listed, providerCampaignName);
         providerCampaignId = match ? resourceId(match) : null;
         if (!providerCampaignId) {
@@ -1503,23 +1486,20 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
       const adSetId = typeof providerData["adSetId"] === "string" ? providerData["adSetId"] : null;
       const adId = typeof providerData["adId"] === "string" ? providerData["adId"] : null;
       if (adId)
-        await runMetaTool(
-          "meta_ads_set_ad_status",
+        await runAdvertisingOperation("ad.status.set",
           { accountId, adId, status: "PAUSED" },
           `campaign:${campaign.id}:admin-reconcile-ad`,
         ).catch(() => undefined);
       if (adSetId)
-        await runMetaTool(
-          "meta_ads_set_ad_set_status",
+        await runAdvertisingOperation("adset.status.set",
           { accountId, adSetId, status: "PAUSED" },
           `campaign:${campaign.id}:admin-reconcile-ad-set`,
         ).catch(() => undefined);
-      await runMetaTool(
-        "meta_ads_set_campaign_status",
+      await runAdvertisingOperation("campaign.status.set",
         { accountId, campaignId: providerCampaignId, status: "PAUSED" },
         `campaign:${campaign.id}:admin-reconcile-campaign`,
       );
-      const verification = await runMetaTool("meta_ads_get_campaign", {
+      const verification = await runAdvertisingOperation("campaign.get", {
         accountId,
         campaignId: providerCampaignId,
       });
@@ -1750,10 +1730,9 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
         try {
           if (!campaign.provider_campaign_id)
             throw new Error("An active campaign has no confirmed Meta campaign ID.");
-          await runMetaTool(
-            "meta_ads_set_campaign_status",
+          await runAdvertisingOperation("campaign.status.set",
             {
-              accountId: centralMetaAccountId(),
+              accountId: centralAdvertisingAccountId(),
               campaignId: campaign.provider_campaign_id,
               status: "PAUSED",
             },
@@ -1933,10 +1912,9 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
       available -= remainingBudget;
 
       try {
-        await runMetaTool(
-          "meta_ads_set_campaign_status",
+        await runAdvertisingOperation("campaign.status.set",
           {
-            accountId: centralMetaAccountId(),
+            accountId: centralAdvertisingAccountId(),
             campaignId: campaign.provider_campaign_id,
             status: "ACTIVE",
           },
@@ -1970,10 +1948,9 @@ export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof get
       } catch (error) {
         let providerPauseConfirmed = false;
         try {
-          await runMetaTool(
-            "meta_ads_set_campaign_status",
+          await runAdvertisingOperation("campaign.status.set",
             {
-              accountId: centralMetaAccountId(),
+              accountId: centralAdvertisingAccountId(),
               campaignId: campaign.provider_campaign_id,
               status: "PAUSED",
             },

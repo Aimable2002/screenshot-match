@@ -210,6 +210,8 @@ const platformConfigSchema = tokenSchema.extend({
   agent_max_conversation_messages: z.number().int().min(5).max(100),
   agent_max_requests_per_business_per_hour: z.number().int().min(1).max(1000),
   agent_max_concurrent_tasks_per_business: z.number().int().min(1).max(50),
+  agent_max_requests_per_user_per_hour: z.number().int().min(1).max(1000),
+  agent_max_concurrent_tasks_per_user: z.number().int().min(1).max(50),
   business_artifact_max_size_bytes: z.number().int().min(1048576).max(20971520),
   business_artifact_max_text_chars: z.number().int().min(1000).max(250000),
   business_artifact_embedding_max_chars: z.number().int().min(1000).max(50000),

@@ -56,7 +56,7 @@ export function AppShell({
   const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase.auth.signOut(); window.location.assign("/login"); };
 
   const nav = [
-    { to: "/", label: "Intelligence workspace", icon: MessageSquare },
+    { to: "/", label: "Your workspace", icon: MessageSquare },
     { to: "/wallet", label: "Advertising funds", icon: Wallet },
     { to: "/campaign-monitoring", label: "Campaign learning", icon: BarChart3 },
     { to: "/billing", label: "Plan & AI billing", icon: Receipt },
@@ -75,7 +75,7 @@ export function AppShell({
               <X />
             </Button>
           </div>
-          <div className="brand-caption">Business intelligence for growth</div>
+          <div className="brand-caption">Intelligence for ideas, projects and businesses</div>
           {onNewConversation ? (
             <Button className="side-new" onClick={() => { onNewConversation(); setDrawer(false); }}>
               <Plus size={16} /> New conversation
@@ -94,7 +94,7 @@ export function AppShell({
                 <span className="business-icon"><Store size={16} /></span>
                 <span className="min-w-0 text-left">
                   <strong className="block truncate text-[13px] font-semibold">{active?.name ?? "No business yet"}</strong>
-                  <span className="mt-0.5 block text-xs text-muted-foreground">Your business workspace</span>
+                  <span className="mt-0.5 block text-xs text-muted-foreground">Your workspace</span>
                 </span>
                 <ChevronsUpDown className="ml-auto text-muted-foreground" />
               </Button>

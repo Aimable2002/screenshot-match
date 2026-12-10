@@ -80,6 +80,8 @@ type Config = {
   agent_max_conversation_messages: number;
   agent_max_requests_per_business_per_hour: number;
   agent_max_concurrent_tasks_per_business: number;
+  agent_max_requests_per_user_per_hour: number;
+  agent_max_concurrent_tasks_per_user: number;
   business_artifact_max_size_bytes: number;
   business_artifact_max_text_chars: number;
   business_artifact_embedding_max_chars: number;
@@ -471,6 +473,8 @@ function AdminPage() {
   const [maxConversationMessages, setMaxConversationMessages] = useState("20");
   const [maxAgentRequestsPerHour, setMaxAgentRequestsPerHour] = useState("30");
   const [maxConcurrentAgentTasks, setMaxConcurrentAgentTasks] = useState("3");
+  const [maxWorkspaceRequestsPerHour, setMaxWorkspaceRequestsPerHour] = useState("30");
+  const [maxConcurrentWorkspaceTasks, setMaxConcurrentWorkspaceTasks] = useState("3");
   const [maxArtifactSize, setMaxArtifactSize] = useState(String(20 * 1024 * 1024));
   const [artifactTextChars, setArtifactTextChars] = useState("250000");
   const [artifactEmbeddingChars, setArtifactEmbeddingChars] = useState("30000");
@@ -517,6 +521,8 @@ function AdminPage() {
     setMaxConversationMessages(String(c.agent_max_conversation_messages));
     setMaxAgentRequestsPerHour(String(c.agent_max_requests_per_business_per_hour));
     setMaxConcurrentAgentTasks(String(c.agent_max_concurrent_tasks_per_business));
+    setMaxWorkspaceRequestsPerHour(String(c.agent_max_requests_per_user_per_hour ?? 30));
+    setMaxConcurrentWorkspaceTasks(String(c.agent_max_concurrent_tasks_per_user ?? 3));
     setMaxArtifactSize(String(c.business_artifact_max_size_bytes));
     setArtifactTextChars(String(c.business_artifact_max_text_chars));
     setArtifactEmbeddingChars(String(c.business_artifact_embedding_max_chars));
@@ -591,6 +597,8 @@ function AdminPage() {
         messages = Number(maxConversationMessages),
         agentRequests = Number(maxAgentRequestsPerHour),
         agentConcurrent = Number(maxConcurrentAgentTasks),
+        workspaceAgentRequests = Number(maxWorkspaceRequestsPerHour),
+        workspaceAgentConcurrent = Number(maxConcurrentWorkspaceTasks),
         artifactSize = Number(maxArtifactSize),
         artifactText = Number(artifactTextChars),
         artifactEmbedding = Number(artifactEmbeddingChars),
@@ -765,6 +773,8 @@ function AdminPage() {
           agent_max_conversation_messages: messages,
           agent_max_requests_per_business_per_hour: agentRequests,
           agent_max_concurrent_tasks_per_business: agentConcurrent,
+          agent_max_requests_per_user_per_hour: workspaceAgentRequests,
+          agent_max_concurrent_tasks_per_user: workspaceAgentConcurrent,
           business_artifact_max_size_bytes: artifactSize,
           business_artifact_max_text_chars: artifactText,
           business_artifact_embedding_max_chars: artifactEmbedding,
@@ -1097,6 +1107,14 @@ function AdminPage() {
               <div className="space-y-2">
                 <Label htmlFor="agent-concurrent">Maximum concurrent agent tasks per business</Label>
                 <Input id="agent-concurrent" type="number" min="1" max="50" value={maxConcurrentAgentTasks} onChange={(e) => setMaxConcurrentAgentTasks(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="workspace-agent-requests-hour">Maximum independent workspace requests per user per hour</Label>
+                <Input id="workspace-agent-requests-hour" type="number" min="1" max="1000" value={maxWorkspaceRequestsPerHour} onChange={(e) => setMaxWorkspaceRequestsPerHour(e.target.value)} />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="workspace-agent-concurrent">Maximum concurrent independent workspace tasks per user</Label>
+                <Input id="workspace-agent-concurrent" type="number" min="1" max="50" value={maxConcurrentWorkspaceTasks} onChange={(e) => setMaxConcurrentWorkspaceTasks(e.target.value)} />
               </div>
               <div className="space-y-2">
                 <Label htmlFor="artifact-size">Maximum artifact size (MB)</Label>

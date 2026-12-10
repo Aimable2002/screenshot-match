@@ -33,7 +33,8 @@ const messageSchema = z.object({
 const agentSchema = z.object({
   accessToken: z.string().min(20),
   requestId: z.string().uuid(),
-  businessId: z.string().uuid(),
+  businessId: z.string().uuid().optional(),
+  workspaceItemId: z.string().uuid().nullable().optional(),
   conversationId: z.string().uuid().nullable().optional(),
   rateLimitRequestId: z.string().uuid().optional(),
   messages: z.array(messageSchema).min(1).max(16),
@@ -154,7 +155,7 @@ const recordGrowthOutcomeSchema = z.object({
 });
 const pauseSchema = z.object({ campaignId: z.string().uuid() });
 const externalResearchSchema = z.object({
-  researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"]),
+  researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan", "market_overview", "problem_discovery", "idea_validation", "industry_analysis", "customer_needs", "feasibility_assessment"]),
   topic: z.string().trim().min(4).max(500),
   location: z.string().trim().max(200).optional(),
   competitors: z.array(z.string().trim().min(1).max(120)).optional(),
@@ -233,11 +234,11 @@ const agentTools = [
     type: "function",
     function: {
       name: "research_external_market",
-      description: "Research current external evidence for marketing decisions: competitor offers and positioning, market trends, customer discussions and pain points, demand signals, pricing comparisons, and growth opportunities. Use whenever the answer depends on current external facts or competitor/customer/market evidence. Return findings with source URLs and dates; separate verified evidence from interpretation and hypotheses. Do not use for routine questions answerable from the business workspace alone.",
+      description: "Research external evidence for ideas, projects, markets and businesses: industry conditions, problems and unmet needs, customer voice, competitors, demand, pricing, feasibility and opportunities. Use whenever a decision depends on current external evidence. Return source URLs and dates; separate verified evidence, interpretation and hypotheses. Never present search interest as proof of demand or willingness to pay.",
       parameters: {
         type: "object",
         properties: {
-          researchType: { type: "string", enum: ["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"] },
+          researchType: { type: "string", enum: ["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan", "market_overview", "problem_discovery", "idea_validation", "industry_analysis", "customer_needs", "feasibility_assessment"] },
           topic: { type: "string", minLength: 4, maxLength: 500 },
           location: { type: "string", maxLength: 200 },
           competitors: { type: "array", items: { type: "string", maxLength: 120 } },
@@ -525,6 +526,8 @@ async function openRouterCompletion(
   key: string,
   messages: Record<string, unknown>[],
   tools: boolean,
+  toolSet?: unknown[],
+  parallelToolCalls = true,
 ): Promise<Completion> {
   let response: Response;
   try {
@@ -541,7 +544,7 @@ async function openRouterCompletion(
         messages,
         temperature: 0.3,
         usage: { include: true },
-        ...(tools ? { tools: agentTools, tool_choice: "auto" } : { tool_choice: "none" }),
+        ...(tools ? { tools: toolSet ?? agentTools, tool_choice: "auto", parallel_tool_calls: parallelToolCalls } : { tool_choice: "none" }),
       }),
       signal: AbortSignal.timeout(45000),
     });
@@ -663,6 +666,7 @@ function completionUsage(payload: Completion) {
 }
 
 async function settleAgentReservation(input: {
+  taskType?: string;
   admin: ReturnType<typeof getAdminClient>;
   reservationId: string;
   providerCost: number;
@@ -686,7 +690,7 @@ async function settleAgentReservation(input: {
     p_output_tokens: input.outputTokens,
     p_provider_cost_usd: input.providerCost,
     p_retail_value_usd: retailValue,
-    p_task_type: "business_agent",
+    p_task_type: input.taskType ?? "business_agent",
     p_metadata: { usage_components: input.usageDetails },
   });
   return {
@@ -709,6 +713,7 @@ async function executeAgentTool(input: {
   currency: string;
   embeddingModel: string;
   idempotencyKey: string;
+  workspaceItemId?: string;
 }): Promise<Record<string, unknown>> {
   const {
     name,
@@ -722,24 +727,31 @@ async function executeAgentTool(input: {
     currency,
     embeddingModel,
     idempotencyKey,
+    workspaceItemId,
   } = input;
   if (name === "research_external_market") {
     const parsed = externalResearchSchema.parse(args);
-    const { data: businessContext } = await admin.from("businesses")
-      .select("name,business_type,description,location,website,products,pricing,target_customers,goals")
-      .eq("id", businessId).eq("owner_id", userId).maybeSingle();
+    const [{ data: businessContext }, { data: workspaceContext }] = await Promise.all([
+      admin.from("businesses")
+        .select("name,business_type,description,location,website,products,pricing,target_customers,goals")
+        .eq("id", businessId).eq("owner_id", userId).maybeSingle(),
+      workspaceItemId
+        ? admin.from("workspace_items").select("kind,title,category,description").eq("id", workspaceItemId).eq("owner_id", userId).maybeSingle()
+        : Promise.resolve({ data: null }),
+    ]);
     const prompt = [
-      "You are Kaliza's external marketing research analyst. Use web search for evidence. Current date: " + new Date().toISOString().slice(0, 10) + ".",
+      "You are Kaliza's independent market and opportunity research analyst. Use web search for evidence. Current date: " + new Date().toISOString().slice(0, 10) + ".",
       "Research type: " + parsed.researchType,
       "Research question: " + parsed.topic,
       "Business context: " + JSON.stringify(businessContext ?? {}),
-      "Geography: " + (parsed.location || businessContext?.location || "Use the business location if known; otherwise state what geography can be verified."),
+      "Separate idea/project context: " + JSON.stringify(workspaceContext ?? {}),
+      "Geography: " + (parsed.location || businessContext?.location || "Use geography supplied in the research question; otherwise state what geography can be verified."),
       "Named competitors: " + ((parsed.competitors ?? []).join(", ") || "Identify relevant competitors; do not invent names."),
       "Timeframe: " + parsed.timeframe,
-      "Decision objective: " + (parsed.objective || "Improve marketing strategy and creative decisions."),
+      "Decision objective: " + (parsed.objective || "Help the user understand the topic, evaluate options and make an evidence-informed decision."),
       "Source preference: " + parsed.sourcePreference,
       "Research method: Search multiple distinct queries where useful. Prefer primary sources for company facts and pricing, credible industry sources for market data, and public customer discussions/reviews for customer voice. Check dates, distinguish current from historical evidence, and cross-check important claims.",
-      "Required output: executive summary; key findings; competitor comparison where relevant; customer pain points, demand signals or price/offer evidence where relevant; implications for this business; three practical marketing actions or experiments; limitations and unanswered questions; sources with title, publisher/domain, publication date when available, and direct URL.",
+      "Required output: executive summary; scope and assumptions; key findings; market or industry structure where relevant; customer problems and unmet needs; competitor or alternative comparison where relevant; demand and feasibility signals; pricing or business-model evidence where relevant; implications for the user's idea, project or business; practical next steps or validation experiments; limitations and unanswered questions; sources with title, publisher/domain, publication date when available, and direct URL.",
       "Evidence rules: Cite factual claims. Label VERIFIED EVIDENCE, INTERPRETATION and HYPOTHESIS. Include date and geography for time-sensitive evidence. Never invent statistics, quotes, prices, sources or dates. State when evidence is weak. Search interest does not prove willingness to pay.",
     ].join("\n\n");
     return await openRouterResearch({ key: requiredEnv("OPENROUTER_API_KEY"), prompt });
@@ -1146,6 +1158,393 @@ async function dispatchAgentTask(payload: AgentRequest) {
     throw new Error("The agent background task could not be queued (" + response.status + ").");
 }
 
+
+
+// Independent user workspaces intentionally share the durable conversation, task,
+// reservation and settlement infrastructure without inventing a business record.
+const workspaceResearchTools = [{
+  type: "function",
+  function: {
+    name: "research_external_market",
+    description: "Research current external evidence for ideas, projects, problems, markets, customer needs, competitors, demand, pricing and feasibility. Cite direct source URLs and dates. Separate verified evidence, interpretation and hypotheses.",
+    parameters: {
+      type: "object",
+      properties: {
+        researchType: { type: "string", enum: ["competitor_analysis","market_trends","customer_voice","demand_validation","pricing_offers","opportunity_scan","market_overview","problem_discovery","idea_validation","industry_analysis","customer_needs","feasibility_assessment"] },
+        topic: { type: "string", minLength: 4, maxLength: 500 },
+        location: { type: "string", maxLength: 200 },
+        competitors: { type: "array", items: { type: "string", maxLength: 120 } },
+        timeframe: { type: "string", enum: ["last_30_days","last_90_days","last_year","current"] },
+        objective: { type: "string", maxLength: 1000 },
+        sourcePreference: { type: "string", enum: ["balanced","official_sources","community_sources"] }
+      },
+      required: ["researchType","topic"],
+      additionalProperties: false
+    }
+  }},
+  {
+    type: "function",
+    function: {
+      name: "save_workspace_knowledge",
+      description: "Save a durable private fact, goal, constraint, decision or assumption explicitly stated by the user. Use only when it will materially help future work. Never store guesses as confirmed facts or save sensitive personal information.",
+      parameters: {
+        type: "object",
+        properties: {
+          category: { type: "string", minLength: 1, maxLength: 80 },
+          key: { type: "string", minLength: 1, maxLength: 160 },
+          value: {},
+          factStatus: { type: "string", enum: ["confirmed","assumption","needs_confirmation"] },
+          confidence: { type: "number", minimum: 0, maximum: 1 }
+        },
+        required: ["category","key","value","factStatus"],
+        additionalProperties: false
+      }
+    }
+}
+];
+
+const workspaceKnowledgeSchema = z.object({
+  category: z.string().trim().min(1).max(80),
+  key: z.string().trim().min(1).max(160),
+  value: z.unknown(),
+  factStatus: z.enum(["confirmed","assumption","needs_confirmation"]),
+  confidence: z.number().min(0).max(1).optional(),
+});
+
+async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }, admin: ReturnType<typeof getAdminClient>) {
+  const [{ data: config }, { data: workspaceItem }] = await Promise.all([
+    admin.from("platform_config")
+      .select("agent_enabled,agent_max_requests_per_user_per_hour,agent_max_concurrent_tasks_per_user")
+      .eq("id", true).single(),
+    data.workspaceItemId
+      ? admin.from("workspace_items").select("id").eq("id", data.workspaceItemId).eq("owner_id", user.id).maybeSingle()
+      : Promise.resolve({ data: null }),
+  ]);
+  if (!config?.agent_enabled) return { ok: false as const, code: "disabled" as const, message: "The agent is currently disabled by an administrator." };
+  if (data.workspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+  const latest = [...data.messages].reverse().find((message) => message.role === "user");
+  if (!latest) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
+
+  const { data: existingTask } = await admin.from("agent_tasks")
+    .select("id,status,result_text,conversation_id")
+    .is("business_id", null).eq("user_id", user.id).eq("request_id", data.requestId).maybeSingle();
+  if (existingTask) {
+    if (["completed","needs_attention"].includes(existingTask.status) && existingTask.result_text)
+      return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: existingTask.status, reply: existingTask.result_text, creditsUsed: 0, replayed: true };
+    if (existingTask.status === "completed" || existingTask.status === "needs_attention")
+      return { ok: false as const, code: "needs_attention" as const, conversationId: existingTask.conversation_id, message: "This task needs administrator reconciliation before it can be retried. Start a new conversation message to continue." };
+    if (existingTask.status === "processing") return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: "processing" as const };
+    if (existingTask.status === "paused") return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: "paused" as const };
+    if (existingTask.status === "failed") return { ok: false as const, code: "failed" as const, conversationId: existingTask.conversation_id, message: "The previous attempt failed. Send the message again to start a new task." };
+    await dispatchAgentTask({ ...data, businessId: undefined, conversationId: existingTask.conversation_id });
+    return { ok: true as const, conversationId: existingTask.conversation_id, taskId: existingTask.id, status: "queued" as const };
+  }
+
+  let conversationId = data.conversationId ?? null;
+  if (conversationId) {
+    const { data: conversation } = await admin.from("business_conversations").select("id")
+      .eq("id", conversationId).is("business_id", null).eq("user_id", user.id).maybeSingle();
+    if (!conversation) return { ok: false as const, code: "forbidden" as const, message: "This conversation does not belong to your workspace." };
+    if ("workspaceItemId" in data) {
+      const { error: contextError } = await admin.from("business_conversations")
+        .update({ workspace_item_id: data.workspaceItemId ?? null })
+        .eq("id", conversationId).eq("user_id", user.id).is("business_id", null);
+      if (contextError) return { ok: false as const, code: "storage" as const, message: "The conversation context could not be updated." };
+    }
+  } else {
+    const { data: created, error } = await admin.from("business_conversations").insert({
+      business_id: null, user_id: user.id, title: latest.content.slice(0, 90),
+      workspace_item_id: data.workspaceItemId ?? null,
+    }).select("id").single();
+    if (error || !created) return { ok: false as const, code: "storage" as const, message: "The conversation could not be saved." };
+    conversationId = created.id;
+  }
+  const hourly = Number(config.agent_max_requests_per_user_per_hour);
+  const concurrent = Number(config.agent_max_concurrent_tasks_per_user);
+  if (!Number.isInteger(hourly) || hourly < 1 || !Number.isInteger(concurrent) || concurrent < 1)
+    return { ok: false as const, code: "rate_limit_configuration" as const, message: "The user workspace rate-limit policy is not configured." };
+  const { data: limit, error: limitError } = await admin.rpc("kaliza_consume_user_rate_limit", {
+    p_user_id: user.id, p_request_id: data.requestId, p_bucket_key: "agent_workspace",
+    p_hourly_limit: hourly, p_concurrent_limit: concurrent,
+  });
+  if (limitError || !limit) return { ok: false as const, code: "rate_limit_unavailable" as const, message: "Kaliza could not verify your workspace request limit. No task was started." };
+  if (!(limit as { allowed?: boolean }).allowed)
+    return { ok: false as const, code: "rate_limited" as const, message: "Your workspace has reached its active-task or hourly request limit. Try again shortly." };
+
+  const { error: taskError } = await admin.from("agent_tasks").insert({
+    id: data.requestId, business_id: null, user_id: user.id, conversation_id: conversationId,
+    request_id: data.requestId, workspace_item_id: data.workspaceItemId ?? null, status: "queued", input_text: latest.content,
+    reserved_credits: 0, active_rate_limit_request_id: data.requestId,
+  });
+  if (taskError) {
+    await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() })
+      .eq("request_id", data.requestId).eq("bucket_key", "agent_workspace");
+    return { ok: false as const, code: "storage" as const, message: "The workspace task could not be initialized." };
+  }
+  const { data: savedMessage, error: messageError } = await admin.from("business_messages").insert({
+    conversation_id: conversationId, business_id: null, user_id: user.id, task_id: data.requestId,
+    role: "user", content: latest.content,
+  }).select("id").single();
+  if (messageError || !savedMessage) {
+    await admin.from("agent_tasks").update({ status: "failed", error_code: "message_storage", completed_at: new Date().toISOString() }).eq("id", data.requestId);
+    await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() }).eq("request_id", data.requestId).eq("bucket_key", "agent_workspace");
+    return { ok: false as const, code: "storage" as const, conversationId, message: "Your message could not be saved. No AI credits were consumed." };
+  }
+  await admin.from("agent_tasks").update({ input_message_id: savedMessage.id }).eq("id", data.requestId);
+  try {
+    await dispatchAgentTask({ ...data, businessId: undefined, conversationId });
+    return { ok: true as const, conversationId, taskId: data.requestId, status: "queued" as const };
+  } catch (error) {
+    const { data: failedBeforeStart } = await admin.from("agent_tasks").update({
+      status: "failed", error_code: "dispatch", active_rate_limit_request_id: null,
+      completed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+    }).eq("id", data.requestId).eq("status", "queued").select("id").maybeSingle();
+    if (failedBeforeStart) {
+      await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() })
+        .eq("request_id", data.requestId).eq("bucket_key", "agent_workspace");
+      return { ok: false as const, code: "dispatch" as const, conversationId, message: error instanceof Error ? error.message : "The agent could not be started." };
+    }
+    return { ok: true as const, conversationId, taskId: data.requestId, status: "processing" as const };
+  }
+}
+
+async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: string }, admin: ReturnType<typeof getAdminClient>, openRouterKey: string) {
+  const { data: config, error: configError } = await admin.from("platform_config")
+    .select("agent_enabled,ai_credit_value_usd,ai_retail_markup,ai_max_reservation_credits,agent_max_conversation_messages,currency,currency_precision")
+    .eq("id", true).single();
+  if (configError || !config) return { ok: false as const, code: "configuration" as const, message: "AI usage policy is unavailable." };
+  if (!config.agent_enabled) return { ok: false as const, code: "disabled" as const, message: "The agent is currently disabled by an administrator." };
+  const latest = [...data.messages].reverse().find((message) => message.role === "user");
+  if (!latest) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
+
+  const [{ data: task }, { data: conversation }] = await Promise.all([
+    admin.from("agent_tasks").select("id,status,result_text,conversation_id,input_message_id,reservation_id,execution_checkpoint,workspace_item_id")
+      .eq("id", data.requestId).eq("user_id", user.id).is("business_id", null).maybeSingle(),
+    data.conversationId ? admin.from("business_conversations").select("id,workspace_item_id")
+      .eq("id", data.conversationId).eq("user_id", user.id).is("business_id", null).maybeSingle() : Promise.resolve({ data: null }),
+  ]);
+  if (!task) return { ok: false as const, code: "not_found" as const, message: "This workspace task is not available." };
+  if (task.status === "completed" && task.result_text) return { ok: true as const, conversationId: task.conversation_id, reply: task.result_text, creditsUsed: 0, replayed: true };
+  if (task.status === "paused") return { ok: false as const, code: "paused" as const, conversationId: task.conversation_id, message: "This task is paused. Use Continue task to resume its saved progress." };
+  if (task.status === "processing") return { ok: false as const, code: "processing" as const, conversationId: task.conversation_id, message: "This task is already being processed." };
+  if (!conversation || conversation.id !== task.conversation_id) return { ok: false as const, code: "forbidden" as const, message: "This conversation does not belong to your workspace." };
+  const selectedWorkspaceItemId = data.workspaceItemId ?? task.workspace_item_id ?? conversation.workspace_item_id ?? undefined;
+  const { data: workspaceItem } = selectedWorkspaceItemId
+    ? await admin.from("workspace_items").select("kind,title,category,description")
+        .eq("id", selectedWorkspaceItemId).eq("owner_id", user.id).maybeSingle()
+    : { data: null };
+  if (selectedWorkspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+  const { data: claimed } = await admin.from("agent_tasks").update({
+    status: "processing", claimed_at: new Date().toISOString(),
+    lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(), updated_at: new Date().toISOString(),
+  }).eq("id", task.id).eq("status", "queued").select("id").maybeSingle();
+  if (!claimed) return { ok: false as const, code: "processing" as const, conversationId: task.conversation_id, message: "This task is already being processed." };
+
+  const creditValue = Number(config.ai_credit_value_usd);
+  const markup = Number(config.ai_retail_markup);
+  const reservationCredits = Number(config.ai_max_reservation_credits);
+  if (!Number.isFinite(creditValue) || creditValue <= 0 || !Number.isFinite(markup) || markup < 1 || !Number.isInteger(reservationCredits) || reservationCredits < 1)
+    return { ok: false as const, code: "pricing_unconfigured" as const, message: "AI credit value, retail markup and maximum reservation must be configured." };
+
+  let reservationId = task.reservation_id ? String(task.reservation_id) : null;
+  if (!reservationId) {
+    const { data: reserved, error } = await admin.rpc("kaliza_reserve_ai_credits", {
+      p_user_id: user.id, p_business_id: null, p_task_id: data.requestId, p_amount: reservationCredits,
+    });
+    if (error || !reserved) {
+      const insufficient = error?.message?.toLowerCase().includes("insufficient") ?? false;
+      await admin.from("agent_tasks").update({
+        status: "failed",
+        error_code: insufficient ? "insufficient_credits" : "credit_reservation",
+        completed_at: new Date().toISOString(),
+      }).eq("id", task.id);
+      return { ok: false as const, code: insufficient ? "insufficient_credits" as const : "credit_reservation" as const, conversationId: task.conversation_id, message: insufficient ? "Your AI credit balance is depleted or has outstanding usage debt. Add AI credits before starting another task." : "AI credits could not be reserved safely." };
+    }
+    reservationId = String(reserved);
+    await admin.from("agent_tasks").update({ reservation_id: reservationId, reserved_credits: reservationCredits }).eq("id", task.id);
+  }
+
+  const { data: prior } = await admin.from("business_messages").select("id,role,content")
+    .eq("conversation_id", task.conversation_id).is("business_id", null)
+    .order("created_at", { ascending: true }).limit(Number(config.agent_max_conversation_messages));
+  const [globalKnowledge, itemKnowledge] = await Promise.all([
+    admin.from("workspace_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+      .eq("owner_id", user.id).is("workspace_item_id", null)
+      .in("fact_status", ["confirmed","assumption","needs_confirmation"])
+      .order("updated_at", { ascending: false }).limit(20),
+    selectedWorkspaceItemId
+      ? admin.from("workspace_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+          .eq("owner_id", user.id).eq("workspace_item_id", selectedWorkspaceItemId)
+          .in("fact_status", ["confirmed","assumption","needs_confirmation"])
+          .order("updated_at", { ascending: false }).limit(20)
+      : Promise.resolve({ data: [] }),
+  ]);
+  const itemContext = workspaceItem ? [
+    "Selected user-owned context:", "Kind: " + workspaceItem.kind, "Title: " + workspaceItem.title,
+    workspaceItem.category ? "Category: " + workspaceItem.category : "",
+    workspaceItem.description ? "Description: " + workspaceItem.description : "",
+  ].filter(Boolean).join("\n") : "No specific idea or project is selected.";
+  const knowledgeContext = [...(globalKnowledge.data ?? []), ...(itemKnowledge.data ?? [])]
+    .map((fact) => `[${fact.fact_status}; confidence ${fact.confidence}] ${fact.category}/${fact.knowledge_key}: ${JSON.stringify(fact.value)}`)
+    .join("\n");
+  const system = [
+    "You are Kaliza, a universal intelligence partner. Help the user explore problems and opportunities, validate ideas, develop projects, research markets, reason through decisions and plan practical next steps. The user does not need an existing business.",
+    "Do not assume an idea, business, budget, geography or goal the user has not supplied. Ask one useful question at a time when essential context is missing. Preserve the distinction between verified evidence, interpretation and hypothesis. Never claim market demand or willingness to pay without evidence.",
+    "You can use research_external_market for current outside evidence. Cite source URLs and dates, explain limitations and never invent statistics or sources. Do not launch ads, spend money, contact people or take external actions from this independent workspace.",
+    "Use save_workspace_knowledge only for durable facts, goals, constraints, decisions or assumptions explicitly supplied by the user. Keep assumptions labeled, never store guesses as confirmed, and never store sensitive personal information.",
+    itemContext,
+    knowledgeContext ? "Private long-term workspace memory:\n" + knowledgeContext : "No durable private workspace facts have been saved yet.",
+  ].join("\n\n");
+  const history = (prior ?? []).filter((m) => m.id !== task.input_message_id && (m.role === "assistant" || m.role === "user"))
+    .map((m) => ({ role: m.role, content: m.content }));
+  let messages: Record<string, unknown>[] = [{ role: "system", content: system }, ...history, { role: "user", content: latest.content }];
+  const checkpoint = task.execution_checkpoint as Record<string, unknown> | null;
+  if (checkpoint && Array.isArray(checkpoint.messages)) messages = checkpoint.messages as Record<string, unknown>[];
+  let inputTokens = 0, outputTokens = 0, providerCost = 0, providerUnknown = false;
+  let firstRequestId: string | null = null, model = "openrouter/auto";
+  const usageDetails: JsonObject[] = [];
+  let reply = typeof checkpoint?.reply === "string" ? checkpoint.reply : "";
+  const saveCheckpoint = async (stage: string) => {
+    const { error } = await admin.from("agent_tasks").update({
+      execution_checkpoint: { version: 1, stage, messages, inputTokens, outputTokens, providerCost, providerUnknown, firstRequestId, model, usageDetails, reply },
+      provider_model: model, provider_request_id: firstRequestId, provider_cost_usd: providerCost,
+      input_tokens: inputTokens, output_tokens: outputTokens, provider_usage_details: usageDetails,
+      lease_expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString(), updated_at: new Date().toISOString(),
+    }).eq("id", task.id).eq("status", "processing");
+    if (error) throw new Error("The independent workspace checkpoint could not be saved.");
+  };
+  try {
+    const priorCheckpoint = checkpoint as Record<string, unknown> | null;
+    if (priorCheckpoint && typeof priorCheckpoint.providerCost === "number") {
+      providerCost = priorCheckpoint.providerCost;
+      inputTokens = Number(priorCheckpoint.inputTokens ?? 0);
+      outputTokens = Number(priorCheckpoint.outputTokens ?? 0);
+      providerUnknown = priorCheckpoint.providerUnknown === true;
+      firstRequestId = typeof priorCheckpoint.firstRequestId === "string" ? priorCheckpoint.firstRequestId : null;
+      model = typeof priorCheckpoint.model === "string" ? priorCheckpoint.model : model;
+      if (Array.isArray(priorCheckpoint.usageDetails)) usageDetails.push(...priorCheckpoint.usageDetails as JsonObject[]);
+      if (typeof priorCheckpoint.reply === "string") reply = priorCheckpoint.reply;
+    }
+    if (checkpoint?.stage !== "final_ready" || !reply) {
+    let completion = await openRouterCompletion(openRouterKey, messages, true, workspaceResearchTools, false);
+    let usage = completionUsage(completion);
+    inputTokens += usage.input; outputTokens += usage.output; providerCost += usage.cost;
+    if (!usage.known) providerUnknown = true;
+    firstRequestId = firstRequestId ?? completion.id ?? null; model = completion.model ?? model;
+    usageDetails.push(toJsonObject({ component_type: "completion", provider_model: model, provider_request_id: completion.id ?? null, input_tokens: usage.input, output_tokens: usage.output, provider_cost_usd: usage.cost, cost_source: usage.costSource }));
+    let calls = completion.choices?.[0]?.message?.tool_calls ?? [];
+    const content = completion.choices?.[0]?.message?.content ?? "";
+    if (calls.length) {
+      for (const call of calls) {
+        messages.push({ role: "assistant", content: content || null, tool_calls: [call] });
+        if (call.function.name === "save_workspace_knowledge") {
+          const args = workspaceKnowledgeSchema.parse(JSON.parse(call.function.arguments || "{}"));
+          const sourceId = task.id + ":workspace_knowledge:" + args.key.toLowerCase();
+          const { data: existingSource } = await admin.from("workspace_knowledge")
+            .select("id").eq("owner_id", user.id).eq("source_id", sourceId).maybeSingle();
+          let memoryId = existingSource?.id ?? null;
+          if (!memoryId) {
+            let priorQuery = admin.from("workspace_knowledge").select("id,version")
+              .eq("owner_id", user.id).eq("knowledge_key", args.key)
+              .order("version", { ascending: false }).limit(1);
+            priorQuery = selectedWorkspaceItemId
+              ? priorQuery.eq("workspace_item_id", selectedWorkspaceItemId)
+              : priorQuery.is("workspace_item_id", null);
+            const { data: priorFact } = await priorQuery.maybeSingle();
+            if (priorFact) {
+              const { error: staleError } = await admin.from("workspace_knowledge")
+                .update({ fact_status: "stale", valid_until: new Date().toISOString(), updated_at: new Date().toISOString() })
+                .eq("id", priorFact.id).eq("owner_id", user.id);
+              if (staleError) throw new Error("Existing workspace memory could not be versioned.");
+            }
+            const { data: savedFact, error: saveError } = await admin.from("workspace_knowledge").upsert({
+              owner_id: user.id, workspace_item_id: selectedWorkspaceItemId ?? null,
+              conversation_id: task.conversation_id, source_message_id: task.input_message_id,
+              category: args.category, knowledge_key: args.key, value: args.value,
+              confidence: args.confidence ?? 0.7, fact_status: args.factStatus,
+              source_type: args.factStatus === "confirmed" ? "owner_input" : "conversation",
+              source_id: sourceId, version: (priorFact?.version ?? 0) + 1,
+              supersedes_id: priorFact?.id ?? null,
+            }, { onConflict: "owner_id,source_id", ignoreDuplicates: true }).select("id").maybeSingle();
+            if (saveError) throw new Error("Workspace memory could not be saved.");
+            memoryId = savedFact?.id ?? null;
+          }
+          messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ saved: true, memoryId, factStatus: args.factStatus, scope: selectedWorkspaceItemId ? "selected_workspace_item" : "user_workspace" }) });
+          await saveCheckpoint("workspace_memory_saved");
+          continue;
+        }
+        if (call.function.name !== "research_external_market") throw new Error("This independent workspace does not permit that action.");
+        const args = externalResearchSchema.parse(JSON.parse(call.function.arguments || "{}"));
+        const research = await openRouterResearch({ key: openRouterKey, prompt: [
+          "You are Kaliza's independent research analyst. Current date: " + new Date().toISOString().slice(0,10),
+          "Research type: " + args.researchType, "Question: " + args.topic,
+          "Geography: " + (args.location || "Use geography in the question; state if unclear."),
+          "Named competitors: " + ((args.competitors ?? []).join(", ") || "Identify relevant alternatives without inventing names."),
+          "Timeframe: " + args.timeframe, "Objective: " + (args.objective || "Help the user make an evidence-informed decision."),
+          "Source preference: " + args.sourcePreference,
+          "Context: " + itemContext,
+          "Output: executive summary, verified findings with source URLs and dates, interpretation, hypotheses, practical validation steps, limitations and unanswered questions. Never invent sources, quotes, prices or statistics. Search interest is not proof of willingness to pay.",
+        ].join("\n\n") });
+        const ru = research._usage;
+        inputTokens += ru.inputTokens; outputTokens += ru.outputTokens; providerCost += ru.providerCost;
+        if (ru.costSource !== "provider") providerUnknown = true;
+        firstRequestId = firstRequestId ?? ru.requestId; model = ru.model ?? model;
+        usageDetails.push(toJsonObject({ component_type: "external_research", provider_model: ru.model, provider_request_id: ru.requestId, input_tokens: ru.inputTokens, output_tokens: ru.outputTokens, provider_cost_usd: ru.providerCost, cost_source: ru.costSource }));
+        messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ findings: research.findings, citations: research.citations, researchEngine: research.researchEngine }) });
+        await saveCheckpoint("research_completed");
+      }
+      completion = await openRouterCompletion(openRouterKey, messages, false);
+      usage = completionUsage(completion);
+      inputTokens += usage.input; outputTokens += usage.output; providerCost += usage.cost;
+      if (!usage.known) providerUnknown = true;
+      firstRequestId = firstRequestId ?? completion.id ?? null; model = completion.model ?? model;
+      usageDetails.push(toJsonObject({ component_type: "completion", provider_model: model, provider_request_id: completion.id ?? null, input_tokens: usage.input, output_tokens: usage.output, provider_cost_usd: usage.cost, cost_source: usage.costSource }));
+    }
+    reply = String(completion.choices?.[0]?.message?.content ?? "").trim();
+    if (!reply) throw new Error("The agent returned an empty response.");
+    await saveCheckpoint("final_ready");
+    }
+    const { data: existingAssistantMessage } = await admin.from("business_messages")
+      .select("id").eq("task_id", task.id).eq("role", "assistant").maybeSingle();
+    if (!existingAssistantMessage) {
+      const { error: messageError } = await admin.from("business_messages").insert({
+        conversation_id: task.conversation_id, business_id: null, user_id: user.id, task_id: task.id,
+        role: "assistant", content: reply, provider_model: model, provider_request_id: firstRequestId,
+        input_tokens: inputTokens, output_tokens: outputTokens, provider_cost_usd: providerCost,
+      });
+      if (messageError) throw new Error("The response could not be saved to your conversation.");
+    }
+    if (providerUnknown) {
+      await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "provider_usage_unknown", result_text: reply, completed_at: new Date().toISOString(), lease_expires_at: null }).eq("id", task.id);
+      return { ok: true as const, conversationId: task.conversation_id, reply, creditsUsed: 0, needsAttention: true };
+    }
+    const settled = await settleAgentReservation({ admin, reservationId, providerCost, markup, creditValue, model, requestId: firstRequestId, inputTokens, outputTokens, usageDetails, taskType: "independent_workspace_agent" });
+    if (settled.error) {
+      await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "settlement", result_text: reply, completed_at: new Date().toISOString(), lease_expires_at: null }).eq("id", task.id);
+      return { ok: true as const, conversationId: task.conversation_id, reply, creditsUsed: 0, needsAttention: true };
+    }
+    await admin.from("agent_tasks").update({
+      status: "completed", result_text: reply, actual_credits: settled.actualCredits,
+      provider_model: model, provider_request_id: firstRequestId, provider_cost_usd: providerCost,
+      input_tokens: inputTokens, output_tokens: outputTokens, provider_usage_details: usageDetails,
+      execution_checkpoint: { version: 1, stage: "completed" }, completed_at: new Date().toISOString(),
+      lease_expires_at: null, updated_at: new Date().toISOString(),
+    }).eq("id", task.id);
+    await admin.from("business_conversations").update({ updated_at: new Date().toISOString() }).eq("id", task.conversation_id);
+    return { ok: true as const, conversationId: task.conversation_id, reply, creditsUsed: settled.actualCredits };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "The independent agent failed.";
+    const pauseReason = classifyRecoverableAgentError(message);
+    if (pauseReason) {
+      await saveCheckpoint("paused");
+      await admin.from("agent_tasks").update({ status: "paused", pause_reason: pauseReason, paused_at: new Date().toISOString(), error_code: "paused_" + pauseReason, lease_expires_at: null, updated_at: new Date().toISOString() }).eq("id", task.id).eq("status", "processing");
+      return { ok: true as const, conversationId: task.conversation_id, status: "paused" as const, reply: "The task is saved and can continue when the provider is available." };
+    }
+    await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "workspace_agent_failure", lease_expires_at: null, updated_at: new Date().toISOString() }).eq("id", task.id);
+    throw error;
+  }
+}
+
 export const runBusinessAgent = createServerFn({ method: "POST" })
   .inputValidator((v) => agentSchema.parse(v))
   .handler(async ({ data }) => {
@@ -1166,6 +1565,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
       };
     const user = await getUser(data.accessToken);
     const admin = getAdminClient();
+    if (!data.businessId) return await runWorkspaceAgentRequest(data, user, admin);
     const [{ data: business }, { data: config }] = await Promise.all([
       admin
         .from("businesses")
@@ -1181,6 +1581,15 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         code: "forbidden" as const,
         message: "This business is not available to your account.",
       };
+    if (data.workspaceItemId) {
+      const { data: workspaceItem } = await admin.from("workspace_items")
+        .select("id")
+        .eq("id", data.workspaceItemId)
+        .eq("owner_id", user.id)
+        .maybeSingle();
+      if (!workspaceItem)
+        return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+    }
     if (!config?.agent_enabled)
       return {
         ok: false as const,
@@ -1417,12 +1826,64 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
     const admin = getAdminClient();
     const { data: task, error: taskError } = await admin
       .from("agent_tasks")
-      .select("id,request_id,business_id,user_id,conversation_id,input_text,status,pause_reason")
+      .select("id,request_id,business_id,user_id,conversation_id,input_text,status,pause_reason,workspace_item_id")
       .eq("id", data.taskId)
       .eq("user_id", user.id)
       .maybeSingle();
     if (taskError || !task)
       return { ok: false as const, code: "not_found" as const, message: "This task is not available to your account." };
+    if (!task.business_id) {
+      if (task.status === "queued" || task.status === "processing")
+        return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: task.status };
+      if (task.status !== "paused")
+        return { ok: false as const, code: "not_resumable" as const, message: "This task is not waiting to resume." };
+      const { error: queueError } = await admin.rpc("kaliza_queue_agent_task_resume", { p_task_id: task.id, p_user_id: user.id });
+      if (queueError) return { ok: false as const, code: "resume_failed" as const, message: queueError.message };
+      const { data: config } = await admin.from("platform_config")
+        .select("agent_max_requests_per_user_per_hour,agent_max_concurrent_tasks_per_user").eq("id", true).single();
+      const hourly = Number(config?.agent_max_requests_per_user_per_hour);
+      const concurrent = Number(config?.agent_max_concurrent_tasks_per_user);
+      if (!Number.isInteger(hourly) || hourly < 1 || !Number.isInteger(concurrent) || concurrent < 1) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: task.pause_reason ?? "worker_interruption", paused_at: new Date().toISOString() }).eq("id", task.id).eq("status", "queued");
+        return { ok: false as const, code: "rate_limit_configuration" as const, message: "The workspace rate-limit policy is unavailable. The task remains paused." };
+      }
+      const rateLimitRequestId = crypto.randomUUID();
+      const { error: leaseUpdateError } = await admin.from("agent_tasks")
+        .update({ active_rate_limit_request_id: rateLimitRequestId })
+        .eq("id", task.id).eq("status", "queued");
+      if (leaseUpdateError) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: task.pause_reason ?? "worker_interruption", paused_at: new Date().toISOString() }).eq("id", task.id).eq("status", "queued");
+        return { ok: false as const, code: "rate_limit_unavailable" as const, message: "The workspace task lease could not be recorded. It remains paused." };
+      }
+      const { data: rateLimit, error: rateLimitError } = await admin.rpc("kaliza_consume_user_rate_limit", {
+        p_user_id: user.id, p_request_id: rateLimitRequestId, p_bucket_key: "agent_workspace",
+        p_hourly_limit: hourly, p_concurrent_limit: concurrent,
+      });
+      if (rateLimitError || !(rateLimit as { allowed?: boolean } | null)?.allowed) {
+        await admin.from("agent_tasks").update({ status: "paused", pause_reason: task.pause_reason ?? "worker_interruption", paused_at: new Date().toISOString(), active_rate_limit_request_id: null }).eq("id", task.id).eq("status", "queued");
+        return { ok: false as const, code: "rate_limited" as const, message: "Your workspace has reached its active-task or hourly limit. The task remains paused." };
+      }
+      try {
+        await dispatchAgentTask({
+          accessToken: data.accessToken, requestId: task.request_id, conversationId: task.conversation_id,
+          ...(task.workspace_item_id ? { workspaceItemId: task.workspace_item_id } : {}),
+          rateLimitRequestId,
+          messages: [{ role: "user", content: task.input_text }],
+        });
+        return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "queued" as const };
+      } catch (error) {
+        const { data: pausedBeforeStart } = await admin.from("agent_tasks").update({
+          status: "paused", pause_reason: "worker_interruption", paused_at: new Date().toISOString(),
+          active_rate_limit_request_id: null, updated_at: new Date().toISOString(),
+        }).eq("id", task.id).eq("status", "queued").select("id").maybeSingle();
+        if (pausedBeforeStart) {
+          await admin.from("user_rate_limit_events").update({ completed_at: new Date().toISOString() })
+            .eq("request_id", rateLimitRequestId).eq("bucket_key", "agent_workspace");
+          return { ok: false as const, code: "dispatch" as const, message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused." };
+        }
+        return { ok: true as const, taskId: task.id, conversationId: task.conversation_id, status: "processing" as const };
+      }
+    }
     const { data: business } = await admin.from("businesses")
       .select("id").eq("id", task.business_id).eq("owner_id", user.id).maybeSingle();
     if (!business)
@@ -1538,6 +1999,75 @@ export const getPausedBusinessAgentTask = createServerFn({ method: "POST" })
     return task ? { id: task.id, pauseReason: task.pause_reason, pausedAt: task.paused_at } : null;
   });
 
+
+const setWorkspaceConversationContextSchema = z.object({
+  accessToken: z.string().min(20),
+  conversationId: z.string().uuid(),
+  workspaceItemId: z.string().uuid().nullable(),
+});
+export const setWorkspaceConversationContext = createServerFn({ method: "POST" })
+  .inputValidator((value) => setWorkspaceConversationContextSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    if (data.workspaceItemId) {
+      const { data: item } = await admin.from("workspace_items").select("id")
+        .eq("id", data.workspaceItemId).eq("owner_id", user.id).maybeSingle();
+      if (!item) throw new Error("This idea or project is not available to your account.");
+    }
+    const { data: conversation, error } = await admin.from("business_conversations")
+      .update({ workspace_item_id: data.workspaceItemId })
+      .eq("id", data.conversationId).eq("user_id", user.id).is("business_id", null)
+      .select("id").maybeSingle();
+    if (error || !conversation) throw new Error("This conversation context could not be updated.");
+    return { ok: true as const };
+  });
+
+const pausedWorkspaceTaskLookupSchema = z.object({
+  accessToken: z.string().min(20),
+  conversationId: z.string().uuid(),
+});
+export const getPausedWorkspaceAgentTask = createServerFn({ method: "POST" })
+  .inputValidator((value) => pausedWorkspaceTaskLookupSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: task, error } = await admin.from("agent_tasks")
+      .select("id,pause_reason,paused_at")
+      .is("business_id", null).eq("user_id", user.id)
+      .eq("conversation_id", data.conversationId).eq("status", "paused")
+      .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error("Paused workspace tasks could not be loaded.");
+    return task ? { id: task.id, pauseReason: task.pause_reason, pausedAt: task.paused_at } : null;
+  });
+
+const workspaceTaskStatusLookupSchema = z.object({
+  accessToken: z.string().min(20),
+  taskId: z.string().uuid().optional(),
+  conversationId: z.string().uuid().optional(),
+}).refine((value) => Boolean(value.taskId) !== Boolean(value.conversationId), {
+  message: "Provide exactly one task or conversation ID.",
+});
+export const getWorkspaceAgentTaskStatus = createServerFn({ method: "POST" })
+  .inputValidator((value) => workspaceTaskStatusLookupSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    let query = admin.from("agent_tasks")
+      .select("id,status,result_text,error_code")
+      .is("business_id", null).eq("user_id", user.id);
+    query = data.taskId ? query.eq("id", data.taskId) : query.eq("conversation_id", data.conversationId!);
+    const { data: task, error } = await query
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error("Workspace task status could not be loaded.");
+    return task ? {
+      id: task.id,
+      status: task.status,
+      resultText: task.result_text,
+      errorCode: task.error_code,
+    } : null;
+  });
+
 export const processBusinessAgentRequest = createServerFn({ method: "POST" })
   .inputValidator((v) => agentSchema.parse(v))
   .handler(async ({ data }) => {
@@ -1562,6 +2092,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       };
     const user = await getUser(data.accessToken);
     const admin = getAdminClient();
+    if (!data.businessId) return await processWorkspaceAgentRequest(data, user, admin, openRouterKey);
     const [{ data: business, error: businessError }, { data: config, error: configError }] =
       await Promise.all([
         admin
@@ -1586,6 +2117,17 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         code: "forbidden" as const,
         message: "This business is not available to your account.",
       };
+    let workspaceItem: { kind: string; title: string; category: string | null; description: string | null } | null = null;
+    if (data.workspaceItemId) {
+      const { data: ownedItem } = await admin.from("workspace_items")
+        .select("kind,title,category,description")
+        .eq("id", data.workspaceItemId)
+        .eq("owner_id", user.id)
+        .maybeSingle();
+      if (!ownedItem)
+        return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+      workspaceItem = ownedItem;
+    }
     if (configError || !config)
       return {
         ok: false as const,
@@ -1772,6 +2314,25 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       .eq("business_id", business.id)
       .order("created_at", { ascending: true })
       .limit(Number(config.agent_max_conversation_messages));
+    const workspaceItemContext = workspaceItem
+      ? [
+          "Separate user workspace context (not part of the selected business):",
+          "Type: " + workspaceItem.kind,
+          "Title: " + workspaceItem.title,
+          workspaceItem.category && "Category: " + workspaceItem.category,
+          workspaceItem.description && "Description: " + workspaceItem.description,
+          "Keep this idea/project distinct from the selected business unless the user explicitly connects them.",
+        ].filter(Boolean).join("\n")
+      : "";
+    const { data: workspaceKnowledge } = workspaceItem
+      ? await admin.from("workspace_knowledge").select("category,knowledge_key,value,fact_status,confidence")
+          .eq("owner_id", user.id).eq("workspace_item_id", data.workspaceItemId!)
+          .in("fact_status", ["confirmed","assumption","needs_confirmation"])
+          .order("updated_at", { ascending: false }).limit(20)
+      : { data: [] };
+    const workspaceKnowledgeContext = (workspaceKnowledge ?? [])
+      .map((fact) => `[${fact.fact_status}; confidence ${fact.confidence}] ${fact.category}/${fact.knowledge_key}: ${JSON.stringify(fact.value)}`)
+      .join("\n");
     const profileContext = [
       "Business: " + business.name,
       business.business_type && "Type: " + business.business_type,
@@ -1836,8 +2397,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       ).join("\n"),
     ].join("\n");
     const system =
-      "You are Kaliza, the business-growth manager for the selected business. You are an agent that can inspect business data, manage Meta campaigns and maintain business knowledge—not a generic chatbot. Give practical, specific and honest guidance. Ask only one concise follow-up question when a required fact is missing.\n\n" +
-      "You may execute tools only within this selected business. Never use information from another business. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n" +
+      "You are Kaliza, an intelligence partner that helps the user understand ideas, projects, markets and businesses, evaluate evidence, make decisions and take authorized action. You can inspect the selected business, research external evidence, manage supported Meta campaigns and maintain relevant knowledge—not just answer generic questions. Give practical, specific and honest guidance. Ask only one concise follow-up question when a required fact is missing.\n\n" +
+      "You may execute tools only within this selected business. Never use information from another business. A separately selected idea/project is additional user context, not part of this business unless the user explicitly links it. Never claim an action succeeded unless the tool returned provider confirmation. Facebook and Instagram ads are the only supported advertising channels. Do not promise sales or guaranteed results.\n\n" +
       "EXECUTION RULES\n" +
       "- Use list_campaigns and get_advertising_wallet before making claims about campaign status or available advertising funds.\n" +
       "- Use refresh_campaign_metrics when the user asks for current/latest results; clearly identify the date range returned.\n" +
@@ -1863,6 +2424,8 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       "When the owner is completing business setup, act as an interviewer and growth manager, not a form. Review the available business profile and business-scoped knowledge first. Identify the most useful missing information for understanding the business and its next growth opportunity. Ask exactly one concise, natural follow-up question at a time. Choose each next question dynamically from the answers already given; do not follow a fixed checklist, repeat known information, or ask low-value questions just to fill fields. Prefer concrete, high-impact questions about the offer, customers, location or coverage, pricing, differentiation, current acquisition, goals and constraints when relevant. Accept partial answers and skips without blocking progress. When the owner states or corrects a stable fact, use save_business_knowledge with factStatus confirmed; do not save guesses as facts. Briefly acknowledge the answer, then ask the next most useful question. When enough context exists to make a useful first growth plan, stop interviewing and offer the first practical next step. Keep all saved information scoped to this business.\n\n" +
       "BUSINESS PROFILE\n" +
       profileContext +
+      (workspaceItemContext ? "\n\nSELECTED IDEA OR PROJECT\n" + workspaceItemContext : "") +
+      (workspaceKnowledgeContext ? "\n\nPRIVATE IDEA/PROJECT MEMORY\n" + workspaceKnowledgeContext : "") +
       "\n\nBUSINESS-SCOPED KNOWLEDGE\n" +
       (memoryContext || "No additional business knowledge has been recorded yet.") +
       "\n\nBUSINESS DOCUMENTS\n" +
@@ -2436,6 +2999,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               currency: config.currency,
               embeddingModel,
               idempotencyKey: eventKey,
+              ...(data.workspaceItemId ? { workspaceItemId: data.workspaceItemId } : {}),
             });
             if (output["_needsAttention"] === true) providerOutcomeUnknown = true;
             const embeddingUsage = output["_usage"] as
