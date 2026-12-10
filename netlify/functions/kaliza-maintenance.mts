@@ -297,9 +297,6 @@ export default async function maintenance(request: Request) {
       .eq("id", task.id)
       .in("status", ["queued", "processing"]);
   }
-  const staleRequestIds = (staleTasks ?? [])
-    .map((task) => task.active_rate_limit_request_id ?? task.request_id)
-    .filter(Boolean);
   const staleBusinessRequestIds = (staleTasks ?? [])
     .filter((task) => task.business_id !== null)
     .map((task) => task.active_rate_limit_request_id ?? task.request_id)
