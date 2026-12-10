@@ -134,6 +134,11 @@ describe("operations migration contract", () => {
     );
     expect(workspaceMemoryMigration).toContain("create table if not exists public.workspace_knowledge");
     expect(workspaceMemoryMigration).toContain("owner_id = (select auth.uid())");
+    const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
+    expect(independentAgent).toContain("save_workspace_knowledge");
+    expect(independentAgent).toContain("Private long-term workspace memory");
+    expect(independentAgent).toContain("workspace_memory_saved");
+
 
 
 
