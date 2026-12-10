@@ -57,7 +57,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       // AI credits are owned by the user account, not partitioned by business.
       // Forecast across all of that owner's businesses to avoid reusing the full balance per business.
       const ownerTasks = tasks.filter((row) => row.user_id === business.owner_id);
-      const ownerOutstandingTasks = ownerTasks.filter((row) => ["queued", "processing", "paused"].includes(String(row.status).toLowerCase()));
+      const ownerOutstandingTasks = ownerTasks.filter((row) => ["queued", "processing", "paused", "needs_attention"].includes(String(row.status).toLowerCase()));
       const completedWithUsage = ownerTasks.filter((row) => row.status === "completed" && asNumber(row.actual_credits) > 0);
       const averageCompletedTaskCredits = completedWithUsage.length
         ? completedWithUsage.reduce((total, row) => total + asNumber(row.actual_credits), 0) / completedWithUsage.length
