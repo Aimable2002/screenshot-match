@@ -72,6 +72,7 @@ const allMigrations = [
   "0065_scope_workspace_memory_to_item_lifecycle.sql",
   "0066_conversation_workspace_context.sql",
   "0067_service_role_workspace_item_access.sql",
+  "service_role_workspace_item_access.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -137,6 +138,12 @@ describe("operations migration contract", () => {
     );
     expect(workspaceMemoryMigration).toContain("create table if not exists public.workspace_knowledge");
     expect(workspaceMemoryMigration).toContain("owner_id = (select auth.uid())");
+    const serviceRoleCompatibilityMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/service_role_workspace_item_access.sql"),
+      "utf8",
+    );
+    expect(serviceRoleCompatibilityMigration).toContain("grant select, insert, update, delete on public.workspace_items to service_role");
+
     const workspaceMemoryLifecycle = readFileSync(
       resolve(process.cwd(), "db/migrations/0065_scope_workspace_memory_to_item_lifecycle.sql"),
       "utf8",
