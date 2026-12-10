@@ -17,7 +17,7 @@ export const Route = createFileRoute("/campaign-monitoring")({
     const { data } = await supabase.auth.getSession();
     if (!data.session) throw redirect({ to: "/login" });
   },
-  head: () => ({ meta: [{ title: "Campaign intelligence — Kaliza" }, { name: "description", content: "Campaign reports, learning and owner approvals." }] }),
+  head: () => ({ meta: [{ title: "Campaign learning — Kaliza" }, { name: "description", content: "Review campaign evidence, observations, learning and owner approvals." }] }),
   component: () => <ShellPage title="Campaign intelligence"><CampaignMonitoringPage /></ShellPage>,
 });
 
@@ -107,7 +107,7 @@ function CampaignMonitoringPage() {
     <div className="account-page campaign-intelligence-page">
       <PageHeader
         title="Campaign intelligence"
-        description="What Kaliza observed, what changed, and where your decision is needed."
+        description="See what happened when a business decision was tested, what the evidence shows, and what may be worth doing next."
         actions={<Button variant="outline" onClick={() => void load()} disabled={loading}><RefreshCw className="mr-2 h-4 w-4" />Refresh</Button>}
       />
       {notice && <div role="status" className="rounded-xl border border-emerald-500/30 bg-emerald-500/5 p-3 text-sm text-emerald-700 dark:text-emerald-300">{notice}</div>}
