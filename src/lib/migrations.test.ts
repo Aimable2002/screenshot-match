@@ -354,7 +354,7 @@ describe("operations migration contract", () => {
     expect(draftMigration).toContain("grant select, insert, update, delete");
     expect(onboarding).toContain('.from("business_onboarding_drafts")');
     expect(onboarding).toContain("onConflict: \"user_id\"");
-    expect(onboarding).toContain("Restoring your business setup");
+    expect(onboarding).toContain("Restoring your workspace setup");
     expect(onboarding).toContain("setDraftSaveState");
     expect(onboarding).toContain("toMinorUnits(Number(values.initial_budget), currencyPrecision)");
     expect(onboarding).toContain("Your AI growth manager will then ask relevant follow-up questions one at a time");
