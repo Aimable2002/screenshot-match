@@ -19,17 +19,30 @@ create unique index if not exists agent_tasks_user_workspace_request_idx
 
 -- Users may read only their own independent conversations, messages and tasks.
 drop policy if exists "users read own workspace conversations" on public.business_conversations;
-create policy "users read own workspace conversations"
+drop policy if exists "business owners read their conversations" on public.business_conversations;
+create policy "business owners read their conversations"
   on public.business_conversations for select to authenticated
-  using (business_id is null and user_id = (select auth.uid()));
+  using (
+    (business_id is null and user_id = (select auth.uid()))
+    or exists (select 1 from public.businesses b where b.id = business_conversations.business_id and b.owner_id = (select auth.uid()))
+  );
 drop policy if exists "users read own workspace messages" on public.business_messages;
-create policy "users read own workspace messages"
+drop policy if exists "business owners read their messages" on public.business_messages;
+create policy "business owners read their messages"
   on public.business_messages for select to authenticated
-  using (business_id is null and user_id = (select auth.uid()));
+  using (
+    (business_id is null and user_id = (select auth.uid()))
+    or exists (select 1 from public.businesses b where b.id = business_messages.business_id and b.owner_id = (select auth.uid()))
+  );
 drop policy if exists "users read own workspace tasks" on public.agent_tasks;
-create policy "users read own workspace tasks"
+drop policy if exists "authenticated_read_all" on public.agent_tasks;
+create policy "authenticated_read_all"
   on public.agent_tasks for select to authenticated
-  using (business_id is null and user_id = (select auth.uid()));
+  using (
+    has_role((select auth.uid()), 'admin'::app_role)
+    or exists (select 1 from public.businesses b where b.id = agent_tasks.business_id and b.owner_id = (select auth.uid()))
+    or (business_id is null and user_id = (select auth.uid()))
+  );
 
 -- Rate limiting for independent user workspaces is distinct from per-business limits.
 alter table public.platform_config
