@@ -1424,7 +1424,6 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     let calls = completion.choices?.[0]?.message?.tool_calls ?? [];
     const content = completion.choices?.[0]?.message?.content ?? "";
     if (calls.length) {
-      messages.push({ role: "assistant", content: content || null, tool_calls: calls });
       for (const call of calls) {
         if (call.function.name === "save_workspace_knowledge") {
           const args = workspaceKnowledgeSchema.parse(JSON.parse(call.function.arguments || "{}"));
