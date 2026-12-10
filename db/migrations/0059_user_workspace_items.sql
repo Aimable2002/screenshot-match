@@ -30,7 +30,7 @@ alter table public.workspace_items add column if not exists category text;
 create or replace function public.validate_workspace_item_business_link()
 returns trigger
 language plpgsql
-security definer
+security invoker
 set search_path = public
 as $$
 begin
