@@ -120,6 +120,9 @@ export function AppShell({
                 <Button variant="ghost" className={`side-item ${path === "/admin/insights" ? "active" : ""}`} asChild>
                   <Link to="/admin/insights" onClick={() => setDrawer(false)}><BarChart3 />Portfolio intelligence</Link>
                 </Button>
+                <Button variant="ghost" className={`side-item ${path === "/admin/packages" ? "active" : ""}`} asChild>
+                  <Link to="/admin/packages" onClick={() => setDrawer(false)}><Wallet />Packages & pricing</Link>
+                </Button>
                 <Button variant="ghost" className={`side-item ${path === "/admin" ? "active" : ""}`} asChild>
                   <Link to="/admin" onClick={() => setDrawer(false)}><ShieldCheck />Platform settings</Link>
                 </Button>
