@@ -14,7 +14,7 @@ const capabilities = [
 ];
 const steps = [
   { n: "01", title: "Start with your context", text: "Bring an idea, a problem, a project or an existing business. Add details naturally as your thinking develops." },
-  { n: "02", title: "Connect the intelligence", text: "Kaliza uses your business context, available market research and eligible shared insights to investigate what matters." },
+  { n: "02", title: "Connect the intelligence", text: "Kaliza uses your idea, project or business context, available market research and eligible shared insights to investigate what matters." },
   { n: "03", title: "Understand your options", text: "Get findings, opportunities and recommendations with the reasoning, evidence and uncertainty made clear." },
   { n: "04", title: "Put decisions to work", text: "Choose an available capability, authorize consequential actions, and use observed results as new evidence." },
 ];
