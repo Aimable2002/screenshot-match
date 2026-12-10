@@ -314,3 +314,22 @@ export const updateAiCreditPackage = createServerFn({ method: "POST" })
     });
     return updated;
   });
+
+
+export const getAdminBillingCatalogue = createServerFn({ method: "POST" })
+  .inputValidator((v) => auth.parse(v))
+  .handler(async ({ data }) => {
+    const { admin } = await requireAdmin(data.accessToken);
+    const [plans, packages, config] = await Promise.all([
+      admin.from("subscription_plans")
+        .select("id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,active,pricing_version,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max")
+        .order("sort_order"),
+      admin.from("ai_credit_packages")
+        .select("id,code,name,description,price_minor,currency,currency_precision,credits,active,pricing_version")
+        .order("sort_order"),
+      admin.from("platform_config").select("currency,currency_precision").eq("id", true).single(),
+    ]);
+    if (plans.error || packages.error || config.error)
+      throw new Error("Administrator billing catalogue could not be loaded.");
+    return { plans: plans.data ?? [], packages: packages.data ?? [], config: config.data };
+  });
