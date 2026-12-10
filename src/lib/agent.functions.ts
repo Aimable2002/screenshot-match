@@ -1401,6 +1401,16 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     const reply = String(completion.choices?.[0]?.message?.content ?? "").trim();
     if (!reply) throw new Error("The agent returned an empty response.");
     await saveCheckpoint("final_ready");
+    const { data: existingAssistantMessage } = await admin.from("business_messages")
+      .select("id").eq("task_id", task.id).eq("role", "assistant").maybeSingle();
+    if (!existingAssistantMessage) {
+      const { error: messageError } = await admin.from("business_messages").insert({
+        conversation_id: task.conversation_id, business_id: null, user_id: user.id, task_id: task.id,
+        role: "assistant", content: reply, provider_model: model, provider_request_id: firstRequestId,
+        input_tokens: inputTokens, output_tokens: outputTokens, provider_cost_usd: providerCost,
+      });
+      if (messageError) throw new Error("The response could not be saved to your conversation.");
+    }
     if (providerUnknown) {
       await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "provider_usage_unknown", result_text: reply, completed_at: new Date().toISOString(), lease_expires_at: null }).eq("id", task.id);
       return { ok: true as const, conversationId: task.conversation_id, reply, creditsUsed: 0, needsAttention: true };
@@ -1410,12 +1420,6 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
       await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "settlement", result_text: reply, completed_at: new Date().toISOString(), lease_expires_at: null }).eq("id", task.id);
       return { ok: true as const, conversationId: task.conversation_id, reply, creditsUsed: 0, needsAttention: true };
     }
-    const { error: messageError } = await admin.from("business_messages").insert({
-      conversation_id: task.conversation_id, business_id: null, user_id: user.id, task_id: task.id,
-      role: "assistant", content: reply, provider_model: model, provider_request_id: firstRequestId,
-      input_tokens: inputTokens, output_tokens: outputTokens, provider_cost_usd: providerCost,
-    });
-    if (messageError) throw new Error("The response could not be saved to your conversation.");
     await admin.from("agent_tasks").update({
       status: "completed", result_text: reply, actual_credits: settled.actualCredits,
       provider_model: model, provider_request_id: firstRequestId, provider_cost_usd: providerCost,
