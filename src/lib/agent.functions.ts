@@ -1193,11 +1193,7 @@ async function runWorkspaceAgentRequest(data: AgentRequest, user: { id: string }
       : Promise.resolve({ data: null }),
   ]);
   if (!config?.agent_enabled) return { ok: false as const, code: "disabled" as const, message: "The agent is currently disabled by an administrator." };
-  const selectedWorkspaceItemId = data.workspaceItemId ?? task.workspace_item_id ?? undefined;
-  const { data: workspaceItem } = selectedWorkspaceItemId
-    ? await admin.from("workspace_items").select("kind,title,category,description").eq("id", selectedWorkspaceItemId).eq("owner_id", user.id).maybeSingle()
-    : { data: null };
-  if (selectedWorkspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
+  if (data.workspaceItemId && !workspaceItem) return { ok: false as const, code: "forbidden" as const, message: "This idea or project is not available to your account." };
   const latest = [...data.messages].reverse().find((message) => message.role === "user");
   if (!latest) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
 
