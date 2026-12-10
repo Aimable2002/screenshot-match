@@ -68,6 +68,7 @@ const allMigrations = [
   "0061_independent_agent_task_events.sql",
   "0062_agent_task_workspace_context.sql",
   "0063_workspace_policy_and_trigger_hardening.sql",
+  "0064_workspace_knowledge_memory.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -127,6 +128,13 @@ describe("operations migration contract", () => {
     expect(hardeningMigration).toContain("security invoker");
     expect(hardeningMigration).toContain("drop policy if exists \"authenticated_read_all\"");
     expect(hardeningMigration).toContain("business_id is null and user_id = (select auth.uid())");
+    const workspaceMemoryMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0064_workspace_knowledge_memory.sql"),
+      "utf8",
+    );
+    expect(workspaceMemoryMigration).toContain("create table if not exists public.workspace_knowledge");
+    expect(workspaceMemoryMigration).toContain("owner_id = (select auth.uid())");
+
 
 
 
