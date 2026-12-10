@@ -25,6 +25,14 @@ export async function requireAdmin(accessToken: string) {
   return { admin, user: data.user };
 }
 
+
+export const assertAdminRouteAccess = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    return { authorized: true as const };
+  });
+
 export const getAdminOperations = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
