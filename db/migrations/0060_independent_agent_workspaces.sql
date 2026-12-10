@@ -147,6 +147,10 @@ begin
     raise exception 'business access denied';
   end if;
 
+  -- Null business IDs are not covered by the legacy composite unique index.
+  -- Serialize every reservation for this user/task before checking for a retry.
+  perform pg_advisory_xact_lock(hashtextextended(p_user_id::text || ':' || p_task_id, 0));
+
   select id into reservation_id
   from public.ai_credit_reservations
   where user_id = p_user_id and task_id = p_task_id and status = 'reserved'
