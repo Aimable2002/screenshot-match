@@ -1524,6 +1524,7 @@ function AdminPage() {
                 ["agent", "Kaliza AI agent", agentEnabled, setAgentEnabled],
                 ["payments", "Flutterwave payments", paymentsEnabled, setPaymentsEnabled],
                 ["meta", "Meta campaign execution", metaEnabled, setMetaEnabled],
+                ["intelligence", "Shared business intelligence", intelligenceEnabled, setIntelligenceEnabled],
                 [
                   "notifications",
                   "Bird SMS notifications",
