@@ -16,33 +16,36 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     const { admin } = await requireAdmin(data.accessToken);
     const since = new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString();
-    const [businessesResult, tasksResult, usageResult, accountsResult, campaignsResult, performanceResult, monitoringResult, subscriptionsResult, creativesResult, paymentsResult, imageJobsResult] = await Promise.all([
-      admin.from("businesses").select("id,owner_id,name,business_type,location,marketing_status,created_at,updated_at").order("created_at", { ascending: false }).limit(2000),
-      admin.from("agent_tasks").select("id,business_id,user_id,status,actual_credits,reserved_credits,provider_cost_usd,created_at,completed_at,paused_at").gte("created_at", since).order("created_at", { ascending: false }).limit(10000),
-      admin.from("ai_usage_events").select("id,business_id,user_id,provider_cost_usd,credits_charged,status,created_at,task_type").gte("created_at", since).limit(20000),
-      admin.from("ai_credit_accounts").select("user_id,daily_credits_remaining,subscription_credits,purchased_credits,reserved_credits,debt_credits,updated_at").limit(5000),
-      admin.from("campaigns").select("id,business_id,name,status,created_at,last_synced_at,currency,budget_minor,reserved_minor,manually_paused").order("created_at", { ascending: false }).limit(5000),
-      admin.from("campaign_performance").select("business_id,campaign_id,date,impressions,reach,clicks,landing_page_views,spend_minor,results,result_type,cpc_minor").gte("date", new Date(Date.now() - 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)).limit(50000),
-      admin.from("campaign_monitoring_runs").select("business_id,campaign_id,status,decision,action_taken,approval_status,provider_cost_usd,scheduled_at,completed_at").gte("created_at", since).limit(10000),
-      admin.from("subscriptions").select("user_id,status,amount_minor,currency,currency_precision,current_period_end").in("status", ["active", "trialing", "past_due"]).limit(5000),
-      admin.from("business_creatives").select("business_id,media_type,status,created_at").gte("created_at", since).limit(20000),
-      admin.from("payment_intents").select("purpose,status,amount_minor,fee_minor,currency,currency_precision,created_at").eq("status", "succeeded").gte("created_at", since).limit(20000),
-      admin.from("image_generation_jobs").select("business_id,source_creative_id,status,created_at").gte("created_at", since).limit(20000),
-    ]);
-    const results = [businessesResult,tasksResult,usageResult,accountsResult,campaignsResult,performanceResult,monitoringResult,subscriptionsResult,creativesResult,paymentsResult,imageJobsResult];
-    if (results.some((result) => result.error)) throw new Error("Portfolio analytics could not be loaded from the platform database.");
+    const sinceDate = since.slice(0, 10);
+    const loadAllPages = async <T,>(
+      fetchPage: (from: number, to: number) => Promise<{ data: T[] | null; error: { message: string } | null }>,
+    ): Promise<T[]> => {
+      const rows: T[] = [];
+      const pageSize = 1000;
+      for (let page = 0; page < 10000; page += 1) {
+        const from = page * pageSize;
+        const { data, error } = await fetchPage(from, from + pageSize - 1);
+        if (error) throw new Error(error.message);
+        const batch = data ?? [];
+        rows.push(...batch);
+        if (batch.length < pageSize) return rows;
+      }
+      throw new Error("Portfolio reporting exceeded the safe pagination window. Narrow the reporting period.");
+    };
+    const [businesses, tasks, usage, accounts, campaigns, performance, monitoring, subscriptions, creatives, payments, imageJobs] = await Promise.all([
+      loadAllPages((from, to) => admin.from("businesses").select("id,owner_id,name,business_type,location,marketing_status,created_at,updated_at").order("created_at", { ascending: false }).range(from, to)),
+      loadAllPages((from, to) => admin.from("agent_tasks").select("id,business_id,user_id,status,actual_credits,reserved_credits,provider_cost_usd,created_at,completed_at,paused_at").gte("created_at", since).order("created_at", { ascending: false }).range(from, to)),
+      loadAllPages((from, to) => admin.from("ai_usage_events").select("id,business_id,user_id,provider_cost_usd,credits_charged,status,created_at,task_type").gte("created_at", since).range(from, to)),
+      loadAllPages((from, to) => admin.from("ai_credit_accounts").select("user_id,daily_credits_remaining,subscription_credits,purchased_credits,reserved_credits,debt_credits,updated_at").range(from, to)),
+      loadAllPages((from, to) => admin.from("campaigns").select("id,business_id,name,status,created_at,last_synced_at,currency,budget_minor,reserved_minor,manually_paused").order("created_at", { ascending: false }).range(from, to)),
+      loadAllPages((from, to) => admin.from("campaign_performance").select("business_id,campaign_id,date,impressions,reach,clicks,landing_page_views,spend_minor,results,result_type,cpc_minor").gte("date", sinceDate).range(from, to)),
+      loadAllPages((from, to) => admin.from("campaign_monitoring_runs").select("business_id,campaign_id,status,decision,action_taken,approval_status,provider_cost_usd,scheduled_at,completed_at").gte("created_at", since).range(from, to)),
+      loadAllPages((from, to) => admin.from("subscriptions").select("user_id,status,amount_minor,currency,currency_precision,current_period_end,subscription_plans(name)").in("status", ["active", "trialing", "past_due"]).range(from, to)),
+      loadAllPages((from, to) => admin.from("business_creatives").select("business_id,media_type,status,created_at").gte("created_at", since).range(from, to)),
+      loadAllPages((from, to) => admin.from("payment_intents").select("purpose,status,amount_minor,fee_minor,currency,currency_precision,created_at").eq("status", "succeeded").gte("created_at", since).range(from, to)),
+      loadAllPages((from, to) => admin.from("image_generation_jobs").select("business_id,source_creative_id,status,created_at").gte("created_at", since).range(from, to)),
+    ]) as Row[][];
 
-    const businesses = (businessesResult.data ?? []) as Row[];
-    const tasks = (tasksResult.data ?? []) as Row[];
-    const usage = (usageResult.data ?? []) as Row[];
-    const accounts = (accountsResult.data ?? []) as Row[];
-    const campaigns = (campaignsResult.data ?? []) as Row[];
-    const performance = (performanceResult.data ?? []) as Row[];
-    const monitoring = (monitoringResult.data ?? []) as Row[];
-    const subscriptions = (subscriptionsResult.data ?? []) as Row[];
-    const creatives = (creativesResult.data ?? []) as Row[];
-    const payments = (paymentsResult.data ?? []) as Row[];
-    const imageJobs = (imageJobsResult.data ?? []) as Row[];
 
     const groupByBusiness = (rows: Row[]) => {
       const grouped = new Map<string, Row[]>();
