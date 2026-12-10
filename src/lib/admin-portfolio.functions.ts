@@ -45,7 +45,13 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     const imageJobs = (imageJobsResult.data ?? []) as Row[];
 
     const accountByUser = new Map(accounts.map((row) => [row.user_id, row]));
-    const subscriptionUsers = new Set(subscriptions.filter((row) => row.status === "active" || row.status === "trialing").map((row) => row.user_id));
+    const activeSubscriptions = subscriptions.filter((row) => row.status === "active" || row.status === "trialing");
+    const subscriptionUsers = new Set(activeSubscriptions.map((row) => row.user_id));
+    const activePlanByUser = new Map(activeSubscriptions.map((row) => {
+      const relation = row.subscription_plans;
+      const plan = Array.isArray(relation) ? relation[0] : relation;
+      return [row.user_id, typeof plan?.name === "string" ? plan.name : "Paid"] as const;
+    }));
     const businessReports = businesses.map((business) => {
       const businessTasks = tasks.filter((row) => row.business_id === business.id);
       const completed = businessTasks.filter((row) => row.status === "completed").length;
@@ -116,6 +122,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
         marketingStatus: business.marketing_status,
         createdAt: business.created_at,
         isPaying: subscriptionUsers.has(business.owner_id),
+        planName: activePlanByUser.get(business.owner_id) ?? null,
         credits: remainingCredits === null ? null : Math.max(0, remainingCredits),
         creditDebt: asNumber(ownerAccount?.debt_credits),
         tasks: { total: businessTasks.length, completed, failed, paused, queued, processing, needsAttention, outstanding: activeTasks.length, accountOutstandingTasks: ownerOutstandingTasks.length, averageCompletedTaskCredits, projectedCreditsToFinish, averageCompletionMinutes, averageProviderCostPerCompletedTaskUsd, completionRate: terminal ? completed / terminal : null, failureRate: terminal ? failed / terminal : null },
