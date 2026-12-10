@@ -56,9 +56,9 @@ export function AppShell({
   const signOut = async () => { await qc.cancelQueries(); qc.clear(); await supabase.auth.signOut(); window.location.assign("/login"); };
 
   const nav = [
-    { to: "/", label: "Growth workspace", icon: MessageSquare },
+    { to: "/", label: "Intelligence workspace", icon: MessageSquare },
     { to: "/wallet", label: "Advertising funds", icon: Wallet },
-    { to: "/campaign-monitoring", label: "Campaign intelligence", icon: BarChart3 },
+    { to: "/campaign-monitoring", label: "Campaign learning", icon: BarChart3 },
     { to: "/billing", label: "Plan & AI billing", icon: Receipt },
     { to: "/notifications", label: "Notifications", icon: Bell },
     { to: "/settings", label: "Settings", icon: Settings },
@@ -75,7 +75,7 @@ export function AppShell({
               <X />
             </Button>
           </div>
-          <div className="brand-caption">Your AI Growth Partner</div>
+          <div className="brand-caption">Business intelligence for growth</div>
           {onNewConversation ? (
             <Button className="side-new" onClick={() => { onNewConversation(); setDrawer(false); }}>
               <Plus size={16} /> New conversation
@@ -144,7 +144,7 @@ export function AppShell({
               <PanelLeftClose />
             </Button>
             <span className="agent-indicator min-w-0">
-              {title ?? (<><span className="dot" /><span className="font-semibold">Kaliza</span><span className="desktop-only text-muted-foreground">Growth agent</span></>)}
+              {title ?? (<><span className="dot" /><span className="font-semibold">Kaliza</span><span className="desktop-only text-muted-foreground">Business intelligence</span></>)}
             </span>
           </div>
           <div className="flex items-center gap-2">
