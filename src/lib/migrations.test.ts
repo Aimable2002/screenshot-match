@@ -69,6 +69,7 @@ const allMigrations = [
   "0062_agent_task_workspace_context.sql",
   "0063_workspace_policy_and_trigger_hardening.sql",
   "0064_workspace_knowledge_memory.sql",
+  "0065_scope_workspace_memory_to_item_lifecycle.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -134,6 +135,12 @@ describe("operations migration contract", () => {
     );
     expect(workspaceMemoryMigration).toContain("create table if not exists public.workspace_knowledge");
     expect(workspaceMemoryMigration).toContain("owner_id = (select auth.uid())");
+    const workspaceMemoryLifecycle = readFileSync(
+      resolve(process.cwd(), "db/migrations/0065_scope_workspace_memory_to_item_lifecycle.sql"),
+      "utf8",
+    );
+    expect(workspaceMemoryLifecycle).toContain("on delete cascade");
+
     const independentAgent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(independentAgent).toContain("save_workspace_knowledge");
     expect(independentAgent).toContain("Private long-term workspace memory");
