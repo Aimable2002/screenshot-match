@@ -15,9 +15,9 @@ export const Route = createFileRoute("/onboarding")({
   beforeLoad: async () => { const { data } = await supabase.auth.getSession(); if (!data.session) throw redirect({ to: "/login" }); },
   head: () => ({
     meta: [
-      { title: "Meet your business — Kaliza" },
+      { title: "Build your business intelligence — Kaliza" },
       { property: "og:title", content: "Meet your business — Kaliza" },
-      { property: "og:description", content: "Start a conversation so your growth agent can learn how your business works." },
+      { property: "og:description", content: "Create your business profile so Kaliza can build context for relevant intelligence and research." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       {
@@ -178,16 +178,15 @@ function Onboarding() {
           <Sparkles className="h-5 w-5 text-mint" />
         </span>
         <div>
-          <p className="text-sm font-semibold">Let's get your business started</p>
-          <p className="text-xs text-muted-foreground">Just the essentials. Kaliza will learn the rest through conversation.</p>
+          <p className="text-sm font-semibold">Build your business context</p>
+          <p className="text-xs text-muted-foreground">Start with the essentials. Add detail naturally as you explore your business with Kaliza.</p>
         </div>
       </div>
 
       <div className="space-y-3">
-        <h1 className="font-serif text-3xl font-medium tracking-tight">Tell me what we're growing.</h1>
+        <h1 className="font-serif text-3xl font-medium tracking-tight">Help Kaliza understand your business.</h1>
         <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-          Start with your business name. If you know the type of business or what you offer, add it too.
-          Your AI growth manager will then ask relevant follow-up questions one at a time, based on your answers.
+          Start with your business name and what you offer. Kaliza uses this context to make its research, shared insights and recommendations more relevant. You can add more detail through conversation at any time.
         </p>
       </div>
 
@@ -226,7 +225,7 @@ function Onboarding() {
           />
         </div>
         <div className="space-y-2">
-          <label htmlFor="initial-budget" className="text-sm font-medium">Starting advertising budget <span className="text-muted-foreground">(optional)</span></label>
+          <label htmlFor="initial-budget" className="text-sm font-medium">Current business or growth budget <span className="text-muted-foreground">(optional)</span></label>
           <Input
             id="initial-budget"
             type="number"
@@ -236,12 +235,12 @@ function Onboarding() {
             value={values.initial_budget}
             onChange={(event) => setValues((old) => ({ ...old, initial_budget: event.target.value }))}
           />
-          <p className="text-xs text-muted-foreground">An estimate only. This does not deposit money or start an ad campaign.</p>
+          <p className="text-xs text-muted-foreground">Optional context only. This does not deposit money or authorize any external activity.</p>
         </div>
         {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
         <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending || !values.name.trim()}>
           {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {create.isPending ? "Creating your workspace…" : "Start with Kaliza"}
+          {create.isPending ? "Creating your workspace…" : "Build my business context"}
         </Button>
         <p className="text-xs text-muted-foreground">
           {draftSaveState === "saving" && "Saving your progress…"}
