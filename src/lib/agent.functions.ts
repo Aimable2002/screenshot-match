@@ -1277,7 +1277,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
   if (!latest) return { ok: false as const, code: "invalid" as const, message: "Write a message before sending." };
 
   const [{ data: task }, { data: conversation }, { data: workspaceItem }] = await Promise.all([
-    admin.from("agent_tasks").select("id,status,conversation_id,input_message_id,reservation_id,execution_checkpoint")
+    admin.from("agent_tasks").select("id,status,result_text,conversation_id,input_message_id,reservation_id,execution_checkpoint")
       .eq("id", data.requestId).eq("user_id", user.id).is("business_id", null).maybeSingle(),
     data.conversationId ? admin.from("business_conversations").select("id")
       .eq("id", data.conversationId).eq("user_id", user.id).is("business_id", null).maybeSingle() : Promise.resolve({ data: null }),
@@ -1316,7 +1316,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     await admin.from("agent_tasks").update({ reservation_id: reservationId, reserved_credits: reservationCredits }).eq("id", task.id);
   }
 
-  const { data: prior } = await admin.from("business_messages").select("role,content")
+  const { data: prior } = await admin.from("business_messages").select("id,role,content")
     .eq("conversation_id", task.conversation_id).is("business_id", null)
     .order("created_at", { ascending: true }).limit(Number(config.agent_max_conversation_messages));
   const itemContext = workspaceItem ? [
@@ -1330,7 +1330,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     "You can use research_external_market for current outside evidence. Cite source URLs and dates, explain limitations and never invent statistics or sources. Do not launch ads, spend money, contact people or take external actions from this independent workspace.",
     itemContext,
   ].join("\n\n");
-  const history = (prior ?? []).filter((m) => m.role === "assistant" || m.role === "user")
+  const history = (prior ?? []).filter((m) => m.id !== task.input_message_id && (m.role === "assistant" || m.role === "user"))
     .map((m) => ({ role: m.role, content: m.content }));
   let messages: Record<string, unknown>[] = [{ role: "system", content: system }, ...history, { role: "user", content: latest.content }];
   const checkpoint = task.execution_checkpoint as Record<string, unknown> | null;
@@ -1367,7 +1367,6 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
     let calls = completion.choices?.[0]?.message?.tool_calls ?? [];
     const content = completion.choices?.[0]?.message?.content ?? "";
     if (calls.length) {
-      messages.push({ role: "assistant", content: content || null, tool_calls: calls });
       for (const call of calls) {
         if (call.function.name !== "research_external_market") throw new Error("This independent workspace does not permit that action.");
         const args = externalResearchSchema.parse(JSON.parse(call.function.arguments || "{}"));
@@ -1386,6 +1385,7 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
         if (ru.costSource !== "provider") providerUnknown = true;
         firstRequestId = firstRequestId ?? ru.requestId; model = ru.model ?? model;
         usageDetails.push(toJsonObject({ component_type: "external_research", provider_model: ru.model, provider_request_id: ru.requestId, input_tokens: ru.inputTokens, output_tokens: ru.outputTokens, provider_cost_usd: ru.providerCost, cost_source: ru.costSource }));
+        messages.push({ role: "assistant", content: content || null, tool_calls: calls });
         messages.push({ role: "tool", tool_call_id: call.id, name: call.function.name, content: JSON.stringify({ findings: research.findings, citations: research.citations, researchEngine: research.researchEngine }) });
         await saveCheckpoint("research_completed");
       }
