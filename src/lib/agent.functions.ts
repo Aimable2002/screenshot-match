@@ -2037,6 +2037,33 @@ export const getPausedWorkspaceAgentTask = createServerFn({ method: "POST" })
     return task ? { id: task.id, pauseReason: task.pause_reason, pausedAt: task.paused_at } : null;
   });
 
+const workspaceTaskStatusLookupSchema = z.object({
+  accessToken: z.string().min(20),
+  taskId: z.string().uuid().optional(),
+  conversationId: z.string().uuid().optional(),
+}).refine((value) => Boolean(value.taskId) !== Boolean(value.conversationId), {
+  message: "Provide exactly one task or conversation ID.",
+});
+export const getWorkspaceAgentTaskStatus = createServerFn({ method: "POST" })
+  .inputValidator((value) => workspaceTaskStatusLookupSchema.parse(value))
+  .handler(async ({ data }) => {
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    let query = admin.from("agent_tasks")
+      .select("id,status,result_text,error_code")
+      .is("business_id", null).eq("user_id", user.id);
+    query = data.taskId ? query.eq("id", data.taskId) : query.eq("conversation_id", data.conversationId!);
+    const { data: task, error } = await query
+      .order("created_at", { ascending: false }).limit(1).maybeSingle();
+    if (error) throw new Error("Workspace task status could not be loaded.");
+    return task ? {
+      id: task.id,
+      status: task.status,
+      resultText: task.result_text,
+      errorCode: task.error_code,
+    } : null;
+  });
+
 export const processBusinessAgentRequest = createServerFn({ method: "POST" })
   .inputValidator((v) => agentSchema.parse(v))
   .handler(async ({ data }) => {
