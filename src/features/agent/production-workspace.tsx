@@ -206,7 +206,15 @@ export function ProductionWorkspace() {
     const content = draft.trim();
     if (!content || send.isPending || pendingTaskId || !active) return;
     setDraft("");
-    const context = selectedWorkspaceItem ? `\n\n[Separate workspace context — not an existing business]\nType: ${selectedWorkspaceItem.kind}\nTitle: ${selectedWorkspaceItem.title}\nCategory: ${selectedWorkspaceItem.category ?? "Not specified"}\nDescription: ${selectedWorkspaceItem.description ?? "Not provided"}\nTreat this as a separate idea/project being explored by the user. Do not assume it belongs to the selected business unless the user says so.` : "";\n    send.mutate({ content, agentContent: content + context });
+    const context = selectedWorkspaceItem ? `
+
+[Separate workspace context — not an existing business]
+Type: ${selectedWorkspaceItem.kind}
+Title: ${selectedWorkspaceItem.title}
+Category: ${selectedWorkspaceItem.category ?? "Not specified"}
+Description: ${selectedWorkspaceItem.description ?? "Not provided"}
+Treat this as a separate idea/project being explored by the user. Do not assume it belongs to the selected business unless the user says so.` : "";
+    send.mutate({ content, agentContent: content + context });
   };
   const retryArtifact = useMutation({
     mutationFn: async (artifactId: string) => {
@@ -303,7 +311,8 @@ export function ProductionWorkspace() {
   return <AppShell sidebarTop={history} onNewConversation={newConversation} empty={empty}
     title={empty ? undefined : <span className="truncate font-semibold">{active?.name}</span>}
     headerActions={<span className="desktop-only text-sm text-muted-foreground">Good to see you, {firstName}</span>}>
-    <div className="workspace-body" >\n      {selectedWorkspaceItem && <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"><div className="min-w-0"><p className="text-xs text-muted-foreground">Working context · {selectedWorkspaceItem.kind}</p><p className="truncate font-medium">{selectedWorkspaceItem.title}</p></div><button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { setSelectedWorkspaceItemId(null); window.history.replaceState(window.history.state, "", window.location.pathname); }}>Clear context</button></div>}
+    <div className="workspace-body" >
+      {selectedWorkspaceItem && <div className="mx-auto mt-3 flex max-w-3xl items-center justify-between gap-3 rounded-xl border border-primary/30 bg-primary/5 px-4 py-3 text-sm"><div className="min-w-0"><p className="text-xs text-muted-foreground">Working context · {selectedWorkspaceItem.kind}</p><p className="truncate font-medium">{selectedWorkspaceItem.title}</p></div><button className="shrink-0 text-xs text-muted-foreground underline" onClick={() => { setSelectedWorkspaceItemId(null); window.history.replaceState(window.history.state, "", window.location.pathname); }}>Clear context</button></div>}
       {empty ? <div className="welcome"><div className="welcome-intro">
         <Mascot />
         <h1>What should we understand about {active?.name ?? "your business"}?</h1>
