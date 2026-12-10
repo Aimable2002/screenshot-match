@@ -22,6 +22,6 @@ export function Brand() {
 }
 export function Mascot({ className = "" }: { className?: string }) {
   return (
-    <img className={`mascot ${className}`} src={mascotUrl} alt="Kaliza business intelligence assistant" />
+    <img className={`mascot ${className}`} src={mascotUrl} alt="Kaliza intelligence assistant" />
   );
 }
