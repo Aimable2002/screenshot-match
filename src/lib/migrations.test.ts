@@ -67,6 +67,7 @@ const allMigrations = [
   "0060_independent_agent_workspaces.sql",
   "0061_independent_agent_task_events.sql",
   "0062_agent_task_workspace_context.sql",
+  "0063_workspace_policy_and_trigger_hardening.sql",
 ]
   .map((file) => readFileSync(resolve(process.cwd(), "db/migrations", file), "utf8"))
   .join("\n");
@@ -119,6 +120,14 @@ describe("operations migration contract", () => {
     expect(adminFunctions).toContain("agent_max_concurrent_tasks_per_user: z.number()");
     expect(adminSettings).toContain("Maximum independent workspace requests per user per hour");
     expect(adminSettings).toContain("Maximum concurrent independent workspace tasks per user");
+    const hardeningMigration = readFileSync(
+      resolve(process.cwd(), "db/migrations/0063_workspace_policy_and_trigger_hardening.sql"),
+      "utf8",
+    );
+    expect(hardeningMigration).toContain("security invoker");
+    expect(hardeningMigration).toContain("drop policy if exists \"authenticated_read_all\"");
+    expect(hardeningMigration).toContain("business_id is null and user_id = (select auth.uid())");
+
 
 
   });
