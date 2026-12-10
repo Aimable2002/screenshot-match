@@ -32,11 +32,11 @@ export function Landing() {
           to help you understand what is happening, discover opportunities and make better-informed
           decisions. Then put those decisions into action.
         </p>
-        <div className="lp-hero-actions">
+        <div className="lp-cta-actions">
           <Button size="lg" asChild><Link to="/register">Explore your business intelligence <ArrowRight /></Link></Button>
           <Button size="lg" variant="outline" asChild><Link to="/how-it-works">See how it works</Link></Button>
         </div>
-        <p className="lp-hero-note">Your business context · Shared insights · Research · Strategy · Action · Learning</p>
+        <p className="lp-intro">Your business context · Shared insights · Research · Strategy · Action · Learning</p>
       </section>
 
       <section className="lp-demo-wrap" aria-label="Illustrative intelligence example">
