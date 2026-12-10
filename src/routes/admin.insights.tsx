@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Activity, AlertTriangle, ArrowUpRight, BarChart3, Building2, CheckCircle2, Coins, Receipt, Search, Target, TrendingDown, TrendingUp, Wallet } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { ShellPage } from "@/components/app/app-shell";
+
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/lib/supabase";
@@ -16,7 +16,7 @@ export const Route = createFileRoute("/admin/insights")({
     if (!data.session) throw redirect({ to: "/login" });
   },
   head: () => ({ meta: [{ title: "Admin intelligence — Kaliza" }, { name: "description", content: "Portfolio performance, business value and AI operations." }] }),
-  component: AdminInsightsPage,
+  component: AdminInsightsPanel,
 });
 
 function money(value: number) {
@@ -52,7 +52,7 @@ function Trend({ value, metric }: { value: string; metric?: string }) {
   return <span className="text-xs text-muted-foreground">Insufficient data</span>;
 }
 
-function AdminInsightsPage() {
+export function AdminInsightsPanel() {
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const portfolio = useQuery({
@@ -71,8 +71,7 @@ function AdminInsightsPage() {
   const chartData = businesses.filter((business) => business.campaigns.performanceDays > 0).sort((a, b) => b.campaigns.current.clicks - a.campaigns.current.clicks).slice(0, 8).map((business) => ({ name: business.name.length > 18 ? business.name.slice(0, 18) + "…" : business.name, clicks: business.campaigns.current.clicks, results: business.campaigns.current.results }));
   const summary = data?.summary;
 
-  return <ShellPage title="Admin intelligence">
-    <div className="portfolio-page">
+  return <div className="portfolio-page">
       <header className="portfolio-heading">
         <div>
           <p className="portfolio-eyebrow">Management view · Last 60 days</p>
@@ -80,7 +79,7 @@ function AdminInsightsPage() {
           <p>See business activity, campaign movement, task completion and AI operating costs from recorded platform data.</p>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button variant="outline" asChild><Link to="/admin/settings">Platform settings <ArrowUpRight className="ml-2 h-4 w-4" /></Link></Button>
+          
           <Button variant="outline" onClick={() => void portfolio.refetch()} disabled={portfolio.isFetching}>Refresh data</Button>
         </div>
       </header>
@@ -155,5 +154,5 @@ function AdminInsightsPage() {
         <p className="portfolio-updated">Data refreshed {new Date(data?.generatedAt ?? Date.now()).toLocaleString()} · Source window: 60 days</p>
       </>}
     </div>
-  </ShellPage>;
+  </div>;
 }
