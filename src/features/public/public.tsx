@@ -241,7 +241,7 @@ export function Register() {
     }
   };
   return (
-    <AuthCard title="Meet your growth partner" subtitle="Create your Kaliza account and build the context behind better business decisions.">
+    <AuthCard title="Start with business intelligence" subtitle="Create your Kaliza account and build the context behind better business decisions.">
       <form onSubmit={submit}>
         <Field label="Your name" auto="name" value={name} onChange={setName} />
         <Field label="Email" type="email" auto="email" value={email} onChange={setEmail} />
