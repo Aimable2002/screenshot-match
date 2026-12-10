@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { centralAdvertisingAccountId, runAdvertisingOperation } from "./advertising-provider.server";
 import { notifyKalizaUser } from "./notifications.server";
 
 const reviewSchema = z.object({
@@ -114,13 +114,13 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
         throw new Error("The campaign is manually paused. Kaliza will not override the owner's manual control.");
       const providerCampaignId = String(campaign.provider_campaign_id ?? "");
       if (!providerCampaignId) throw new Error("The campaign has no confirmed Meta campaign reference.");
-      const accountId = centralMetaAccountId();
+      const accountId = centralAdvertisingAccountId();
       let verifiedStatus = "";
-      const current = await runMetaTool("meta_ads_get_campaign", { accountId, campaignId: providerCampaignId });
+      const current = await runAdvertisingOperation("campaign.get", { accountId, campaignId: providerCampaignId });
       verifiedStatus = String((current as Record<string, unknown>).effective_status ?? (current as Record<string, unknown>).status ?? "").toUpperCase();
       if (!["PAUSED","ARCHIVED","DISABLED","CAMPAIGN_PAUSED","ADSET_PAUSED","AD_PAUSED"].includes(verifiedStatus)) {
-        await runMetaTool("meta_ads_set_campaign_status", { accountId, campaignId: providerCampaignId, status: "PAUSED" }, "campaign-review:" + run.id + ":pause");
-        const verification = await runMetaTool("meta_ads_get_campaign", { accountId, campaignId: providerCampaignId });
+        await runAdvertisingOperation("campaign.status.set", { accountId, campaignId: providerCampaignId, status: "PAUSED" }, "campaign-review:" + run.id + ":pause");
+        const verification = await runAdvertisingOperation("campaign.get", { accountId, campaignId: providerCampaignId });
         verifiedStatus = String((verification as Record<string, unknown>).effective_status ?? (verification as Record<string, unknown>).status ?? "").toUpperCase();
       }
       if (!["PAUSED","ARCHIVED","DISABLED","CAMPAIGN_PAUSED","ADSET_PAUSED","AD_PAUSED"].includes(verifiedStatus))
