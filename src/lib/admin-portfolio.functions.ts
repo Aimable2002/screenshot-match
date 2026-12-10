@@ -189,7 +189,8 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
           performanceDays: new Set(businessPerformance.map((row) => row.date)).size,
         },
         ai: { providerCostUsd: sum(accountUsage, "provider_cost_usd") + sum(businessMonitoring, "provider_cost_usd"), creditsCharged: sum(accountUsage, "credits_charged"), events: accountUsage.length + businessMonitoring.length },
-        creditSufficiency: remainingCredits === null || projectedCreditsToFinish === null ? "unknown" : remainingCredits >= projectedCreditsToFinish ? "sufficient" : "at_risk",
+        creditSufficiency: remainingCredits === null || projectedCreditsToFinish === null ? "unknown" : asNumber(ownerAccount?.debt_credits) > 0 || remainingCredits < projectedCreditsToFinish ? "at_risk" : "sufficient",
+        creditSufficiencyReason: asNumber(ownerAccount?.debt_credits) > 0 ? "outstanding_ai_debt" : remainingCredits !== null && projectedCreditsToFinish !== null && remainingCredits < projectedCreditsToFinish ? "forecast_exceeds_available_balance" : "within_available_balance",
         monitoring: { runs: businessMonitoring.length, pauses: businessMonitoring.filter((row) => row.action_taken === "paused").length, pendingApprovals: businessMonitoring.filter((row) => row.approval_status === "pending").length, approved: businessMonitoring.filter((row) => row.approval_status === "approved").length, rejected: businessMonitoring.filter((row) => row.approval_status === "rejected").length },
         creatives: { total: businessCreatives.length, images: businessCreatives.filter((row) => row.media_type === "image").length, videos: businessCreatives.filter((row) => row.media_type === "video").length, imageRevisions: businessImageJobs.filter((row) => row.source_creative_id !== null).length },
       };
