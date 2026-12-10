@@ -1352,8 +1352,12 @@ async function processWorkspaceAgentRequest(data: AgentRequest, user: { id: stri
       p_user_id: user.id, p_business_id: null, p_task_id: data.requestId, p_amount: reservationCredits,
     });
     if (error || !reserved) {
-      await admin.from("agent_tasks").update({ status: "failed", error_code: "credit_reservation", completed_at: new Date().toISOString() }).eq("id", task.id);
       const insufficient = error?.message?.toLowerCase().includes("insufficient") ?? false;
+      await admin.from("agent_tasks").update({
+        status: "failed",
+        error_code: insufficient ? "insufficient_credits" : "credit_reservation",
+        completed_at: new Date().toISOString(),
+      }).eq("id", task.id);
       return { ok: false as const, code: insufficient ? "insufficient_credits" as const : "credit_reservation" as const, conversationId: task.conversation_id, message: insufficient ? "Your AI credit balance is depleted or has outstanding usage debt. Add AI credits before starting another task." : "AI credits could not be reserved safely." };
     }
     reservationId = String(reserved);
