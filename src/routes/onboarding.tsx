@@ -29,6 +29,7 @@ export const Route = createFileRoute("/onboarding")({
   component: Onboarding,
 });
 
+type StartMode = "idea" | "project" | "business";
 type Values = {
   name: string;
   business_type: string;
@@ -38,6 +39,7 @@ type Values = {
 
 function Onboarding() {
   const qc = useQueryClient();
+  const [mode, setMode] = useState<StartMode>("idea");
   const [values, setValues] = useState<Values>({
     name: "",
     business_type: "",
@@ -107,9 +109,18 @@ function Onboarding() {
   const create = useMutation({
     mutationFn: async () => {
       const name = values.name.trim();
-      if (!name) throw new Error("Add your business name to continue.");
+      if (!name) throw new Error(mode === "business" ? "Add your business name to continue." : "Add a working title to continue.");
       const { data: auth } = await supabase.auth.getUser();
       if (!auth.user) throw new Error("Your session has expired. Sign in again.");
+
+      if (mode !== "business") {
+        const { data: item, error: itemError } = await supabase.from("workspace_items").insert({
+          owner_id: auth.user.id, kind: mode, title: name,
+          description: values.description.trim() || null, status: "active",
+        }).select("id").single();
+        if (itemError || !item) throw new Error("We couldn't save your starting point. Please try again.");
+        return { kind: mode, id: item.id as string };
+      }
 
       const profile = {
         name,
@@ -147,10 +158,11 @@ function Onboarding() {
         }
       }
       await supabase.from("business_onboarding_drafts").delete().eq("user_id", auth.user.id);
-      return business.id as string;
+      return { kind: "business" as const, id: business.id as string };
     },
-    onSuccess: async (businessId) => {
-      setActiveBusiness(businessId);
+    onSuccess: async (created) => {
+      if (created.kind !== "business") { window.location.assign("/?workspaceItem=created"); return; }
+      setActiveBusiness(created.id);
       await qc.invalidateQueries({ queryKey: businessesQuery.queryKey });
       window.location.assign("/?onboarding=1");
     },
@@ -178,43 +190,44 @@ function Onboarding() {
           <Sparkles className="h-5 w-5 text-mint" />
         </span>
         <div>
-          <p className="text-sm font-semibold">Build your business context</p>
-          <p className="text-xs text-muted-foreground">Start with the essentials. Add detail naturally as you explore your business with Kaliza.</p>
+          <p className="text-sm font-semibold">Start with what you have</p>
+          <p className="text-xs text-muted-foreground">An idea, a project or an existing business. You can change direction as you learn.</p>
         </div>
       </div>
 
       <div className="space-y-3">
-        <h1 className="font-serif text-3xl font-medium tracking-tight">Help Kaliza understand your business.</h1>
-        <p className="max-w-xl text-sm leading-6 text-muted-foreground">
-          Start with your business name and what you offer. Kaliza uses this context to make its research, shared insights and recommendations more relevant. You can add more detail through conversation at any time.
-        </p>
+        <h1 className="font-serif text-3xl font-medium tracking-tight">Where would you like to begin?</h1>
+        <p className="max-w-xl text-sm leading-6 text-muted-foreground">Bring an idea, a problem, a project or an existing business. Start small; ideas can develop into projects and businesses without losing their history.</p>
       </div>
 
       <form onSubmit={submit} className="mt-8 space-y-5">
+        <div className="grid grid-cols-3 gap-2">
+          {(["idea", "project", "business"] as const).map((option) => <button key={option} type="button" onClick={() => setMode(option)} aria-pressed={mode === option} className={`rounded-xl border px-3 py-3 text-left text-sm capitalize transition ${mode === option ? "border-primary bg-primary/10 text-primary" : "border-border hover:bg-muted"}`}>{option}</button>)}
+        </div>
         <div className="space-y-2">
-          <label htmlFor="business-name" className="text-sm font-medium">Business name</label>
+          <label htmlFor="business-name" className="text-sm font-medium">{mode === "business" ? "Business name" : mode === "idea" ? "What's your idea?" : "What are you building?"}</label>
           <Input
             id="business-name"
             autoFocus
             required
             maxLength={160}
-            placeholder="e.g. Umucyo Coffee"
+            placeholder={mode === "business" ? "e.g. Umucyo Coffee" : mode === "idea" ? "e.g. Affordable home energy" : "e.g. Community delivery platform"}
             value={values.name}
             onChange={(event) => setValues((old) => ({ ...old, name: event.target.value }))}
           />
         </div>
         <div className="space-y-2">
-          <label htmlFor="business-type" className="text-sm font-medium">What kind of business is it? <span className="text-muted-foreground">(optional)</span></label>
+          <label htmlFor="business-type" className="text-sm font-medium">{mode === "business" ? "What kind of business is it?" : "Area or category"} <span className="text-muted-foreground">(optional)</span></label>
           <Input
             id="business-type"
             maxLength={160}
-            placeholder="Restaurant, retail shop, salon, software company…"
+            placeholder={mode === "business" ? "Restaurant, retail shop, salon, software company…" : "The problem, market or field this relates to…"}
             value={values.business_type}
             onChange={(event) => setValues((old) => ({ ...old, business_type: event.target.value }))}
           />
         </div>
         <div className="space-y-2">
-          <label htmlFor="business-description" className="text-sm font-medium">What do you offer? <span className="text-muted-foreground">(optional)</span></label>
+          <label htmlFor="business-description" className="text-sm font-medium">{mode === "business" ? "What do you offer?" : "Tell us a little more"} <span className="text-muted-foreground">(optional)</span></label>
           <Textarea
             id="business-description"
             rows={3}
@@ -224,8 +237,8 @@ function Onboarding() {
             onChange={(event) => setValues((old) => ({ ...old, description: event.target.value }))}
           />
         </div>
-        <div className="space-y-2">
-          <label htmlFor="initial-budget" className="text-sm font-medium">Optional advertising test budget <span className="text-muted-foreground">(optional)</span></label>
+        {mode === "business" && <div className="space-y-2">
+          <label htmlFor="initial-budget" className="text-sm font-medium">Optional advertising test budget <span className="text-muted-foreground">(optional)</span></label>}
           <Input
             id="initial-budget"
             type="number"
@@ -236,11 +249,11 @@ function Onboarding() {
             onChange={(event) => setValues((old) => ({ ...old, initial_budget: event.target.value }))}
           />
           <p className="text-xs text-muted-foreground">Only used as context if you later explore advertising. This does not deposit money or authorize a campaign.</p>
-        </div>
+        </div>}
         {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
         <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending || !values.name.trim()}>
           {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
-          {create.isPending ? "Creating your workspace…" : "Build my business context"}
+          {create.isPending ? "Saving your starting point…" : mode === "business" ? "Create business workspace" : mode === "idea" ? "Save my idea" : "Create my project"}
         </Button>
         <p className="text-xs text-muted-foreground">
           {draftSaveState === "saving" && "Saving your progress…"}
