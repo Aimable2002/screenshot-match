@@ -1,4 +1,5 @@
 import { requiredEnv, requestId } from "./provider-http.server";
+import { AdvertisingProviderError, type AdvertisingOperation, type AdvertisingProvider } from "./advertising-provider.server";
 
 const API = "https://api.superclerk.com/v1";
 type RunResult = {
@@ -10,7 +11,7 @@ type RunResult = {
   [key: string]: unknown;
 };
 
-export class SuperclerkRunError extends Error {
+export class SuperclerkRunError extends AdvertisingProviderError {
   constructor(
     readonly kind: string,
     message: string,
@@ -314,4 +315,30 @@ export function centralMetaAccountId() {
 
 export function centralMetaPageId() {
   return META_PAGE_AUTO;
+}
+
+
+const SUPERCLERK_OPERATION_MAP: Record<AdvertisingOperation, string> = {
+  "account.get": "meta_ads_get_account",
+  "campaign.create": "meta_ads_create_campaign",
+  "campaign.get": "meta_ads_get_campaign",
+  "campaigns.list": "meta_ads_list_campaigns",
+  "campaign.insights.get": "meta_ads_get_insights",
+  "campaign.status.set": "meta_ads_set_campaign_status",
+  "adset.create": "meta_ads_create_ad_set",
+  "adset.status.set": "meta_ads_set_ad_set_status",
+  "creative.create": "meta_ads_create_ad_creative",
+  "ad.create": "meta_ads_create_ad",
+  "ad.status.set": "meta_ads_set_ad_status",
+};
+
+export function createSuperclerkAdvertisingProvider(): AdvertisingProvider {
+  return {
+    id: "superclerk",
+    async execute(operation, input, idempotencyKey) {
+      return runMetaTool(SUPERCLERK_OPERATION_MAP[operation], input, idempotencyKey);
+    },
+    centralAccountReference: centralMetaAccountId,
+    centralPageReference: centralMetaPageId,
+  };
 }
