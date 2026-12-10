@@ -8,7 +8,7 @@ export const Route = createFileRoute("/website")({
       "Universal Intelligence for Ideas, Projects and Businesses",
       "Explore opportunities, validate ideas, develop projects and make better-informed decisions with one intelligence partner.",
     ), meta: [
-      ...pageHead("Business Intelligence for Growth", "Connect your business context with market research and shared intelligence to discover opportunities and make better-informed decisions.").meta,
+      ...pageHead("Universal Intelligence for Ideas, Projects and Businesses", "Explore opportunities, validate ideas, develop projects and make better-informed decisions with one intelligence partner.").meta,
       { property: "og:image", content: creativeUrl },
       { name: "twitter:image", content: creativeUrl },
     ] }),
