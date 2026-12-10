@@ -34,7 +34,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
     };
     const [businesses, tasks, usage, accounts, campaigns, performance, monitoring, subscriptions, creatives, payments, imageJobs] = await Promise.all([
       loadAllPages((from, to) => admin.from("businesses").select("id,owner_id,name,business_type,location,marketing_status,created_at,updated_at").order("created_at", { ascending: false }).range(from, to)),
-      loadAllPages((from, to) => admin.from("agent_tasks").select("id,business_id,user_id,status,actual_credits,reserved_credits,provider_cost_usd,created_at,completed_at,paused_at").gte("created_at", since).order("created_at", { ascending: false }).range(from, to)),
+      loadAllPages((from, to) => admin.from("agent_tasks").select("id,business_id,user_id,status,actual_credits,reserved_credits,provider_cost_usd,created_at,completed_at,paused_at").or(`created_at.gte.${since},status.in.(queued,processing,paused,needs_attention)`).order("created_at", { ascending: false }).range(from, to)),
       loadAllPages((from, to) => admin.from("ai_usage_events").select("id,business_id,user_id,provider_cost_usd,credits_charged,status,created_at,task_type").gte("created_at", since).range(from, to)),
       loadAllPages((from, to) => admin.from("ai_credit_accounts").select("user_id,daily_credits_remaining,subscription_credits,purchased_credits,reserved_credits,debt_credits,updated_at").range(from, to)),
       loadAllPages((from, to) => admin.from("campaigns").select("id,business_id,name,status,created_at,last_synced_at,currency,budget_minor,reserved_minor,manually_paused").order("created_at", { ascending: false }).range(from, to)),
