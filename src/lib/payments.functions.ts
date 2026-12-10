@@ -198,7 +198,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       currencyPrecision = 2,
       creditAmount: number | null = null;
     let packageId: string | null = null,
-      planId: string | null = null;
+      planId: string | null = null,
+      billingPeriodSnapshot: "monthly" | "yearly" | null = null;
     const providerVersion = "v4" as const;
     if (data.purpose === "ad_deposit") {
       if (!data.businessId || !data.amountMinor)
@@ -235,7 +236,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!data.planId || data.businessId) throw new Error("Choose a valid subscription plan.");
       const { data: plan } = await admin
         .from("subscription_plans")
-        .select("id,price_minor,currency,currency_precision,active")
+        .select("id,price_minor,currency,currency_precision,billing_period,included_credits,active")
         .eq("id", data.planId)
         .eq("active", true)
         .maybeSingle();
@@ -244,6 +245,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       amountMinor = Number(plan.price_minor);
       currency = plan.currency;
       currencyPrecision = Number(plan.currency_precision);
+      creditAmount = Number(plan.included_credits);
+      billingPeriodSnapshot = plan.billing_period as "monthly" | "yearly";
       planId = plan.id;
     }
 
@@ -401,6 +404,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         currency_precision: currencyPrecision,
         currency,
         credit_amount: creditAmount,
+        billing_period_snapshot: billingPeriodSnapshot,
         package_id: packageId,
         subscription_plan_id: planId,
         provider_version: providerVersion,
