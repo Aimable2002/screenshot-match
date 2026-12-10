@@ -173,7 +173,7 @@ export function IndependentProductionWorkspace({ items, signOut, firstName }: {
     },
     onSuccess: async () => {
       setSelectedItemId(null);
-      window.history.replaceState(window.history.state, "", window.location.pathname);
+      updateWorkspaceUrl(conversationId, null);
       await qc.invalidateQueries({ queryKey: ["kaliza-workspace-conversations"] });
     },
     onError: (error) => setNotice(error instanceof Error ? error.message : "The context could not be cleared."),
