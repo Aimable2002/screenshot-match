@@ -264,7 +264,7 @@ export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" }
     const admin = getAdminClient();
     const { data: config, error: configError } = await admin
       .from("platform_config")
-      .select("superclerk_meta_connection_id")
+      .select("superclerk_meta_connection_id,superclerk_facebook_page_connection_id")
       .eq("id", true)
       .single();
     if (configError || !config?.superclerk_meta_connection_id)
@@ -317,6 +317,49 @@ export const listSuperclerkMetaConnections = createServerFn({ method: "POST" })
         label: String(item["label"] ?? item["name"] ?? item["id"]),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
+  });
+
+export const listSuperclerkFacebookPageConnections = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
+      headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
+    const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
+    return (payload.items ?? payload.data ?? []).filter((item) =>
+      ["facebook-page", "facebook_page"].includes(String(item.appID ?? item.app_id)) && typeof item.id === "string"
+    ).map((item) => ({
+      id: String(item.id), status: String(item.status ?? "unknown").toLowerCase(),
+      label: String(item.label ?? item.name ?? item.id),
+    })).sort((a, b) => a.label.localeCompare(b.label));
+  });
+
+export const saveSuperclerkFacebookPageConnection = createServerFn({ method: "POST" })
+  .inputValidator(tokenSchema.extend({ connectionId: z.string().min(1).max(200) }))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
+      headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
+    const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
+    const match = (payload.items ?? payload.data ?? []).find((item) =>
+      item.id === data.connectionId &&
+      ["facebook-page", "facebook_page"].includes(String(item.appID ?? item.app_id)) &&
+      String(item.status).toLowerCase() === "ready"
+    );
+    if (!match) throw new Error("Choose a ready Facebook Page connection.");
+    const { error } = await admin.from("platform_config").update({ superclerk_facebook_page_connection_id: data.connectionId }).eq("id", true);
+    if (error) throw new Error("Could not save the selected Facebook Page connection.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id, action: "superclerk_facebook_page_connection_selected",
+      entity_type: "platform_config", details: { connection_id: data.connectionId },
+    });
+    return { saved: true as const, connectionId: data.connectionId };
   });
 
 const platformConfigSchema = tokenSchema.extend({
@@ -535,13 +578,14 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
           };
           if (!connectionsResponse.ok) throw new Error(`Could not list Superclerk connections (HTTP ${connectionsResponse.status}).`);
           const pageConnections = (connectionsPayload.items ?? connectionsPayload.data ?? []).filter((item) =>
-            item.appID === "facebook-page" && item.status === "ready" && typeof item.id === "string",
+            ["facebook-page", "facebook_page"].includes(String(item.appID ?? item.app_id)) && item.status === "ready" && typeof item.id === "string",
           );
           if (pageConnections.length === 0) {
             throw new Error("No ready Facebook Page connection exists yet. Connect the same Facebook profile using the separate Facebook Page connection in this panel; the Meta Ads connection alone cannot list every Page.");
           }
-          if (pageConnections.length > 1) throw new Error("More than one Facebook Page connection is ready. Keep one selected in Superclerk or ask us to add an explicit Page-connection selector.");
-          const connectionID = pageConnections[0].id!;
+          const connectionID = config.superclerk_facebook_page_connection_id;
+          if (!connectionID) throw new Error("Select and save one Facebook Page connection in Admin before testing Page access.");
+          if (!pageConnections.some((item) => item.id === connectionID)) throw new Error("The saved Facebook Page connection is no longer ready. Refresh and select a ready connection.");
           const response = await fetch("https://api.superclerk.com/v1/tools/runs", {
             method: "POST",
             headers: {
@@ -567,7 +611,7 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
           if (usable.length === 0) throw new Error(pages.length
             ? "Facebook returned Pages, but none has ADVERTISE or MANAGE access."
             : "The connected Facebook profile returned no Pages. Check that this profile has Page access and that the Page is assigned to it in Meta Business Suite.");
-          return { connectionLabel: pageConnections[0].label, pages: usable, totalPagesVisible: pages.length };
+          return { connectionLabel: pageConnections.find((item) => item.id === connectionID)?.label, pages: usable, totalPagesVisible: pages.length };
         },
       },
       {
