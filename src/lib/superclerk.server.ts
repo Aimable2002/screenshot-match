@@ -7,7 +7,7 @@ type RunResult = {
   status?: string;
   output?: unknown;
   message?: string;
-  error?: { kind?: string; message?: string };
+  error?: { kind?: string; code?: string; message?: string; fields?: Array<{ path?: string[]; message?: string }> };
   [key: string]: unknown;
 };
 
@@ -94,8 +94,8 @@ export async function runMetaTool(
       signal: AbortSignal.timeout(20000),
     });
     if (!response.ok) throw new Error(`Superclerk could not list selected Meta ad accounts (${response.status}).`);
-    const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
-    const accounts = payload.items ?? payload.data ?? [];
+    const payload = await response.json() as { accounts?: Array<Record<string, unknown>>; items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
+    const accounts = payload.accounts ?? payload.items ?? payload.data ?? [];
     const selected = accounts.filter((item) => item["selected"] === true);
     const candidates = selected.length ? selected : accounts.length === 1 ? accounts : [];
     if (candidates.length !== 1) throw new Error("Select exactly one central Meta ad account in Superclerk before launching campaigns.");
@@ -155,16 +155,32 @@ export async function runMetaTool(
     throw new Error("Superclerk returned an unreadable response.");
   }
   if (!response.ok) {
+    const providerError = body.error;
+    const fieldDetails = Array.isArray(providerError?.fields)
+      ? providerError.fields
+          .slice(0, 10)
+          .map((field) => {
+            const path = Array.isArray(field.path) ? field.path.join(".") : "";
+            return [path, field.message].filter(Boolean).join(": ");
+          })
+          .filter(Boolean)
+          .join("; ")
+      : "";
     const message =
-      typeof body["message"] === "string"
-        ? String(body["message"])
-        : `Superclerk request failed (${response.status})`;
+      (typeof body.message === "string" ? body.message : undefined) ??
+      (typeof providerError?.message === "string" ? providerError.message : undefined) ??
+      `Superclerk request failed (${response.status})`;
+    const code = typeof providerError?.code === "string" ? providerError.code : undefined;
+    const requestID = response.headers.get("x-superclerk-request-id");
+    const diagnostic = [code, message, fieldDetails, requestID ? `request ${requestID}` : ""]
+      .filter(Boolean)
+      .join(" — ");
     const kind =
       isWrite && response.status >= 500
         ? "outcome_unknown"
-        : (body.error?.kind ?? "provider_rejected");
-    if (kind === "outcome_unknown" || body.error?.kind) throw new SuperclerkRunError(kind, message);
-    throw new Error(message);
+        : (providerError?.kind ?? code ?? "provider_rejected");
+    if (kind === "outcome_unknown" || providerError?.kind) throw new SuperclerkRunError(kind, diagnostic);
+    throw new Error(diagnostic);
   }
   if (body.error)
     throw new SuperclerkRunError(
