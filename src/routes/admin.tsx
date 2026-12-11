@@ -32,6 +32,8 @@ import {
   listSuperclerkMetaConnections,
   createSuperclerkMetaConnectLink,
   createSuperclerkFacebookPageConnectLink,
+  listSuperclerkFacebookPageConnections,
+  saveSuperclerkFacebookPageConnection,
   saveSuperclerkMetaConnection,
   testSuperclerkMetaConnection,
 } from "@/lib/admin.functions";
@@ -219,6 +221,20 @@ function AdminPage() {
     },
     staleTime: 30_000,
   });
+  const facebookPageConnections = useQuery({
+    queryKey: ["admin-superclerk-facebook-page-connections"],
+    enabled: access.data === true,
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return listSuperclerkFacebookPageConnections({ data: { accessToken: session.session.access_token } });
+    },
+    staleTime: 30_000,
+  });
+  useEffect(() => {
+    const saved = config.data?.superclerk_facebook_page_connection_id;
+    if (typeof saved === "string") setSelectedFacebookPageConnectionId(saved);
+  }, [config.data?.superclerk_facebook_page_connection_id]);
   const imageModels = useQuery({
     queryKey: ["openrouter-image-models"],
     enabled: access.data === true,
@@ -531,6 +547,7 @@ function AdminPage() {
   const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
   const [metaConnectUrl, setMetaConnectUrl] = useState<string | null>(null);
   const [facebookPageConnectUrl, setFacebookPageConnectUrl] = useState<string | null>(null);
+  const [selectedFacebookPageConnectionId, setSelectedFacebookPageConnectionId] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -632,6 +649,19 @@ function AdminPage() {
     },
     onSuccess: ({ url }) => setFacebookPageConnectUrl(url),
     onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Facebook Page connection."),
+  });
+  const saveFacebookPageConnectionMutation = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return saveSuperclerkFacebookPageConnection({ data: { accessToken: session.session.access_token, connectionId: selectedFacebookPageConnectionId } });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
+      setNotice("Facebook Page connection saved.");
+      setErrorText(null);
+    },
+    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not save Facebook Page connection."),
   });
   const saveMetaConnectionMutation = useMutation({
     mutationFn: async () => {
@@ -1006,6 +1036,33 @@ function AdminPage() {
                   Refresh connections
                 </Button>
               </div>
+            </div>
+            <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="superclerk-facebook-page-connection">Facebook Page connection</Label>
+                <select id="superclerk-facebook-page-connection" value={selectedFacebookPageConnectionId}
+                  onChange={(event) => setSelectedFacebookPageConnectionId(event.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  disabled={facebookPageConnections.isLoading || facebookPageConnections.isError}>
+                  <option value="">Select a Facebook Page connection</option>
+                  {(facebookPageConnections.data ?? []).map((connection) => (
+                    <option key={connection.id} value={connection.id} disabled={connection.status !== "ready"}>
+                      {connection.label} · {connection.id} · {connection.status}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {facebookPageConnections.isLoading ? "Loading Facebook Page connections…" :
+                    facebookPageConnections.isError ? "Could not load Facebook Page connections. Refresh the list." :
+                    (facebookPageConnections.data ?? []).length === 0 ? "No Facebook Page connection found. Connect one first." :
+                    "Select the exact Facebook Page connection Kaliza should use. This is separate from Meta Ads."}
+                </p>
+              </div>
+              <Button variant="outline" onClick={() => saveFacebookPageConnectionMutation.mutate()}
+                disabled={!selectedFacebookPageConnectionId || saveFacebookPageConnectionMutation.isPending}>
+                {saveFacebookPageConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save Page connection
+              </Button>
             </div>
             {facebookPageConnectUrl && (
               <div className="mt-3 rounded-md border p-3 text-sm">
