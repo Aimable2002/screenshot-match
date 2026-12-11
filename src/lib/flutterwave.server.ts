@@ -23,10 +23,12 @@ function baseUrl() {
 }
 
 type FlutterwaveToken = { access_token?: string; expires_in?: number };
-let cachedAccessToken: { value: string; expiresAt: number } | null = null;
+let cachedAccessToken: { value: string; expiresAt: number; clientId: string } | null = null;
 
 async function getFlutterwaveAccessToken() {
-  if (cachedAccessToken && cachedAccessToken.expiresAt > Date.now() + 60_000)
+  const clientId = requiredEnv("FLUTTERWAVE_CLIENT_ID");
+  const clientSecret = requiredEnv("FLUTTERWAVE_CLIENT_SECRET");
+  if (cachedAccessToken && cachedAccessToken.clientId === clientId && cachedAccessToken.expiresAt > Date.now() + 60_000)
     return cachedAccessToken.value;
   const response = await providerJson<FlutterwaveToken>(
     "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token",
@@ -34,8 +36,8 @@ async function getFlutterwaveAccessToken() {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded", Accept: "application/json" },
       body: new URLSearchParams({
-        client_id: requiredEnv("FLUTTERWAVE_CLIENT_ID"),
-        client_secret: requiredEnv("FLUTTERWAVE_CLIENT_SECRET"),
+        client_id: clientId,
+        client_secret: clientSecret,
         grant_type: "client_credentials",
       }).toString(),
     },
@@ -43,7 +45,7 @@ async function getFlutterwaveAccessToken() {
   );
   if (!response.access_token) throw new Error("Flutterwave OAuth did not return an access token.");
   const expiresIn = Math.max(60, Number(response.expires_in ?? 600));
-  cachedAccessToken = { value: response.access_token, expiresAt: Date.now() + expiresIn * 1000 };
+  cachedAccessToken = { value: response.access_token, expiresAt: Date.now() + expiresIn * 1000, clientId };
   return cachedAccessToken.value;
 }
 
