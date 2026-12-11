@@ -1,4 +1,3 @@
-import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
 import { checkAllProviderHealth, checkFlutterwaveHealth, checkSuperclerkHealth } from "../../src/lib/provider-health.server";
 import { getAdminClient } from "../../src/lib/supabase-admin.server";
 import { centralMetaAccountId, runMetaTool } from "../../src/lib/superclerk.server";
@@ -44,16 +43,6 @@ export default async function providerDiagnostics(request: Request) {
       status: 405,
       headers: { "Content-Type": "application/json", Allow: "POST" },
     });
-
-  const supplied = request.headers.get("x-kaliza-diagnostics-secret");
-  let expected: string;
-  try {
-    expected = requiredEnv("KALIZA_DIAGNOSTICS_SECRET");
-  } catch {
-    return Response.json({ ok: false, error: "diagnostics_not_configured" }, { status: 503 });
-  }
-  if (!constantTimeEqual(supplied, expected))
-    return Response.json({ ok: false, error: "unauthorized" }, { status: 401 });
 
   let body: { provider?: string } = {};
   try {
