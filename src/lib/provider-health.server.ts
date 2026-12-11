@@ -95,6 +95,12 @@ export async function checkBirdHealth(checkedAt = new Date().toISOString()): Pro
 }
 
 export async function checkFlutterwaveHealth(checkedAt = new Date().toISOString()): Promise<ProviderHealth> {
+  if (!process.env["FLUTTERWAVE_CLIENT_ID"]?.trim() || !process.env["FLUTTERWAVE_CLIENT_SECRET"]?.trim()) {
+    return {
+      provider: "flutterwave", status: "not_configured", checkedAt,
+      lastErrorCode: "credentials_missing", metadata: { authenticated: false },
+    };
+  }
   const result = await checkFlutterwaveAuthentication();
   return {
     provider: "flutterwave",
