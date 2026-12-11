@@ -31,6 +31,7 @@ import {
   refreshIntelligencePatterns,
   listSuperclerkMetaConnections,
   createSuperclerkMetaConnectLink,
+  createSuperclerkFacebookPageConnectLink,
   saveSuperclerkMetaConnection,
   testSuperclerkMetaConnection,
 } from "@/lib/admin.functions";
@@ -529,6 +530,7 @@ function AdminPage() {
   const [metaEnabled, setMetaEnabled] = useState(false);
   const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
   const [metaConnectUrl, setMetaConnectUrl] = useState<string | null>(null);
+  const [facebookPageConnectUrl, setFacebookPageConnectUrl] = useState<string | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -621,6 +623,15 @@ function AdminPage() {
     },
     onSuccess: ({ url }) => setMetaConnectUrl(url),
     onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Meta connection."),
+  });
+  const connectFacebookPageMutation = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return createSuperclerkFacebookPageConnectLink({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: ({ url }) => setFacebookPageConnectUrl(url),
+    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Facebook Page connection."),
   });
   const saveMetaConnectionMutation = useMutation({
     mutationFn: async () => {
@@ -986,12 +997,22 @@ function AdminPage() {
                   {connectMetaMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
                   Reconnect Meta permissions
                 </Button>
+                <Button variant="outline" onClick={() => connectFacebookPageMutation.mutate()} disabled={connectFacebookPageMutation.isPending}>
+                  {connectFacebookPageMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
+                  Connect Facebook Page
+                </Button>
                 <Button variant="outline" onClick={() => void metaConnections.refetch()} disabled={metaConnections.isFetching}>
                   <RefreshCw className={`mr-2 h-4 w-4 ${metaConnections.isFetching ? "animate-spin" : ""}`} />
                   Refresh connections
                 </Button>
               </div>
             </div>
+            {facebookPageConnectUrl && (
+              <div className="mt-3 rounded-md border p-3 text-sm">
+                <p className="font-medium">Facebook Page authorization link</p>
+                <a className="break-all text-primary underline" href={facebookPageConnectUrl} target="_blank" rel="noreferrer">Open Facebook Page authorization</a>
+              </div>
+            )}
             <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
               <div className="space-y-2">
                 <Label htmlFor="superclerk-meta-connection">Central Meta Ads connection</Label>
