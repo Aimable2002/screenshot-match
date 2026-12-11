@@ -24,7 +24,8 @@ describe("live provider health checks", () => {
       "https://eu1.platform.bird.com/v1/sms/messaging-profiles?limit=50",
       "https://idp.flutterwave.com/realms/flutterwave/protocol/openid-connect/token",
     ]);
-    for (const call of fetchMock.mock.calls) expect(call[1]).toMatchObject({ method: "GET" });
+    for (const call of fetchMock.mock.calls.slice(0, 3)) expect(call[1]).toMatchObject({ method: "GET" });
+    expect(fetchMock.mock.calls[3]?.[1]).toMatchObject({ method: "POST" });
   });
 
 
