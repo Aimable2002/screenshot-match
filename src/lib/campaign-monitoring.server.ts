@@ -132,7 +132,7 @@ async function pauseAndVerifyCampaign(campaign: Record<string, unknown>, runId: 
 }
 
 export async function runCampaignMonitoringCycle(admin: AdminClient) {
-  if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true" || !process.env["OPENROUTER_API_KEY"])
+  if (!process.env["OPENROUTER_API_KEY"])
     return { queued: 0, completed: 0, paused: 0, skipped: true as const };
 
   const { data: config, error: configError } = await admin
