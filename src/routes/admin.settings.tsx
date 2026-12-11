@@ -27,6 +27,7 @@ import {
   updateAdminUserRole,
   savePlatformConfig,
   refreshIntelligencePatterns,
+  listSuperclerkMetaConnections,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -90,6 +91,7 @@ type Config = {
   agent_enabled: boolean;
   payments_enabled: boolean;
   meta_execution_enabled: boolean;
+  superclerk_meta_connection_id: string | null;
   notifications_enabled: boolean;
   intelligence_enabled: boolean;
   intelligence_min_businesses: number;
@@ -179,6 +181,16 @@ function AdminPage() {
         data: { accessToken: session.session.access_token },
       })) as Config;
     },
+  });
+  const metaConnections = useQuery({
+    queryKey: ["admin-superclerk-meta-connections"],
+    enabled: access.data === true,
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return listSuperclerkMetaConnections({ data: { accessToken: session.session.access_token } });
+    },
+    staleTime: 30_000,
   });
   const imageModels = useQuery({
     queryKey: ["openrouter-image-models"],
@@ -489,6 +501,7 @@ function AdminPage() {
   const [agentEnabled, setAgentEnabled] = useState(false);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
+  const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -544,6 +557,7 @@ function AdminPage() {
     setAgentEnabled(c.agent_enabled);
     setPaymentsEnabled(c.payments_enabled);
     setMetaEnabled(c.meta_execution_enabled);
+    setSelectedMetaConnectionId(c.superclerk_meta_connection_id ?? "");
     setNotificationsEnabled(c.notifications_enabled);
     setIntelligenceEnabled(c.intelligence_enabled);
     setIntelligenceMinBusinesses(String(c.intelligence_min_businesses));
@@ -793,6 +807,7 @@ function AdminPage() {
           agent_enabled: agentEnabled,
           payments_enabled: paymentsEnabled,
           meta_execution_enabled: metaEnabled,
+          superclerk_meta_connection_id: selectedMetaConnectionId.trim() || null,
           notifications_enabled: notificationsEnabled,
           intelligence_enabled: intelligenceEnabled,
           intelligence_min_businesses: intelligenceBusinesses,
@@ -1490,8 +1505,36 @@ function AdminPage() {
             <div>
               <h2 className="text-xl font-semibold">Service switches</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                These switches are stored server-side. Turning one on does not replace the provider
-                credentials or integration health checks.
+                These switches and the central Meta connection are stored in Supabase Admin settings.
+                Provider credentials remain server-side.
+              </p>
+            </div>
+            <div className="max-w-2xl space-y-2">
+              <Label htmlFor="superclerk-meta-connection">Central Superclerk Meta Ads connection</Label>
+              <select
+                id="superclerk-meta-connection"
+                value={selectedMetaConnectionId}
+                onChange={(event) => setSelectedMetaConnectionId(event.target.value)}
+                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                disabled={metaConnections.isLoading || metaConnections.isError}
+              >
+                <option value="">Automatic (only when exactly one connection is ready)</option>
+                {(metaConnections.data ?? []).map((connection) => (
+                  <option
+                    key={connection.id}
+                    value={connection.id}
+                    disabled={connection.status !== "ready"}
+                  >
+                    {connection.label} · {connection.id} · {connection.status}
+                  </option>
+                ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                {metaConnections.isLoading
+                  ? "Loading connections from Superclerk…"
+                  : metaConnections.isError
+                    ? "Superclerk connections could not be loaded. Check the API key and refresh Admin."
+                    : "Choose the single central Kaliza connection. Disconnected connections cannot be selected. If left automatic, Kaliza proceeds only when one ready Meta connection exists."}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
