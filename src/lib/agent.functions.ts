@@ -2297,13 +2297,13 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         );
       }
       const lastToolBatchIndex = messages.reduce((found, message, index) =>
-        message.role === "assistant" && Array.isArray(message.tool_calls) ? index : found, -1);
+        message["role"] === "assistant" && Array.isArray(message["tool_calls"]) ? index : found, -1);
       let pendingToolCalls: ToolCall[] = [];
       if (lastToolBatchIndex >= 0) {
         const lastAssistant = messages[lastToolBatchIndex] as { tool_calls?: ToolCall[] };
         const answeredToolIds = new Set(messages.slice(lastToolBatchIndex + 1)
-          .filter((message) => message.role === "tool")
-          .map((message) => String(message.tool_call_id)));
+          .filter((message) => message["role"] === "tool")
+          .map((message) => String(message["tool_call_id"])));
         pendingToolCalls = (lastAssistant.tool_calls ?? []).filter((call) => !answeredToolIds.has(call.id));
       }
       while (executionStage !== "final_ready") {

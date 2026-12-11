@@ -42,3 +42,4 @@ use the editor.
 - Admin roles are explicit simulation controls, never authentication; real administrative access must be validated server-side before introducing private data or live actions.
 - Financial and operational styles use a separate token-based stylesheet loaded by the root head so account and internal screens do not change the agent canvas.
 - Signed-in screens render inside `AppShell` (src/components/app/app-shell.tsx), the original Kaliza sidebar, so navigation is consistent; account routes wrap their page in `ShellPage`.
+- Bundle brand images as files in src/assets (not Lovable CDN `/__l5e` paths) — the app is also deployed on Netlify, where CDN paths 404.

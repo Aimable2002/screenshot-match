@@ -248,7 +248,7 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
             0,
             Number(config.business_artifact_embedding_max_chars),
           ),
-          embeddingModel,
+          embeddingModel ?? (await getOpenRouterEmbeddingModel(admin)),
         );
         embeddingVector = vectorLiteral(embedding.vector);
         embeddingModel = embedding.model;

@@ -125,12 +125,12 @@ function CampaignMonitoringPage() {
           {runs.map((run) => {
             const analysis = run.analysis ?? {};
             const metrics = run.metrics_snapshot ?? {};
-            const recent = metrics.recent as Record<string, unknown> | undefined;
+            const recent = metrics["recent"] as Record<string, unknown> | undefined;
             const campaignName = run.campaigns?.name ?? "Campaign";
-            const isPause = run.decision === "pause" || String(run.proposed_action?.type ?? run.proposed_action?.action ?? "") === "pause";
+            const isPause = run.decision === "pause" || String(run.proposed_action?.["type"] ?? run.proposed_action?.["action"] ?? "") === "pause";
             const pending = run.approval_status === "pending" && run.status === "approval_required";
             const canExecute = isPause;
-            const observations = Array.isArray(analysis.observations) ? analysis.observations.filter((item): item is string => typeof item === "string") : [];
+            const observations = Array.isArray(analysis["observations"]) ? analysis["observations"].filter((item): item is string => typeof item === "string") : [];
             return (
               <article key={run.id} className="overflow-hidden rounded-2xl border border-border bg-card">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border/70 p-5">
@@ -146,22 +146,22 @@ function CampaignMonitoringPage() {
                 </div>
                 <div className="space-y-5 p-5">
                   <div>
-                    <p className="text-sm leading-6">{String(analysis.summary ?? "Monitoring run recorded without a summary.")}</p>
-                    {typeof analysis.reason === "string" && analysis.reason && <p className="mt-2 text-sm text-muted-foreground">{analysis.reason}</p>}
+                    <p className="text-sm leading-6">{String(analysis["summary"] ?? "Monitoring run recorded without a summary.")}</p>
+                    {typeof analysis["reason"] === "string" && analysis["reason"] && <p className="mt-2 text-sm text-muted-foreground">{analysis["reason"]}</p>}
                   </div>
                   {observations.length > 0 && <div>
                     <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">What Kaliza observed</h3>
                     <ul className="mt-2 space-y-2">{observations.map((item, index) => <li key={index} className="flex gap-2 text-sm"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-primary" />{item}</li>)}</ul>
                   </div>}
                   {recent && <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-                    <Metric label="Impressions" value={numberLabel(recent.impressions)} />
-                    <Metric label="Reach" value={numberLabel(recent.reach)} />
-                    <Metric label="Clicks" value={numberLabel(recent.clicks)} />
-                    <Metric label="Ad spend" value={moneyLabel(recent.spendMinor, metrics.currency, metrics.currencyPrecision)} />
+                    <Metric label="Impressions" value={numberLabel(recent["impressions"])} />
+                    <Metric label="Reach" value={numberLabel(recent["reach"])} />
+                    <Metric label="Clicks" value={numberLabel(recent["clicks"])} />
+                    <Metric label="Ad spend" value={moneyLabel(recent["spendMinor"], metrics["currency"], metrics["currencyPrecision"])} />
                   </div>}
-                  {typeof analysis.recommendedNextStep === "string" && analysis.recommendedNextStep && <div className="rounded-xl bg-muted/60 p-4">
+                  {typeof analysis["recommendedNextStep"] === "string" && analysis["recommendedNextStep"] && <div className="rounded-xl bg-muted/60 p-4">
                     <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Recommended next step</p>
-                    <p className="mt-1 text-sm">{analysis.recommendedNextStep}</p>
+                    <p className="mt-1 text-sm">{analysis["recommendedNextStep"]}</p>
                   </div>}
                   {pending && <div className="rounded-xl border border-amber-500/30 bg-amber-500/5 p-4">
                     <div className="flex items-start gap-2">

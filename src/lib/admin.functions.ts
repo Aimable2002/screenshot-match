@@ -330,10 +330,10 @@ export const listSuperclerkFacebookPageConnections = createServerFn({ method: "P
     if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
     const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
     return (payload.items ?? payload.data ?? []).filter((item) =>
-      ["facebook-page", "facebook_page"].includes(String(item.appID ?? item.app_id)) && typeof item.id === "string"
+      ["facebook-page", "facebook_page"].includes(String(item["appID"] ?? item["app_id"])) && typeof item["id"] === "string"
     ).map((item) => ({
-      id: String(item.id), status: String(item.status ?? "unknown").toLowerCase(),
-      label: String(item.label ?? item.name ?? item.id),
+      id: String(item["id"]), status: String(item["status"] ?? "unknown").toLowerCase(),
+      label: String(item["label"] ?? item["name"] ?? item["id"]),
     })).sort((a, b) => a.label.localeCompare(b.label));
   });
 
@@ -348,9 +348,9 @@ export const saveSuperclerkFacebookPageConnection = createServerFn({ method: "PO
     if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
     const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
     const match = (payload.items ?? payload.data ?? []).find((item) =>
-      item.id === data.connectionId &&
-      ["facebook-page", "facebook_page"].includes(String(item.appID ?? item.app_id)) &&
-      String(item.status).toLowerCase() === "ready"
+      item["id"] === data.connectionId &&
+      ["facebook-page", "facebook_page"].includes(String(item["appID"] ?? item["app_id"])) &&
+      String(item["status"]).toLowerCase() === "ready"
     );
     if (!match) throw new Error("Choose a ready Facebook Page connection.");
     const { error } = await admin.from("platform_config").update({ superclerk_facebook_page_connection_id: data.connectionId }).eq("id", true);
@@ -559,7 +559,7 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
     if (configError || !config?.superclerk_meta_connection_id)
       throw new Error("Select and save the central Meta Ads connection before testing it.");
 
-    const stages: Array<{ name: string; status: "passed" | "failed"; result?: unknown; error?: string }> = [];
+    const stages: Array<{ name: string; status: "passed" | "failed"; result?: any; error?: string | undefined }> = [];
     for (const stage of [
       {
         name: "Ad account access",
@@ -573,8 +573,8 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
             signal: AbortSignal.timeout(20000),
           });
           const connectionsPayload = await connectionsResponse.json().catch(() => ({})) as {
-            items?: Array<{ id?: string; appID?: string; status?: string; label?: string }>;
-            data?: Array<{ id?: string; appID?: string; status?: string; label?: string }>;
+            items?: Array<{ id?: string; appID?: string; app_id?: string; status?: string; label?: string }>;
+            data?: Array<{ id?: string; appID?: string; app_id?: string; status?: string; label?: string }>;
           };
           if (!connectionsResponse.ok) throw new Error(`Could not list Superclerk connections (HTTP ${connectionsResponse.status}).`);
           const pageConnections = (connectionsPayload.items ?? connectionsPayload.data ?? []).filter((item) =>

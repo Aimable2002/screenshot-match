@@ -324,7 +324,7 @@ export function ProductionWorkspace() {
         </div>
       </form>
       {empty && <div className="welcome-extras"><div className="starter-grid">
-        {starters.map((s) => <Button key={s} variant="ghost" className="starter-card" onClick={() => send.mutate(s)} disabled={busy}><span className="starter-text"><span>{s}</span></span></Button>)}
+        {starters.map((s) => <Button key={s} variant="ghost" className="starter-card" onClick={() => send.mutate(s)} disabled={busy}><span className="starter-text"><strong>{s}</strong></span><span className="starter-arrow" aria-hidden="true">→</span></Button>)}
       </div></div>}
       <p className="pt-2 text-center text-xs text-muted-foreground">Kaliza distinguishes available evidence from hypotheses. Review consequential actions before authorizing them.</p>
     </div></div>

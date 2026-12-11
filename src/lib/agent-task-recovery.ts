@@ -37,21 +37,21 @@ export function restoreAgentCheckpoint(
   saved: unknown,
   fallbackMessages: Record<string, unknown>[],
 ): AgentCheckpoint {
-  const value = isRecord(saved) && saved.version === 1 ? saved : {};
+  const value = isRecord(saved) && saved["version"] === 1 ? saved : {};
   return {
     version: 1,
-    stage: typeof value.stage === "string" ? value.stage : "prepare",
-    messages: records(value.messages).length ? records(value.messages) : fallbackMessages,
-    toolResults: records(value.toolResults),
-    toolCallsLog: records(value.toolCallsLog),
-    totalInputTokens: nonNegativeNumber(value.totalInputTokens),
-    totalOutputTokens: nonNegativeNumber(value.totalOutputTokens),
-    totalProviderCost: nonNegativeNumber(value.totalProviderCost),
-    providerOutcomeUnknown: value.providerOutcomeUnknown === true,
-    providerUsageDetails: records(value.providerUsageDetails),
-    firstProviderRequestId: typeof value.firstProviderRequestId === "string" ? value.firstProviderRequestId : null,
-    lastModel: typeof value.lastModel === "string" ? value.lastModel : "openrouter/auto",
-    reply: typeof value.reply === "string" ? value.reply : "",
+    stage: typeof value["stage"] === "string" ? value["stage"] : "prepare",
+    messages: records(value["messages"]).length ? records(value["messages"]) : fallbackMessages,
+    toolResults: records(value["toolResults"]),
+    toolCallsLog: records(value["toolCallsLog"]),
+    totalInputTokens: nonNegativeNumber(value["totalInputTokens"]),
+    totalOutputTokens: nonNegativeNumber(value["totalOutputTokens"]),
+    totalProviderCost: nonNegativeNumber(value["totalProviderCost"]),
+    providerOutcomeUnknown: value["providerOutcomeUnknown"] === true,
+    providerUsageDetails: records(value["providerUsageDetails"]),
+    firstProviderRequestId: typeof value["firstProviderRequestId"] === "string" ? value["firstProviderRequestId"] : null,
+    lastModel: typeof value["lastModel"] === "string" ? value["lastModel"] : "openrouter/auto",
+    reply: typeof value["reply"] === "string" ? value["reply"] : "",
   };
 }
 
@@ -76,6 +76,6 @@ export function canAutomaticallyResumeTask(
 
 /** Return a previously confirmed tool output so a resumed task never replays that side effect. */
 export function getCompletedAgentToolOutput(event: unknown): Record<string, unknown> | null {
-  if (!isRecord(event) || event.status !== "succeeded" || !isRecord(event.output)) return null;
-  return event.output;
+  if (!isRecord(event) || event["status"] !== "succeeded" || !isRecord(event["output"])) return null;
+  return event["output"];
 }

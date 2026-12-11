@@ -1844,3 +1844,16 @@ select.compact {
 .admin-editor h2 { margin-top: .25rem; font-size: 1.25rem; font-weight: 750; letter-spacing: -.03em; }
 .admin-editor > footer { justify-content: flex-end; padding-top: .5rem; border-top: 1px solid var(--border); }
 @media (max-width: 640px) { .admin-price-item { align-items: flex-start; flex-direction: column; }.admin-price-item > div:last-child { width: 100%; }.admin-price-item > div:last-child button { flex: 1; } }
+
+/* Quick action cards: text column first when no icon is rendered */
+.starter-card { grid-template-columns: minmax(0, 1fr) auto; }
+.starter-card:has(.starter-icon) { grid-template-columns: auto minmax(0, 1fr) auto; }
+.starter-text strong { white-space: normal; overflow-wrap: anywhere; color: var(--foreground); font-weight: 500; line-height: 1.4; }
+img { max-width: 100%; }
+@media (max-width: 640px) {
+  .lp-mascot, .welcome .mascot { max-width: 96px; height: auto; }
+  .reference-workspace, .admin-layout { padding-left: 14px; padding-right: 14px; }
+  .workspace-tabs { overflow-x: auto; flex-wrap: nowrap; }
+  .workspace-tab { white-space: nowrap; flex-shrink: 0; }
+  table { display: block; overflow-x: auto; max-width: 100%; }
+}

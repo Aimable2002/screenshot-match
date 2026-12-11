@@ -25,6 +25,9 @@ import { Route as SettingsRouteImport } from './routes/settings'
 import { Route as TermsRouteImport } from './routes/terms'
 import { Route as WalletRouteImport } from './routes/wallet'
 import { Route as WebsiteRouteImport } from './routes/website'
+import { Route as AdminInsightsRouteImport } from './routes/admin.insights'
+import { Route as AdminPackagesRouteImport } from './routes/admin.packages'
+import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as ApiWebhooksFlutterwaveRouteImport } from './routes/api.webhooks.flutterwave'
 
 const IndexRoute = IndexRouteImport.update({
@@ -107,6 +110,21 @@ const WebsiteRoute = WebsiteRouteImport.update({
   path: '/website',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AdminInsightsRoute = AdminInsightsRouteImport.update({
+  id: '/insights',
+  path: '/insights',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminPackagesRoute = AdminPackagesRouteImport.update({
+  id: '/packages',
+  path: '/packages',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => AdminRoute,
+} as any)
 const ApiWebhooksFlutterwaveRoute = ApiWebhooksFlutterwaveRouteImport.update({
   id: '/api/webhooks/flutterwave',
   path: '/api/webhooks/flutterwave',
@@ -115,7 +133,7 @@ const ApiWebhooksFlutterwaveRoute = ApiWebhooksFlutterwaveRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
+  '/admin': typeof AdminRouteWithChildren
   '/billing': typeof BillingRoute
   '/campaign-monitoring': typeof CampaignMonitoringRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -130,11 +148,14 @@ export interface FileRoutesByFullPath {
   '/terms': typeof TermsRoute
   '/wallet': typeof WalletRoute
   '/website': typeof WebsiteRoute
+  '/admin/insights': typeof AdminInsightsRoute
+  '/admin/packages': typeof AdminPackagesRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
+  '/admin': typeof AdminRouteWithChildren
   '/billing': typeof BillingRoute
   '/campaign-monitoring': typeof CampaignMonitoringRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -149,12 +170,15 @@ export interface FileRoutesByTo {
   '/terms': typeof TermsRoute
   '/wallet': typeof WalletRoute
   '/website': typeof WebsiteRoute
+  '/admin/insights': typeof AdminInsightsRoute
+  '/admin/packages': typeof AdminPackagesRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
-  '/admin': typeof AdminRoute
+  '/admin': typeof AdminRouteWithChildren
   '/billing': typeof BillingRoute
   '/campaign-monitoring': typeof CampaignMonitoringRoute
   '/forgot-password': typeof ForgotPasswordRoute
@@ -169,6 +193,9 @@ export interface FileRoutesById {
   '/terms': typeof TermsRoute
   '/wallet': typeof WalletRoute
   '/website': typeof WebsiteRoute
+  '/admin/insights': typeof AdminInsightsRoute
+  '/admin/packages': typeof AdminPackagesRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/api/webhooks/flutterwave': typeof ApiWebhooksFlutterwaveRoute
 }
 export interface FileRouteTypes {
@@ -190,6 +217,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/wallet'
     | '/website'
+    | '/admin/insights'
+    | '/admin/packages'
+    | '/admin/settings'
     | '/api/webhooks/flutterwave'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -209,6 +239,9 @@ export interface FileRouteTypes {
     | '/terms'
     | '/wallet'
     | '/website'
+    | '/admin/insights'
+    | '/admin/packages'
+    | '/admin/settings'
     | '/api/webhooks/flutterwave'
   id:
     | '__root__'
@@ -228,12 +261,15 @@ export interface FileRouteTypes {
     | '/terms'
     | '/wallet'
     | '/website'
+    | '/admin/insights'
+    | '/admin/packages'
+    | '/admin/settings'
     | '/api/webhooks/flutterwave'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
-  AdminRoute: typeof AdminRoute
+  AdminRoute: typeof AdminRouteWithChildren
   BillingRoute: typeof BillingRoute
   CampaignMonitoringRoute: typeof CampaignMonitoringRoute
   ForgotPasswordRoute: typeof ForgotPasswordRoute
@@ -365,6 +401,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WebsiteRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/admin/insights': {
+      id: '/admin/insights'
+      path: '/insights'
+      fullPath: '/admin/insights'
+      preLoaderRoute: typeof AdminInsightsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/packages': {
+      id: '/admin/packages'
+      path: '/packages'
+      fullPath: '/admin/packages'
+      preLoaderRoute: typeof AdminPackagesRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
+      parentRoute: typeof AdminRoute
+    }
     '/api/webhooks/flutterwave': {
       id: '/api/webhooks/flutterwave'
       path: '/api/webhooks/flutterwave'
@@ -375,9 +432,23 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AdminRouteChildren {
+  AdminInsightsRoute: typeof AdminInsightsRoute
+  AdminPackagesRoute: typeof AdminPackagesRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
+}
+
+const AdminRouteChildren: AdminRouteChildren = {
+  AdminInsightsRoute: AdminInsightsRoute,
+  AdminPackagesRoute: AdminPackagesRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
+}
+
+const AdminRouteWithChildren = AdminRoute._addFileChildren(AdminRouteChildren)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
-  AdminRoute: AdminRoute,
+  AdminRoute: AdminRouteWithChildren,
   BillingRoute: BillingRoute,
   CampaignMonitoringRoute: CampaignMonitoringRoute,
   ForgotPasswordRoute: ForgotPasswordRoute,

@@ -62,27 +62,27 @@ function parseFindings(text: string): Finding[] {
   if (!Array.isArray(parsed.findings)) throw new Error("The intelligence report did not contain a findings list.");
   return parsed.findings.slice(0, 5).flatMap((raw): Finding[] => {
     const item = safeJsonObject(raw);
-    const title = typeof item.title === "string" ? item.title.trim().slice(0, 160) : "";
-    const summary = typeof item.summary === "string" ? item.summary.trim().slice(0, 1800) : "";
-    const hypothesis = typeof item.hypothesis === "string" ? item.hypothesis.trim().slice(0, 2500) : "";
-    const recommendedAction = typeof item.recommendedAction === "string" ? item.recommendedAction.trim().slice(0, 2500) : "";
+    const title = typeof item["title"] === "string" ? item["title"].trim().slice(0, 160) : "";
+    const summary = typeof item["summary"] === "string" ? item["summary"].trim().slice(0, 1800) : "";
+    const hypothesis = typeof item["hypothesis"] === "string" ? item["hypothesis"].trim().slice(0, 2500) : "";
+    const recommendedAction = typeof item["recommendedAction"] === "string" ? item["recommendedAction"].trim().slice(0, 2500) : "";
     if (title.length < 3 || summary.length < 10 || hypothesis.length < 10 || recommendedAction.length < 5) return [];
     const evidenceTypes = ["business_context", "provider_observation", "external_research", "owner_input", "hypothesis"] as const;
-    const evidenceType = evidenceTypes.includes(item.evidenceType as typeof evidenceTypes[number])
-      ? item.evidenceType as Finding["evidenceType"]
+    const evidenceType = evidenceTypes.includes(item["evidenceType"] as typeof evidenceTypes[number])
+      ? item["evidenceType"] as Finding["evidenceType"]
       : "hypothesis";
-    const priorityValue = Number(item.priority);
-    const confidenceValue = Number(item.confidence);
+    const priorityValue = Number(item["priority"]);
+    const confidenceValue = Number(item["confidence"]);
     return [{
       title,
       summary,
       hypothesis,
       recommendedAction,
-      category: typeof item.category === "string" ? item.category.trim().slice(0, 80) || "growth" : "growth",
+      category: typeof item["category"] === "string" ? item["category"].trim().slice(0, 80) || "growth" : "growth",
       priority: Number.isFinite(priorityValue) ? Math.max(1, Math.min(5, Math.round(priorityValue))) : 3,
       confidence: Number.isFinite(confidenceValue) ? Math.max(0, Math.min(1, confidenceValue)) : 0.5,
       evidenceType,
-      evidenceSummary: typeof item.evidenceSummary === "string" ? item.evidenceSummary.trim().slice(0, 2500) : summary,
+      evidenceSummary: typeof item["evidenceSummary"] === "string" ? item["evidenceSummary"].trim().slice(0, 2500) : summary,
     }];
   });
 }
@@ -316,7 +316,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
     .eq("id", requestId).eq("status", "queued").select("id").maybeSingle();
   if (claimError || !claimed) return { status: "already_claimed" as const };
 
-  const maxReservation = Math.max(1, Number(config.ai_max_reservation_credits ?? 50));
+  const maxReservation = Math.max(1, Number(config["ai_max_reservation_credits"] ?? 50));
   const { data: reservationId, error: reserveError } = await admin.rpc("kaliza_reserve_ai_credits", {
     p_user_id: business.owner_id,
     p_business_id: business.id,
@@ -383,8 +383,8 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       });
       return { status: "needs_attention" as const };
     }
-    const markup = Math.max(1, Number(config.ai_retail_markup ?? 3));
-    const creditValue = Math.max(0.000001, Number(config.ai_credit_value_usd ?? 0.01));
+    const markup = Math.max(1, Number(config["ai_retail_markup"] ?? 3));
+    const creditValue = Math.max(0.000001, Number(config["ai_credit_value_usd"] ?? 0.01));
     const retailValue = research.providerCost * markup;
     const actualCredits = research.providerCost === 0 ? 0 : Math.max(1, Math.ceil(retailValue / creditValue));
     const { error: settleError } = await admin.rpc("kaliza_settle_ai_credits_with_metadata", {

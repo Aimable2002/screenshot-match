@@ -90,7 +90,7 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
       ? run.proposed_action as Record<string, unknown> : {};
     const analysis = run.analysis && typeof run.analysis === "object"
       ? run.analysis as Record<string, unknown> : {};
-    const actionType = String(proposed.type ?? proposed.action ?? (run.decision === "pause" ? "pause" : ""));
+    const actionType = String(proposed["type"] ?? proposed["action"] ?? (run.decision === "pause" ? "pause" : ""));
     if (actionType !== "pause" && run.decision !== "pause")
       throw new Error("This recommendation requires a strategy review. Kaliza has not enabled automatic execution for this action type yet.");
     if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
@@ -117,11 +117,11 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
       const accountId = centralMetaAccountId();
       let verifiedStatus = "";
       const current = await runMetaTool("meta_ads_get_campaign", { accountId, campaignId: providerCampaignId });
-      verifiedStatus = String((current as Record<string, unknown>).effective_status ?? (current as Record<string, unknown>).status ?? "").toUpperCase();
+      verifiedStatus = String((current as Record<string, unknown>)["effective_status"] ?? (current as Record<string, unknown>)["status"] ?? "").toUpperCase();
       if (!["PAUSED","ARCHIVED","DISABLED","CAMPAIGN_PAUSED","ADSET_PAUSED","AD_PAUSED"].includes(verifiedStatus)) {
         await runMetaTool("meta_ads_set_campaign_status", { accountId, campaignId: providerCampaignId, status: "PAUSED" }, "campaign-review:" + run.id + ":pause");
         const verification = await runMetaTool("meta_ads_get_campaign", { accountId, campaignId: providerCampaignId });
-        verifiedStatus = String((verification as Record<string, unknown>).effective_status ?? (verification as Record<string, unknown>).status ?? "").toUpperCase();
+        verifiedStatus = String((verification as Record<string, unknown>)["effective_status"] ?? (verification as Record<string, unknown>)["status"] ?? "").toUpperCase();
       }
       if (!["PAUSED","ARCHIVED","DISABLED","CAMPAIGN_PAUSED","ADSET_PAUSED","AD_PAUSED"].includes(verifiedStatus))
         throw new Error("Meta has not confirmed the pause. The action needs reconciliation.");
@@ -141,7 +141,7 @@ export const approveCampaignMonitoringAction = createServerFn({ method: "POST" }
       if (localError) throw new Error("Meta confirmed the pause and reservation release, but Kaliza could not update its campaign record. This needs reconciliation.");
       await admin.from("campaign_optimization_events").insert({
         business_id: run.business_id, campaign_id: campaign.id, action: "pause",
-        reason: String((analysis.reason as string) ?? "Owner approved the campaign agent's pause recommendation."),
+        reason: String((analysis["reason"] as string) ?? "Owner approved the campaign agent's pause recommendation."),
         metrics: run.metrics_snapshot ?? {}, status: "succeeded",
       });
       const { error: finalError } = await admin.from("campaign_monitoring_runs").update({

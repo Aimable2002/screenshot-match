@@ -1,7 +1,7 @@
-import mascot from "@/assets/kaliza-mascot.asset.json";
-import coffee from "@/assets/kaliza-coffee.asset.json";
-export const mascotUrl = mascot.url;
-export const creativeUrl = coffee.url;
+import mascotUrl from "@/assets/kaliza-mascot.webp";
+import creativeUrl from "@/assets/kaliza-coffee.webp";
+// Bundled files (not Lovable CDN paths) so images also load on Netlify and other hosts.
+export { mascotUrl, creativeUrl };
 export function Brand() {
   return (
     <div className="brand">
