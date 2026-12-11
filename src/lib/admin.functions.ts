@@ -491,7 +491,7 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
       },
       {
         name: "Facebook Page access",
-        run: () => runMetaTool("meta_ads_list_promotable_pages", {}),
+        run: () => runMetaTool("meta_ads_list_promotable_pages", { accountId: centralMetaAccountId() }),
       },
       {
         name: "Ad account discovery",
