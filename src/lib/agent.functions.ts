@@ -838,14 +838,10 @@ async function executeAgentTool(input: {
     };
   }
   if (name === "refresh_campaign_metrics") {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta reporting is disabled.");
     return await syncMetaCampaignInsightsForBusiness(admin, { id: userId }, businessId);
   }
   if (name === "pause_campaign") {
     const parsed = pauseSchema.parse(args);
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta campaign execution is disabled.");
     const { data: campaign } = await admin
       .from("campaigns")
       .select("id,name,status,provider_campaign_id")
@@ -1111,8 +1107,6 @@ async function executeAgentTool(input: {
     });
   }
   if (name === "launch_traffic_campaign") {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta campaign execution is disabled.");
     const parsed = launchToolSchema.parse(args);
     const campaignInput = {
       accessToken,
@@ -1149,15 +1143,6 @@ async function dispatchAgentTask(payload: AgentRequest) {
 export const runBusinessAgent = createServerFn({ method: "POST" })
   .inputValidator((v) => agentSchema.parse(v))
   .handler(async ({ data }) => {
-    if (
-      process.env["KALIZA_AGENT_ENABLED"] !== "true" ||
-      process.env["KALIZA_AGENT_BILLING_ENFORCED"] !== "true"
-    )
-      return {
-        ok: false as const,
-        code: "disabled" as const,
-        message: "The agent is not enabled for production use until credit enforcement is enabled.",
-      };
     if (!process.env["OPENROUTER_API_KEY"])
       return {
         ok: false as const,
@@ -1541,18 +1526,6 @@ export const getPausedBusinessAgentTask = createServerFn({ method: "POST" })
 export const processBusinessAgentRequest = createServerFn({ method: "POST" })
   .inputValidator((v) => agentSchema.parse(v))
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_AGENT_ENABLED"] !== "true")
-      return {
-        ok: false as const,
-        code: "disabled" as const,
-        message: "The Kaliza agent is currently paused by the platform.",
-      };
-    if (process.env["KALIZA_AGENT_BILLING_ENFORCED"] !== "true")
-      return {
-        ok: false as const,
-        code: "billing_unavailable" as const,
-        message: "AI credit enforcement is not enabled. Your business information remains saved.",
-      };
     const openRouterKey = process.env["OPENROUTER_API_KEY"];
     if (!openRouterKey)
       return {
