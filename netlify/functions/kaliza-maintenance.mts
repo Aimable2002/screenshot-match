@@ -9,6 +9,7 @@ import {
 import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
 import { runCampaignMonitoringCycle } from "../../src/lib/campaign-monitoring.server";
+import { runProactiveBusinessCheckups } from "../../src/lib/proactive-business-checkup.server";
 
 export const config = { background: true };
 
@@ -146,6 +147,14 @@ export default async function maintenance(request: Request) {
     const message = error instanceof Error ? error.message : "Campaign agent monitoring failed.";
     results["campaignAgentMonitoring"] = { status: "degraded", error: message };
     console.error("Kaliza campaign agent monitoring failed", error);
+  }
+
+  try {
+    results["proactiveBusinessIntelligence"] = await runProactiveBusinessCheckups(admin);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Proactive business intelligence failed.";
+    results["proactiveBusinessIntelligence"] = { status: "degraded", error: message };
+    console.error("Kaliza proactive business intelligence failed", error);
   }
 
   const { data: memoryPolicy } = await admin
