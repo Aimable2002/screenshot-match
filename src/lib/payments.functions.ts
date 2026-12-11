@@ -177,11 +177,6 @@ async function recordFlutterwaveHealth(
 export const createPaymentIntent = createServerFn({ method: "POST" })
   .inputValidator((v) => paymentSchema.parse(v))
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_PAYMENTS_ENABLED"] !== "true")
-      return {
-        ok: false as const,
-        message: "Payments are disabled by the deployment configuration.",
-      };
     const user = await userFromToken(data.accessToken);
     const admin = getAdminClient();
     const { data: config, error: configError } = await admin
