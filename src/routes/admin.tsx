@@ -32,6 +32,7 @@ import {
   listSuperclerkMetaConnections,
   createSuperclerkMetaConnectLink,
   saveSuperclerkMetaConnection,
+  testSuperclerkMetaConnection,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -640,6 +641,25 @@ function AdminPage() {
     onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not save Meta connection."),
   });
 
+  const testMetaConnectionMutation = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return testSuperclerkMetaConnection({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      setNotice(result.status === "healthy"
+        ? "Superclerk Meta connection passed all live read-only checks."
+        : `Superclerk Meta connection test: ${result.status}.`);
+      setErrorText(null);
+      void qc.invalidateQueries({ queryKey: ["admin-operations"] });
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Superclerk Meta connection test failed.");
+    },
+  });
+
   const save = useMutation({
     mutationFn: async () => {
       const c = config.data;
@@ -997,13 +1017,38 @@ function AdminPage() {
                       : "Choose the central Kaliza connection. Only ready connections can be selected."}
                 </p>
               </div>
-              <Button onClick={() => saveMetaConnectionMutation.mutate()} disabled={saveMetaConnectionMutation.isPending || metaConnections.isLoading || metaConnections.isError}>
-                {saveMetaConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                Save connection
-              </Button>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => saveMetaConnectionMutation.mutate()} disabled={saveMetaConnectionMutation.isPending || metaConnections.isLoading || metaConnections.isError}>
+                  {saveMetaConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                  Save connection
+                </Button>
+                <Button variant="outline" onClick={() => testMetaConnectionMutation.mutate()} disabled={testMetaConnectionMutation.isPending || !config.data.superclerk_meta_connection_id}>
+                  {testMetaConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
+                  {testMetaConnectionMutation.isPending ? "Testing live access…" : "Test selected connection"}
+                </Button>
+              </div>
             </div>
             {connectMetaMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{connectMetaMutation.error instanceof Error ? connectMetaMutation.error.message : "Could not start Meta connection."}</p>}
             {saveMetaConnectionMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{saveMetaConnectionMutation.error instanceof Error ? saveMetaConnectionMutation.error.message : "Could not save connection."}</p>}
+            {testMetaConnectionMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{testMetaConnectionMutation.error instanceof Error ? testMetaConnectionMutation.error.message : "Connection test failed."}</p>}
+            {testMetaConnectionMutation.data && (
+              <div className="mt-4 space-y-3 rounded-lg border border-border/70 p-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="font-medium">Live connection test · {testMetaConnectionMutation.data.status}</p>
+                  <span className="text-xs text-muted-foreground">{new Date(testMetaConnectionMutation.data.testedAt).toLocaleString()}</span>
+                </div>
+                {testMetaConnectionMutation.data.stages.map((stage) => (
+                  <div key={stage.name} className="border-t border-border/60 pt-2">
+                    <p className={stage.status === "passed" ? "text-sm text-success" : "text-sm text-destructive"}>
+                      {stage.status === "passed" ? "✓" : "✕"} {stage.name}
+                    </p>
+                    {stage.error && <p className="mt-1 text-xs text-destructive">{stage.error}</p>}
+                    {stage.result !== undefined && <pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all text-xs text-muted-foreground">{JSON.stringify(stage.result, null, 2).slice(0, 2400)}</pre>}
+                  </div>
+                ))}
+                <p className="text-xs text-muted-foreground">Read-only checks only. No campaigns, ads, budgets, or spending are created or changed.</p>
+              </div>
+            )}
             {metaConnectUrl && <p className="mt-3 text-sm"><a href={metaConnectUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">Open secure Meta connection</a><span className="ml-2 text-muted-foreground">Complete authorization in Meta, then refresh the connections list.</span></p>}
           </section>
           <section hidden={activeSection !== "settings"} id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
