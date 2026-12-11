@@ -262,18 +262,6 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
       if (!models.some((model) => model["id"] === data.image_default_model))
         throw new Error("Choose an image model currently available through OpenRouter.");
     }
-    if (data.payments_enabled && process.env["KALIZA_PAYMENTS_ENABLED"] !== "true")
-      throw new Error(
-        "Payments cannot be enabled until the payment provider environment switch is enabled.",
-      );
-    if (data.meta_execution_enabled && process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error(
-        "Meta execution cannot be enabled until the Superclerk environment switch is enabled.",
-      );
-    if (data.notifications_enabled && process.env["KALIZA_NOTIFICATIONS_ENABLED"] !== "true")
-      throw new Error(
-        "Notifications cannot be enabled until the Bird environment switch is enabled.",
-      );
     if (data.payments_enabled && (!process.env["FLUTTERWAVE_CLIENT_ID"] || !process.env["FLUTTERWAVE_CLIENT_SECRET"]))
       throw new Error("Configure Flutterwave credentials before enabling payments.");
     if (data.meta_execution_enabled && !process.env["SUPERCLERK_API_KEY"])
