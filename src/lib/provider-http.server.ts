@@ -61,7 +61,7 @@ export async function providerJson<T extends object = ProviderJson>(
 }
 
 export function requestId() {
-  return crypto.randomUUID().replace(/-/g, "");
+  return crypto.randomUUID();
 }
 
 export function requiredEnv(name: string) {
