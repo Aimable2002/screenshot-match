@@ -454,21 +454,46 @@ export async function runProactiveBusinessCheckups(admin: SupabaseClient) {
   const { data: businesses, error: businessError } = await admin.from("businesses")
     .select("id,owner_id,name").order("updated_at", { ascending: false }).limit(40);
   if (businessError) throw new Error("Businesses could not be loaded for proactive checkups.");
+  const businessRows = businesses ?? [];
+  if (!businessRows.length) return { businessesChecked: 0, findings: 0, waitingForCredits: 0, skipped: false as const };
+  const requestIds = businessRows.map((business) => dailyTaskId(business.id, day));
+  const { data: existingTasks, error: existingTasksError } = await admin.from("agent_tasks")
+    .select("business_id,request_id,status,updated_at")
+    .in("request_id", requestIds);
+  if (existingTasksError) throw new Error("Today's proactive checkup queue could not be inspected.");
+  const tasksByBusiness = new Map((existingTasks ?? []).map((task) => [task.business_id, task]));
+  const now = Date.now();
+  const candidates = businessRows.filter((business) => {
+    const task = tasksByBusiness.get(business.id);
+    if (!task || task.status === "queued") return true;
+    return task.status === "processing" && now - new Date(task.updated_at).getTime() > 20 * 60_000;
+  }).sort((a, b) => {
+    const taskA = tasksByBusiness.get(a.id);
+    const taskB = tasksByBusiness.get(b.id);
+    if (!taskA) return taskB ? -1 : 0;
+    if (!taskB) return 1;
+    return new Date(taskA.updated_at).getTime() - new Date(taskB.updated_at).getTime();
+  }).slice(0, 8);
   let businessesChecked = 0;
   let findings = 0;
   let waitingForCredits = 0;
   let failed = 0;
-  for (const business of businesses ?? []) {
-    try {
-      const result = await processBusiness(admin, business, config as unknown as JsonObject, day);
+  for (let index = 0; index < candidates.length; index += 4) {
+    const batch = candidates.slice(index, index + 4);
+    const outcomes = await Promise.all(batch.map(async (business) => {
+      try {
+        return await processBusiness(admin, business, config as unknown as JsonObject, day);
+      } catch (error) {
+        console.error("Kaliza proactive business checkup failed", business.id, error);
+        return { status: "failed" as const };
+      }
+    }));
+    for (const result of outcomes) {
       if (result.status === "completed") {
         businessesChecked++;
         findings += Number("findings" in result ? result.findings : 0);
       } else if (result.status === "waiting_for_credits") waitingForCredits++;
       else if (result.status === "failed") failed++;
-    } catch (error) {
-      failed++;
-      console.error("Kaliza proactive business checkup failed", business.id, error);
     }
   }
   return { businessesChecked, findings, waitingForCredits, failed, skipped: false as const };
