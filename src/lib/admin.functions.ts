@@ -232,6 +232,31 @@ export const saveSuperclerkMetaConnection = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const createSuperclerkFacebookPageConnectLink = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    const response = await fetch("https://api.superclerk.com/v1/connect/links", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({ appID: "facebook-page" }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const payload = await response.json().catch(() => ({})) as { url?: unknown; message?: unknown; error?: unknown };
+    if (!response.ok) {
+      const detail = typeof payload.message === "string" ? payload.message : typeof payload.error === "string" ? payload.error : `HTTP ${response.status}`;
+      throw new Error(`Superclerk could not create a Facebook Page connect link: ${detail}`);
+    }
+    if (typeof payload.url !== "string" || !payload.url.startsWith("https://"))
+      throw new Error("Superclerk returned an invalid Facebook Page connect link.");
+    return { url: payload.url };
+  });
+
 export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
@@ -500,42 +525,49 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
       {
         name: "Facebook Page access",
         run: async () => {
-          const response = await fetch(
-            `https://api.superclerk.com/v1/connections/${encodeURIComponent(config.superclerk_meta_connection_id)}/proxy/me/accounts?fields=id,name,tasks&limit=100`,
-            {
-              method: "GET",
-              headers: {
-                Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-                Accept: "application/json",
-                "Idempotency-Key": requestId(),
-              },
-              signal: AbortSignal.timeout(30000),
+          const connectionsResponse = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
+            headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
+            signal: AbortSignal.timeout(20000),
+          });
+          const connectionsPayload = await connectionsResponse.json().catch(() => ({})) as {
+            items?: Array<{ id?: string; appID?: string; status?: string; label?: string }>;
+            data?: Array<{ id?: string; appID?: string; status?: string; label?: string }>;
+          };
+          if (!connectionsResponse.ok) throw new Error(`Could not list Superclerk connections (HTTP ${connectionsResponse.status}).`);
+          const pageConnections = (connectionsPayload.items ?? connectionsPayload.data ?? []).filter((item) =>
+            item.appID === "facebook-page" && item.status === "ready" && typeof item.id === "string",
+          );
+          if (pageConnections.length === 0) {
+            throw new Error("No ready Facebook Page connection exists yet. Connect the same Facebook profile using the separate Facebook Page connection in this panel; the Meta Ads connection alone cannot list every Page.");
+          }
+          if (pageConnections.length > 1) throw new Error("More than one Facebook Page connection is ready. Keep one selected in Superclerk or ask us to add an explicit Page-connection selector.");
+          const connectionID = pageConnections[0].id!;
+          const response = await fetch("https://api.superclerk.com/v1/tools/runs", {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+              Accept: "application/json",
+              "Content-Type": "application/json",
+              "Idempotency-Key": requestId(),
+              Prefer: "wait=25",
             },
-          );
-          const payload = await response.json().catch(() => ({})) as {
-            data?: Array<{ id?: string; name?: string; tasks?: string[] }>;
-            error?: { message?: string; type?: string; code?: number };
+            body: JSON.stringify({ toolID: "facebook_page_list_pages", connectionID, input: { limit: 100 } }),
+            signal: AbortSignal.timeout(30000),
+          });
+          const run = await response.json().catch(() => ({})) as {
+            status?: string;
+            output?: { pages?: Array<{ pageId?: string; name?: string; tasks?: string[] }> };
+            error?: { message?: string; kind?: string };
           };
-          if (!response.ok) {
-            const detail = payload.error?.message ?? `Meta Graph API returned HTTP ${response.status}`;
-            throw new Error(detail);
+          if (!response.ok || run.status !== "completed") {
+            throw new Error(run.error?.message ?? `Facebook Page listing failed (HTTP ${response.status}, ${run.status ?? "unknown"}).`);
           }
-          const pages = Array.isArray(payload.data) ? payload.data : [];
-          const usable = pages.filter((page) =>
-            Array.isArray(page.tasks) && page.tasks.some((task) => ["ADVERTISE", "MANAGE"].includes(task)),
-          );
-          if (usable.length === 0) {
-            throw new Error(
-              pages.length
-                ? "Meta returned Pages, but none has ADVERTISE or MANAGE access for this connection."
-                : "Meta returned no Pages for this connected sign-in. Grant the connected Facebook identity access to a Page with advertising permissions, then reconnect Meta in Superclerk.",
-            );
-          }
-          return {
-            pages: usable.map(({ id, name, tasks }) => ({ id, name, tasks })),
-            totalPagesVisible: pages.length,
-            promotablePages: "checked separately by Meta when an ad is created",
-          };
+          const pages = run.output?.pages ?? [];
+          const usable = pages.filter((page) => Array.isArray(page.tasks) && page.tasks.some((task) => ["ADVERTISE", "MANAGE"].includes(task)));
+          if (usable.length === 0) throw new Error(pages.length
+            ? "Facebook returned Pages, but none has ADVERTISE or MANAGE access."
+            : "The connected Facebook profile returned no Pages. Check that this profile has Page access and that the Page is assigned to it in Meta Business Suite.");
+          return { connectionLabel: pageConnections[0].label, pages: usable, totalPagesVisible: pages.length };
         },
       },
       {
