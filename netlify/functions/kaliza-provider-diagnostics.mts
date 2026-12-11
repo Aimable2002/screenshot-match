@@ -1,6 +1,6 @@
 import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
-import { checkAllProviderHealth, checkSuperclerkHealth } from "../../src/lib/provider-health.server";
-import { checkFlutterwaveAuthentication } from "../../src/lib/flutterwave.server";
+import { checkAllProviderHealth, checkFlutterwaveHealth, checkSuperclerkHealth } from "../../src/lib/provider-health.server";
+import { getAdminClient } from "../../src/lib/supabase-admin.server";
 import { centralMetaAccountId, runMetaTool } from "../../src/lib/superclerk.server";
 
 type Stage = {
@@ -153,8 +153,21 @@ export default async function providerDiagnostics(request: Request) {
   }
 
   if (provider === "all" || provider === "flutterwave") {
-    const flutterwave = await checkFlutterwaveAuthentication();
-    results["flutterwave"] = { ...flutterwave, checkedAt, readOnly: true };
+    const flutterwave = await checkFlutterwaveHealth(checkedAt);
+    const { error: persistenceError } = await getAdminClient().from("integration_health").upsert({
+      provider: "flutterwave",
+      status: flutterwave.status,
+      last_checked_at: checkedAt,
+      ...(flutterwave.status === "healthy" ? { last_success_at: checkedAt } : {}),
+      last_error_code: flutterwave.lastErrorCode,
+      metadata: flutterwave.metadata,
+    });
+    results["flutterwave"] = {
+      ...flutterwave,
+      readOnly: true,
+      healthRecordUpdated: !persistenceError,
+      ...(persistenceError ? { persistenceError: "Flutterwave health result could not be saved." } : {}),
+    };
   }
 
   if (provider === "all" || provider === "openrouter" || provider === "bird") {
