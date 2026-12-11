@@ -257,14 +257,6 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
     } catch {
       throw new Error("The server reset timezone is invalid.");
     }
-    if (
-      data.agent_enabled &&
-      (process.env["KALIZA_AGENT_ENABLED"] !== "true" ||
-        process.env["KALIZA_AGENT_BILLING_ENFORCED"] !== "true")
-    )
-      throw new Error(
-        "AI agent cannot be enabled until both deployment gates and server-side credit enforcement are enabled.",
-      );
     if (data.image_default_model && process.env["OPENROUTER_API_KEY"]) {
       const models = await fetchOpenRouterImageModels();
       if (!models.some((model) => model["id"] === data.image_default_model))
@@ -282,9 +274,15 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
       throw new Error(
         "Notifications cannot be enabled until the Bird environment switch is enabled.",
       );
+    if (data.payments_enabled && (!process.env["FLUTTERWAVE_CLIENT_ID"] || !process.env["FLUTTERWAVE_CLIENT_SECRET"]))
+      throw new Error("Configure Flutterwave credentials before enabling payments.");
+    if (data.meta_execution_enabled && !process.env["SUPERCLERK_API_KEY"])
+      throw new Error("Configure the Superclerk API key before enabling Meta execution.");
+    if (data.notifications_enabled && !process.env["BIRD_API_KEY"])
+      throw new Error("Configure the Bird API key before enabling SMS notifications.");
     if (data.intelligence_enabled) {
-      if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true" || !process.env["SUPERCLERK_API_KEY"])
-        throw new Error("Cross-business intelligence cannot be enabled until the Superclerk environment gate and API key are configured.");
+      if (!process.env["SUPERCLERK_API_KEY"])
+        throw new Error("Cross-business intelligence requires the Superclerk API key to be configured.");
       const { data: superclerkHealth, error: healthError } = await admin
         .from("integration_health")
         .select("status,last_success_at")
