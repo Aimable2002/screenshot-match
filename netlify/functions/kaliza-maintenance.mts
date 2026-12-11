@@ -73,10 +73,17 @@ export default async function maintenance(request: Request) {
     if (error) console.error(`Could not persist ${check.provider} health status`, error);
   }
 
-  // Campaign synchronization and optimization remain separately gated by execution policy.
+  // Operational enablement is controlled only by the Admin-managed database policy.
   try {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") {
-      results["metaExecution"] = { status: "disabled", reason: "Meta campaign execution is disabled by environment policy." };
+    const { data: executionPolicy, error: policyError } = await admin
+      .from("platform_config")
+      .select("meta_execution_enabled")
+      .eq("id", true)
+      .single();
+    if (policyError || !executionPolicy)
+      throw new Error("Meta execution policy could not be loaded; execution is blocked closed.");
+    if (!executionPolicy.meta_execution_enabled) {
+      results["metaExecution"] = { status: "disabled", reason: "Meta execution is disabled in Admin settings." };
     } else {
       const meta = await syncAllMetaCampaignInsights(admin);
       const optimization = await applyCampaignOptimizationPolicies(admin);
