@@ -1,7 +1,7 @@
 import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
 import { checkAllProviderHealth } from "../../src/lib/provider-health.server";
-import { centralMetaAccountId, runMetaTool } from "../../src/lib/superclerk.server";
 import { checkFlutterwaveAuthentication } from "../../src/lib/flutterwave.server";
+import { centralMetaAccountId, runMetaTool } from "../../src/lib/superclerk.server";
 
 type Stage = {
   status: "passed" | "failed" | "blocked";
@@ -37,10 +37,7 @@ function safeError(error: unknown) {
   return message.replace(/(?:Bearer\s+)[^\s]+/gi, "Bearer [redacted]").slice(0, 300);
 }
 
-/**
- * Authenticated, read-only diagnostics. These checks never create or modify Meta assets.
- * Configure KALIZA_DIAGNOSTICS_SECRET separately from the worker secret.
- */
+/** Authenticated, read-only diagnostics. No Meta assets are created, edited, activated or spent against. */
 export default async function providerDiagnostics(request: Request) {
   if (request.method !== "POST")
     return new Response(JSON.stringify({ ok: false, error: "method_not_allowed" }), {
@@ -75,13 +72,13 @@ export default async function providerDiagnostics(request: Request) {
     const stages: Record<string, Stage> = {};
     try {
       const checks = await checkAllProviderHealth(checkedAt);
-      const superclerk = checks.find((item) => item.provider === "superclerk");
+      const check = checks.find((item) => item.provider === "superclerk");
       stages["apiAuthentication"] = {
-        status: superclerk?.status === "healthy" ? "passed" : "failed",
-        summary: superclerk?.status === "healthy"
+        status: check?.status === "healthy" ? "passed" : "failed",
+        summary: check?.status === "healthy"
           ? "Superclerk API authentication succeeded."
           : "Superclerk API authentication or configuration failed.",
-        details: { status: superclerk?.status ?? "unknown", errorCode: superclerk?.lastErrorCode ?? null },
+        details: { status: check?.status ?? "unknown", errorCode: check?.lastErrorCode ?? null },
       };
       if (provider === "all") {
         results["providerHealth"] = checks
@@ -103,7 +100,7 @@ export default async function providerDiagnostics(request: Request) {
         const accounts = await runMetaTool("meta_ads_list_accounts", {});
         stages["metaAdAccounts"] = {
           status: "passed",
-          summary: "Superclerk successfully queried the connected Meta ad accounts.",
+          summary: "Superclerk successfully queried connected Meta ad accounts.",
           details: { count: countItems(accounts) },
         };
       } catch (error) {
@@ -133,42 +130,50 @@ export default async function providerDiagnostics(request: Request) {
             accountStatus: account["account_status"] ?? null,
           },
         };
-        const accountId = centralMetaAccountId();
-        const campaigns = await runMetaTool("meta_ads_list_campaigns", { accountId });
+        const campaigns = await runMetaTool("meta_ads_list_campaigns", {
+          accountId: centralMetaAccountId(),
+        });
         stages["campaignRead"] = {
           status: "passed",
           summary: "Superclerk successfully queried campaigns from the central Meta ad account.",
           details: { count: countItems(campaigns) },
         };
       } catch (error) {
-        stages["centralAdAccount"] = stages["centralAdAccount"] ?? {
-          status: "failed",
-          summary: safeError(error),
-        };
-        stages["campaignRead"] = stages["campaignRead"] ?? {
-          status: "blocked",
-          summary: "Campaign read was not attempted because the central ad account check failed.",
-        };
+        if (!stages["centralAdAccount"]) {
+          stages["centralAdAccount"] = { status: "failed", summary: safeError(error) };
+        } else {
+          stages["campaignRead"] = { status: "failed", summary: safeError(error) };
+        }
       }
     } else {
       for (const name of ["metaAdAccounts", "facebookPages", "centralAdAccount", "campaignRead"]) {
-        stages[name] = { status: "blocked", summary: "Blocked because Superclerk API authentication did not pass." };
+        stages[name] = {
+          status: "blocked",
+          summary: "Blocked because Superclerk API authentication did not pass.",
+        };
       }
     }
 
     const failed = Object.values(stages).some((stage) => stage.status === "failed");
     const blocked = Object.values(stages).some((stage) => stage.status === "blocked");
     results["superclerk"] = {
-      status: failed ? "degraded" : blocked ? "degraded" : "healthy",
+      status: failed || blocked ? "degraded" : "healthy",
       checkedAt,
       readOnly: true,
       stages,
     };
   }
 
-  if (provider === "all" || provider === "flutterwave") {\n    const flutterwave = await checkFlutterwaveAuthentication();\n    results["flutterwave"] = { ...flutterwave, checkedAt, readOnly: true };\n  }\n\n  if (provider === "openrouter" || provider === "bird") {
+  if (provider === "all" || provider === "flutterwave") {
+    const flutterwave = await checkFlutterwaveAuthentication();
+    results["flutterwave"] = { ...flutterwave, checkedAt, readOnly: true };
+  }
+
+  if (provider === "all" || provider === "openrouter" || provider === "bird") {
     const checks = await checkAllProviderHealth(checkedAt);
-    const selected = checks.filter((item) => item.provider === provider);
+    const selected = checks.filter((item) =>
+      provider === "all" ? item.provider !== "superclerk" : item.provider === provider
+    );
     results["providerHealth"] = selected.map((item) => ({
       provider: item.provider,
       status: item.status,
@@ -179,9 +184,13 @@ export default async function providerDiagnostics(request: Request) {
   }
 
   const superclerkStatus = (results["superclerk"] as { status?: string } | undefined)?.status;
+  const flutterwaveStatus = (results["flutterwave"] as { status?: string } | undefined)?.status;
   const providerStatuses = results["providerHealth"] as Array<{ status: string }> | undefined;
-  const allHealthy = (provider === "superclerk" ? superclerkStatus === "healthy" :
-    providerStatuses?.every((item) => item.status === "healthy") ?? false) &&
-    (provider !== "all" || superclerkStatus === "healthy");
-  return Response.json({ ok: allHealthy, checkedAt, provider, results }, { status: 200 });
+  const ok = provider === "superclerk" ? superclerkStatus === "healthy" :
+    provider === "flutterwave" ? flutterwaveStatus === "healthy" :
+    provider === "all" ? superclerkStatus === "healthy" && flutterwaveStatus === "healthy" &&
+      (providerStatuses?.every((item) => item.status === "healthy") ?? false) :
+    (providerStatuses?.every((item) => item.status === "healthy") ?? false);
+
+  return Response.json({ ok, checkedAt, provider, results }, { status: 200 });
 }
