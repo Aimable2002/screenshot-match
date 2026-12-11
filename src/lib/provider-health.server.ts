@@ -98,7 +98,7 @@ export async function checkFlutterwaveHealth(checkedAt = new Date().toISOString(
   const result = await checkFlutterwaveAuthentication();
   return {
     provider: "flutterwave",
-    status: result.status,
+    status: result.errorCode === "credentials_missing" ? "not_configured" : result.status,
     checkedAt,
     lastErrorCode: result.errorCode,
     metadata: { authenticated: result.status === "healthy", check: "oauth_client_credentials" },
