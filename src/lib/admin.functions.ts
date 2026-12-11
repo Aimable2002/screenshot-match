@@ -349,6 +349,13 @@ export const refreshIntelligencePatterns = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
     const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: policy, error: policyError } = await admin
+      .from("platform_config")
+      .select("intelligence_enabled")
+      .eq("id", true)
+      .single();
+    if (policyError || !policy?.intelligence_enabled)
+      throw new Error("Shared intelligence is disabled in Admin settings.");
     const { data: refreshed, error } = await admin.rpc("refresh_intelligence_patterns");
     if (error) throw new Error("Aggregate intelligence refresh failed.");
     await admin.from("admin_audit_log").insert({
