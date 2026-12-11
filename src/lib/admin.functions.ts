@@ -195,6 +195,31 @@ export const updateAdminUserRole = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    const response = await fetch("https://api.superclerk.com/v1/connect/links", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+        Accept: "application/json",
+        "Content-Type": "application/json",
+        "Idempotency-Key": crypto.randomUUID(),
+      },
+      body: JSON.stringify({ appID: "meta-ads" }),
+      signal: AbortSignal.timeout(20000),
+    });
+    const payload = await response.json().catch(() => ({})) as { url?: unknown; message?: unknown; error?: unknown };
+    if (!response.ok) {
+      const detail = typeof payload.message === "string" ? payload.message : typeof payload.error === "string" ? payload.error : `HTTP ${response.status}`;
+      throw new Error(`Superclerk could not create a Meta connect link: ${detail}`);
+    }
+    if (typeof payload.url !== "string" || !payload.url.startsWith("https://"))
+      throw new Error("Superclerk returned an invalid Meta connect link.");
+    return { url: payload.url };
+  });
+
 export const listSuperclerkMetaConnections = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
@@ -219,7 +244,7 @@ export const listSuperclerkMetaConnections = createServerFn({ method: "POST" })
       .map((item) => ({
         id: String(item["id"]),
         status: String(item["status"] ?? "unknown").toLowerCase(),
-        label: String(item["name"] ?? item["businessName"] ?? item["business_name"] ?? item["email"] ?? item["id"]),
+        label: String(item["label"] ?? item["name"] ?? item["id"]),
       }))
       .sort((a, b) => a.label.localeCompare(b.label));
   });
