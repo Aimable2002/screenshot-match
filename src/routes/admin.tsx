@@ -984,7 +984,7 @@ function AdminPage() {
               <div className="flex flex-wrap gap-2">
                 <Button onClick={() => connectMetaMutation.mutate()} disabled={connectMetaMutation.isPending}>
                   {connectMetaMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
-                  Connect Meta account
+                  Reconnect Meta permissions
                 </Button>
                 <Button variant="outline" onClick={() => void metaConnections.refetch()} disabled={metaConnections.isFetching}>
                   <RefreshCw className={`mr-2 h-4 w-4 ${metaConnections.isFetching ? "animate-spin" : ""}`} />
