@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Building2, Check, LoaderCircle, Save, ShieldCheck } from "lucide-react";
+import { AlertTriangle, Building2, Check, LoaderCircle, Save, ShieldCheck, Link2, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +30,8 @@ import {
   savePlatformConfig,
   refreshIntelligencePatterns,
   listSuperclerkMetaConnections,
+  createSuperclerkMetaConnectLink,
+  saveSuperclerkMetaConnection,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -609,6 +611,34 @@ function AdminPage() {
     },
   });
 
+  const connectMetaMutation = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return createSuperclerkMetaConnectLink({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: ({ url }) => window.open(url, "_blank", "noopener,noreferrer"),
+    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Meta connection."),
+  });
+  const saveMetaConnectionMutation = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return saveSuperclerkMetaConnection({
+        data: {
+          accessToken: session.session.access_token,
+          connectionId: selectedMetaConnectionId.trim() || null,
+        },
+      });
+    },
+    onSuccess: async () => {
+      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
+      setNotice("Central Meta connection saved.");
+      setErrorText(null);
+    },
+    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not save Meta connection."),
+  });
+
   const save = useMutation({
     mutationFn: async () => {
       const c = config.data;
@@ -922,6 +952,59 @@ function AdminPage() {
         </p>
       ) : (
         <>
+          <section hidden={activeSection !== "settings"} id="admin-superclerk-meta-connections" className="mb-7 rounded-xl border border-primary/30 bg-card p-5 shadow-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-semibold">Superclerk · Meta Ads connections</h2>
+                <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
+                  Connect Kaliza's central Facebook and Instagram Ads account, view existing connections, and choose the one Kaliza should use.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button onClick={() => connectMetaMutation.mutate()} disabled={connectMetaMutation.isPending}>
+                  {connectMetaMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
+                  Connect Meta account
+                </Button>
+                <Button variant="outline" onClick={() => void metaConnections.refetch()} disabled={metaConnections.isFetching}>
+                  <RefreshCw className={`mr-2 h-4 w-4 ${metaConnections.isFetching ? "animate-spin" : ""}`} />
+                  Refresh connections
+                </Button>
+              </div>
+            </div>
+            <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
+              <div className="space-y-2">
+                <Label htmlFor="superclerk-meta-connection">Central Meta Ads connection</Label>
+                <select
+                  id="superclerk-meta-connection"
+                  value={selectedMetaConnectionId}
+                  onChange={(event) => setSelectedMetaConnectionId(event.target.value)}
+                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
+                  disabled={metaConnections.isLoading || metaConnections.isError}
+                >
+                  <option value="">Automatic (only when exactly one connection is ready)</option>
+                  {(metaConnections.data ?? []).map((connection) => (
+                    <option key={connection.id} value={connection.id} disabled={connection.status !== "ready"}>
+                      {connection.label} · {connection.id} · {connection.status}
+                    </option>
+                  ))}
+                </select>
+                <p className="text-xs text-muted-foreground">
+                  {metaConnections.isLoading ? "Loading connections from Superclerk…" : metaConnections.isError
+                    ? "Could not load connections. Check the Superclerk API key and refresh."
+                    : (metaConnections.data ?? []).length === 0
+                      ? "No Meta Ads connections found. Use Connect Meta account to add one."
+                      : "Choose the central Kaliza connection. Only ready connections can be selected."}
+                </p>
+              </div>
+              <Button onClick={() => saveMetaConnectionMutation.mutate()} disabled={saveMetaConnectionMutation.isPending || metaConnections.isLoading || metaConnections.isError}>
+                {saveMetaConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
+                Save connection
+              </Button>
+            </div>
+            {connectMetaMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{connectMetaMutation.error instanceof Error ? connectMetaMutation.error.message : "Could not start Meta connection."}</p>}
+            {saveMetaConnectionMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{saveMetaConnectionMutation.error instanceof Error ? saveMetaConnectionMutation.error.message : "Could not save connection."}</p>}
+            {connectMetaMutation.isSuccess && <p className="mt-3 text-sm text-muted-foreground">Connection flow opened in a new tab. Complete authorization, then refresh the list.</p>}
+          </section>
           <section hidden={activeSection !== "settings"} id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Advertising wallet policy</h2>
