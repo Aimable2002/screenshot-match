@@ -275,29 +275,40 @@ export async function runMetaTool(
 
 const META_ACCOUNT_AUTO = "__KALIZA_AUTO_META_ACCOUNT__";
 const META_PAGE_AUTO = "__KALIZA_AUTO_META_PAGE__";
-let metaConnectionCache: { id: string; expiresAt: number } | null = null;
-
 async function getMetaConnectionId() {
-  if (metaConnectionCache && metaConnectionCache.expiresAt > Date.now()) return metaConnectionCache.id;
+  const { data: config, error: configError } = await getAdminClient()
+    .from("platform_config")
+    .select("superclerk_meta_connection_id")
+    .eq("id", true)
+    .single();
+  if (configError || !config)
+    throw new Error("Kaliza could not load the central Meta connection setting from Admin.");
+
   const response = await fetch(`${API}/connections?limit=50`, {
     headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
     signal: AbortSignal.timeout(20000),
   });
   if (!response.ok) throw new Error(`Superclerk could not list connected accounts (${response.status}).`);
   const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
-  const items = payload.items ?? payload.data ?? [];
-  const ready = items.filter((item) =>
+  const ready = (payload.items ?? payload.data ?? []).filter((item) =>
     ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
     String(item["status"] ?? "").toLowerCase() === "ready" &&
     typeof item["id"] === "string",
   );
-  if (ready.length !== 1) {
-    if (ready.length === 0) throw new Error("No ready Meta Ads connection was found. Connect the central Meta ad account in Superclerk first.");
-    throw new Error("More than one Meta Ads connection is available. Keep one central Kaliza Meta connection or select the intended connection in Superclerk.");
+  if (ready.length === 0)
+    throw new Error("No ready Meta Ads connection was found. Connect Kaliza's central Meta account in Superclerk.");
+
+  const configuredId = typeof config.superclerk_meta_connection_id === "string"
+    ? config.superclerk_meta_connection_id
+    : null;
+  if (configuredId) {
+    const selected = ready.find((item) => String(item["id"]) === configuredId);
+    if (!selected)
+      throw new Error("The Meta connection selected in Admin is no longer ready in Superclerk. Choose an available connection in Admin settings.");
+    return configuredId;
   }
-  const id = String(ready[0]!["id"]);
-  metaConnectionCache = { id, expiresAt: Date.now() + 5 * 60_000 };
-  return id;
+  if (ready.length === 1) return String(ready[0]!["id"]);
+  throw new Error("Multiple ready Meta Ads connections are available. Select Kaliza's central connection in Admin settings before using Meta.");
 }
 
 function findProviderId(value: unknown, preferredKeys: string[], prefix: string): string | null {
