@@ -13,7 +13,7 @@ export const Route = createFileRoute("/notifications")({
     meta: [
       { title: "Notifications — Kaliza" },
       { property: "og:title", content: "Notifications — Kaliza" },
-      { property: "og:description", content: "Payment, campaign, balance and withdrawal updates." },
+      { property: "og:description", content: "Business intelligence, campaign, payment, balance and account updates." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
       { name: "description", content: "Payment, campaign, balance and withdrawal updates." },
