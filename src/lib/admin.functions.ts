@@ -195,6 +195,42 @@ export const updateAdminUserRole = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const saveSuperclerkMetaConnection = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.extend({
+    connectionId: z.string().max(200).nullable(),
+  }).parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    if (data.connectionId) {
+      const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
+        headers: {
+          Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) throw new Error("Superclerk connections could not be verified.");
+      const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
+      const ready = (payload.items ?? payload.data ?? []).some((item) =>
+        String(item["id"] ?? "") === data.connectionId &&
+        ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
+        String(item["status"] ?? "").toLowerCase() === "ready"
+      );
+      if (!ready) throw new Error("Choose a ready Meta Ads connection that is still available in Superclerk.");
+    }
+    const { error } = await admin.from("platform_config")
+      .update({ superclerk_meta_connection_id: data.connectionId, updated_at: new Date().toISOString() })
+      .eq("id", true);
+    if (error) throw new Error("The central Meta connection could not be saved.");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "superclerk_meta_connection_selected",
+      entity_type: "platform_config",
+      details: { connection_id: data.connectionId },
+    });
+    return { ok: true as const };
+  });
+
 export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
