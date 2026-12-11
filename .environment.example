@@ -13,6 +13,8 @@ KALIZA_SUPABASE_SERVICE_ROLE_KEY=
 OPENROUTER_API_KEY=
 KALIZA_APP_URL=
 KALIZA_WORKER_SECRET=
+# Separate secret for authenticated, read-only provider diagnostics.
+KALIZA_DIAGNOSTICS_SECRET=
 
 # Flutterwave v4 OAuth (server-side only)
 FLUTTERWAVE_CLIENT_ID=
@@ -29,9 +31,4 @@ BIRD_API_KEY=
 # Optional: sender override for SMS; otherwise Kaliza discovers a messaging profile from the API key.
 BIRD_SMS_ORIGINATOR=
 
-# Feature safety switches. Keep disabled until provider and database checks pass.
-KALIZA_AGENT_ENABLED=false
-KALIZA_AGENT_BILLING_ENFORCED=false
-KALIZA_PAYMENTS_ENABLED=false
-KALIZA_META_EXECUTION_ENABLED=false
-KALIZA_NOTIFICATIONS_ENABLED=false
+# Operational enablement is managed in the Admin console and stored in platform_config.
