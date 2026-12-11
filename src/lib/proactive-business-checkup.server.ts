@@ -299,7 +299,11 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
   if (task.status === "processing") {
     const ageMs = Date.now() - new Date(task.updated_at).getTime();
     if (ageMs > 20 * 60_000) {
-      await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "proactive_worker_interrupted", result_text: "The background checkup exceeded its worker lease and requires reconciliation.", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
+      if (!task.reservation_id) {
+        await admin.from("agent_tasks").update({ status: "queued", updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
+        return { status: "queued" as const };
+      }
+      await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "proactive_worker_interrupted", result_text: "The background checkup exceeded its worker lease after reserving credits. The reservation is held for reconciliation.", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
       return { status: "needs_attention" as const };
     }
     return { status: "processing" as const };
