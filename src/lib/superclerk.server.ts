@@ -1,4 +1,5 @@
 import { requiredEnv, requestId } from "./provider-http.server";
+import { getAdminClient } from "./supabase-admin.server";
 
 const API = "https://api.superclerk.com/v1";
 type RunResult = {
@@ -76,6 +77,15 @@ export async function runMetaTool(
     "meta_ads_set_ad_status",
   ]);
   if (!allowed.has(tool)) throw new Error("This Meta operation is not enabled in Kaliza.");
+  if (!READ_ONLY_TOOLS.has(tool)) {
+    const { data: policy, error } = await getAdminClient()
+      .from("platform_config")
+      .select("meta_execution_enabled")
+      .eq("id", true)
+      .single();
+    if (error || !policy?.meta_execution_enabled)
+      throw new Error("Meta campaign execution is disabled in Admin settings.");
+  }
   const connectionID = await getMetaConnectionId();
   const resolvedInput = { ...input };
   if (resolvedInput["accountId"] === META_ACCOUNT_AUTO) {
