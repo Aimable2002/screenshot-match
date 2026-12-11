@@ -264,7 +264,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
   const requestId = dailyTaskId(business.id, day);
   const taskInput = CHECKUP_INPUT_PREFIX + " | " + day;
   let { data: task, error: taskLookupError } = await admin.from("agent_tasks")
-    .select("id,status,reservation_id,reserved_credits,updated_at")
+    .select("id,status,reservation_id,reserved_credits,updated_at,result_text")
     .eq("business_id", business.id).eq("user_id", business.owner_id).eq("request_id", requestId).maybeSingle();
   if (taskLookupError) throw new Error("Daily checkup history could not be loaded.");
   if (!task) {
@@ -287,7 +287,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       status: "queued",
       input_text: taskInput,
       reserved_credits: 0,
-    }).select("id,status,reservation_id,reserved_credits,updated_at").single();
+    }).select("id,status,reservation_id,reserved_credits,updated_at,result_text").single();
     if (createError || !createdTask) {
       if (createError?.code === "23505") return { status: "already_claimed" as const };
       throw new Error("The daily proactive checkup could not be queued.");
@@ -295,6 +295,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
     task = createdTask;
   }
   if (task.status === "completed" || task.status === "needs_attention") return { status: task.status as string };
+  const resumedFromCredits = task.result_text === "waiting_for_credits";
   if (task.status === "processing") {
     const ageMs = Date.now() - new Date(task.updated_at).getTime();
     if (ageMs > 20 * 60_000) {
@@ -319,7 +320,19 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
   if (reserveError || !reservationId) {
     // Keep the durable task queued. The next scheduled maintenance pass retries after
     // the owner receives or purchases more AI credits; no work is started without a reserve.
-    await admin.from("agent_tasks").update({ status: "queued", updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
+    await admin.from("agent_tasks").update({ status: "queued", result_text: "waiting_for_credits", updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
+    const reason = String(reserveError?.message ?? "").toLowerCase();
+    if (reason.includes("insufficient") || reason.includes("depleted") || reason.includes("outstanding usage debt")) {
+      await notifyKalizaUser({
+        admin,
+        userId: business.owner_id,
+        businessId: business.id,
+        category: "intelligence",
+        title: "Daily intelligence checkup is waiting for AI credits",
+        body: "Kaliza has queued your business checkup but has not started it because your AI credit balance is unavailable. The checkup will resume automatically when credits become available.",
+        idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":waiting-for-credits",
+      });
+    }
     return { status: "waiting_for_credits" as const };
   }
   const { data: reservation, error: reservationError } = await admin.from("ai_credit_reservations")
@@ -426,6 +439,16 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
         body: ("Your daily business intelligence checkup for " + business.name + " found " + findings.length +
           " actionable insight(s).\n\n" + top + "\n\nOpen Kaliza to review the evidence and decide what to do next.").slice(0, 1800),
         idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":findings",
+      });
+    } else if (resumedFromCredits) {
+      await notifyKalizaUser({
+        admin,
+        userId: business.owner_id,
+        businessId: business.id,
+        category: "intelligence",
+        title: "Your daily intelligence checkup has resumed",
+        body: "Kaliza completed the business checkup after AI credits became available. No new material opportunity or risk requires your attention today.",
+        idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":resumed",
       });
     }
     return { status: "completed" as const, findings: saved.length, credits: actualCredits };
