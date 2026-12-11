@@ -372,6 +372,15 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
         updated_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
       }).eq("id", requestId);
+      await notifyKalizaUser({
+        admin,
+        userId: business.owner_id,
+        businessId: business.id,
+        category: "intelligence",
+        title: "Daily intelligence checkup needs reconciliation",
+        body: "Kaliza received a research result but could not verify its provider usage cost. No external action was taken. Reserved AI credits remain held while the usage is reconciled.",
+        idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":cost-reconciliation",
+      });
       return { status: "needs_attention" as const };
     }
     const markup = Math.max(1, Number(config.ai_retail_markup ?? 3));
@@ -403,6 +412,15 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
         updated_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
       }).eq("id", requestId);
+      await notifyKalizaUser({
+        admin,
+        userId: business.owner_id,
+        businessId: business.id,
+        category: "intelligence",
+        title: "Daily intelligence checkup needs reconciliation",
+        body: "Kaliza completed research but could not settle the provider-reported usage through the AI credit ledger. No external action was taken. The reservation is held for reconciliation.",
+        idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":settlement-reconciliation",
+      });
       return { status: "needs_attention" as const };
     }
     if (findingsParseFailed) {
@@ -494,6 +512,15 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", requestId);
+    await notifyKalizaUser({
+      admin,
+      userId: business.owner_id,
+      businessId: business.id,
+      category: "intelligence",
+      title: "Daily intelligence checkup needs review",
+      body: "Kaliza could not safely finish today's business intelligence checkup. No external action was taken. The task has been held for review rather than silently retried or charged again.",
+      idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":worker-review",
+    });
     throw error;
   }
 }
@@ -508,7 +535,7 @@ export async function runProactiveBusinessCheckups(admin: SupabaseClient) {
   }
   const day = localDay(config.server_timezone || "Africa/Kigali");
   const { data: businesses, error: businessError } = await admin.from("businesses")
-    .select("id,owner_id,name").order("updated_at", { ascending: false }).limit(40);
+    .select("id,owner_id,name").order("updated_at", { ascending: false }).limit(500);
   if (businessError) throw new Error("Businesses could not be loaded for proactive checkups.");
   const businessRows = businesses ?? [];
   if (!businessRows.length) return { businessesChecked: 0, findings: 0, waitingForCredits: 0, skipped: false as const };
