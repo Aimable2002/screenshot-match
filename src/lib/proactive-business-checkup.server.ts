@@ -359,7 +359,9 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       apiKey: process.env["OPENROUTER_API_KEY"] ?? "",
       prompt: buildPrompt(evidence, day),
     });
-    const findings = parseFindings(research.text);
+    let findings: Finding[] = [];
+    let findingsParseFailed = false;
+    try { findings = parseFindings(research.text); } catch { findingsParseFailed = true; }
     if (research.providerCost === null) {
       await admin.from("agent_tasks").update({
         status: "needs_attention",
@@ -399,6 +401,31 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
         updated_at: new Date().toISOString(),
         completed_at: new Date().toISOString(),
       }).eq("id", requestId);
+      return { status: "needs_attention" as const };
+    }
+    if (findingsParseFailed) {
+      await admin.from("agent_tasks").update({
+        status: "needs_attention",
+        error_code: "proactive_report_parse_failed",
+        result_text: "Research completed and provider usage was settled, but the response could not be safely converted into opportunity records. No external action was taken.",
+        actual_credits: actualCredits,
+        provider_model: research.model,
+        provider_request_id: research.requestId,
+        provider_cost_usd: research.providerCost,
+        input_tokens: research.inputTokens,
+        output_tokens: research.outputTokens,
+        completed_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }).eq("id", requestId);
+      await notifyKalizaUser({
+        admin,
+        userId: business.owner_id,
+        businessId: business.id,
+        category: "intelligence",
+        title: "Your daily intelligence checkup needs review",
+        body: "Kaliza completed its research, but could not safely structure the findings. No external action was taken. Open Kaliza to continue the review.",
+        idempotencyKey: "proactive-checkup:" + business.id + ":" + day + ":parse-review",
+      });
       return { status: "needs_attention" as const };
     }
 
