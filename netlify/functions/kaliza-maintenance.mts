@@ -10,6 +10,7 @@ import { processPendingVideoJobs } from "../../src/lib/creatives.server";
 import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
 import { runCampaignMonitoringCycle } from "../../src/lib/campaign-monitoring.server";
 import { runProactiveBusinessCheckups } from "../../src/lib/proactive-business-checkup.server";
+import { checkAllProviderHealth } from "../../src/lib/provider-health.server";
 
 export const config = { background: true };
 
@@ -56,80 +57,35 @@ export default async function maintenance(request: Request) {
     console.error("Kaliza subscription renewal processing failed", error);
   }
 
+  // Provider authentication is checked independently from permission to execute business actions.
+  // These checks are read-only: no campaigns, SMS messages, model generations, or spend are initiated.
+  const providerChecks = await checkAllProviderHealth(checkedAt);
+  for (const check of providerChecks) {
+    results[check.provider] = check;
+    const { error } = await admin.from("integration_health").upsert({
+      provider: check.provider,
+      status: check.status,
+      last_checked_at: check.checkedAt,
+      ...(check.status === "healthy" ? { last_success_at: check.checkedAt } : {}),
+      last_error_code: check.lastErrorCode,
+      metadata: check.metadata,
+    });
+    if (error) console.error(`Could not persist ${check.provider} health status`, error);
+  }
+
+  // Campaign synchronization and optimization remain separately gated by execution policy.
   try {
     if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") {
-      results["meta"] = { status: "disabled" };
-      await admin.from("integration_health").upsert({
-        provider: "superclerk",
-        status: "disabled",
-        last_checked_at: checkedAt,
-        last_error_code: null,
-        metadata: { reason: "Meta execution is disabled by environment policy." },
-      });
+      results["metaExecution"] = { status: "disabled", reason: "Meta campaign execution is disabled by environment policy." };
     } else {
       const meta = await syncAllMetaCampaignInsights(admin);
       const optimization = await applyCampaignOptimizationPolicies(admin);
-      results["meta"] = { sync: meta, optimization };
-      await admin.from("integration_health").upsert({
-        provider: "superclerk",
-        status: "healthy",
-        last_checked_at: checkedAt,
-        last_success_at: checkedAt,
-        last_error_code: null,
-        metadata: { sync: meta, optimization },
-      });
+      results["metaExecution"] = { status: "enabled", sync: meta, optimization };
     }
   } catch (error) {
     const message = error instanceof Error ? error.message : "Scheduled Meta sync failed.";
-    results["meta"] = { status: "degraded", error: message };
-    await admin.from("integration_health").upsert({
-      provider: "superclerk",
-      status: "degraded",
-      last_checked_at: checkedAt,
-      last_error_code: "meta_sync_failed",
-      metadata: { message: message.slice(0, 500) },
-    });
+    results["metaExecution"] = { status: "degraded", error: message };
     console.error("Kaliza scheduled Meta sync failed", error);
-  }
-
-  try {
-    if (!process.env["OPENROUTER_API_KEY"]) {
-      results["openrouter"] = { status: "not_configured" };
-      await admin.from("integration_health").upsert({
-        provider: "openrouter",
-        status: "not_configured",
-        last_checked_at: checkedAt,
-        last_error_code: "openrouter_key_missing",
-        metadata: {},
-      });
-    } else {
-      const videos = await processPendingVideoJobs(admin);
-      const artifacts = await processPendingBusinessArtifacts(admin);
-      results["openrouter"] = { videos, artifacts };
-      await admin.from("integration_health").upsert({
-        provider: "openrouter",
-        status:
-          videos.needsAttention > 0 || artifacts.needsAttention > 0 || artifacts.failed > 0
-            ? "degraded"
-            : "healthy",
-        last_checked_at: checkedAt,
-        last_success_at: checkedAt,
-        last_error_code: null,
-        metadata: { videos, artifacts },
-      });
-    }
-  } catch (error) {
-    const message =
-      error instanceof Error ? error.message : "Scheduled OpenRouter job processing failed.";
-    results["openrouter"] = { status: "degraded", error: message };
-    await admin.from("integration_health").upsert({
-      provider: "openrouter",
-      status: "degraded",
-      last_checked_at: checkedAt,
-      last_error_code: "openrouter_job_failed",
-      metadata: { message: message.slice(0, 500) },
-    });
-    console.error("Kaliza scheduled OpenRouter processing failed", error);
   }
 
   try {
