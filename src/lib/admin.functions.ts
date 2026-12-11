@@ -553,7 +553,7 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
     const { admin, user } = await requireAdmin(data.accessToken);
     const { data: config, error: configError } = await admin
       .from("platform_config")
-      .select("superclerk_meta_connection_id")
+      .select("superclerk_meta_connection_id,superclerk_facebook_page_connection_id")
       .eq("id", true)
       .single();
     if (configError || !config?.superclerk_meta_connection_id)
