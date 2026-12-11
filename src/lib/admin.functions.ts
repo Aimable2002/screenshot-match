@@ -4,6 +4,7 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
+import { runMetaTool, centralMetaAccountId } from "./superclerk.server";
 
 const tokenSchema = z.object({ accessToken: z.string().min(20) });
 export async function requireAdmin(accessToken: string) {
@@ -466,4 +467,64 @@ export const refreshIntelligencePatterns = createServerFn({ method: "POST" })
       details: { refreshed_patterns: Number(refreshed ?? 0) },
     });
     return { refreshed: Number(refreshed ?? 0) };
+  });
+
+
+/** Live, read-only verification of the selected central Meta connection. */
+export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: config, error: configError } = await admin
+      .from("platform_config")
+      .select("superclerk_meta_connection_id")
+      .eq("id", true)
+      .single();
+    if (configError || !config?.superclerk_meta_connection_id)
+      throw new Error("Select and save the central Meta Ads connection before testing it.");
+
+    const stages: Array<{ name: string; status: "passed" | "failed"; result?: unknown; error?: string }> = [];
+    for (const stage of [
+      {
+        name: "Ad account access",
+        run: () => runMetaTool("meta_ads_get_account", { accountId: centralMetaAccountId() }),
+      },
+      {
+        name: "Facebook Page access",
+        run: () => runMetaTool("meta_ads_list_promotable_pages", {}),
+      },
+      {
+        name: "Ad account discovery",
+        run: () => runMetaTool("meta_ads_list_accounts", {}),
+      },
+    ]) {
+      try {
+        const result = await stage.run();
+        stages.push({ name: stage.name, status: "passed", result });
+      } catch (error) {
+        stages.push({
+          name: stage.name,
+          status: "failed",
+          error: error instanceof Error ? error.message : "Provider read failed.",
+        });
+      }
+    }
+    const passed = stages.filter((stage) => stage.status === "passed").length;
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "superclerk_meta_connection_tested",
+      entity_type: "platform_config",
+      details: {
+        connection_id: config.superclerk_meta_connection_id,
+        passed_stages: passed,
+        total_stages: stages.length,
+        stages: stages.map(({ name, status, error }) => ({ name, status, error })),
+      },
+    });
+    return {
+      connectionId: config.superclerk_meta_connection_id,
+      status: passed === stages.length ? "healthy" as const : passed > 0 ? "partial" as const : "failed" as const,
+      stages,
+      testedAt: new Date().toISOString(),
+    };
   });
