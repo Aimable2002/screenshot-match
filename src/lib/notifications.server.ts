@@ -47,8 +47,7 @@ async function notifyKalizaUserInternal(input: {
 
   if (
     !categoryEnabled ||
-    preferences?.sms_enabled !== true ||
-    process.env["KALIZA_NOTIFICATIONS_ENABLED"] !== "true"
+    preferences?.sms_enabled !== true
   )
     return;
   const { data: config } = await admin
