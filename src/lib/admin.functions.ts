@@ -1,7 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { requiredEnv } from "./provider-http.server";
+import { requiredEnv, requestId } from "./provider-http.server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
 import { runMetaTool, centralMetaAccountId } from "./superclerk.server";
@@ -491,7 +491,44 @@ export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
       },
       {
         name: "Facebook Page access",
-        run: () => runMetaTool("meta_ads_list_promotable_pages", { accountId: centralMetaAccountId() }),
+        run: async () => {
+          const response = await fetch(
+            `https://api.superclerk.com/v1/connections/${encodeURIComponent(config.superclerk_meta_connection_id)}/proxy/me/accounts?fields=id,name,tasks&limit=100`,
+            {
+              method: "GET",
+              headers: {
+                Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+                Accept: "application/json",
+                "Idempotency-Key": requestId(),
+              },
+              signal: AbortSignal.timeout(30000),
+            },
+          );
+          const payload = await response.json().catch(() => ({})) as {
+            data?: Array<{ id?: string; name?: string; tasks?: string[] }>;
+            error?: { message?: string; type?: string; code?: number };
+          };
+          if (!response.ok) {
+            const detail = payload.error?.message ?? `Meta Graph API returned HTTP ${response.status}`;
+            throw new Error(detail);
+          }
+          const pages = Array.isArray(payload.data) ? payload.data : [];
+          const usable = pages.filter((page) =>
+            Array.isArray(page.tasks) && page.tasks.some((task) => ["ADVERTISE", "MANAGE"].includes(task)),
+          );
+          if (usable.length === 0) {
+            throw new Error(
+              pages.length
+                ? "Meta returned Pages, but none has ADVERTISE or MANAGE access for this connection."
+                : "Meta returned no Pages for this connected sign-in. Grant the connected Facebook identity access to a Page with advertising permissions, then reconnect Meta in Superclerk.",
+            );
+          }
+          return {
+            pages: usable.map(({ id, name, tasks }) => ({ id, name, tasks })),
+            totalPagesVisible: pages.length,
+            promotablePages: "checked separately by Meta when an ad is created",
+          };
+        },
       },
       {
         name: "Ad account discovery",
