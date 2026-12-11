@@ -71,14 +71,16 @@ function parseFindings(text: string): Finding[] {
     const evidenceType = evidenceTypes.includes(item.evidenceType as typeof evidenceTypes[number])
       ? item.evidenceType as Finding["evidenceType"]
       : "hypothesis";
+    const priorityValue = Number(item.priority);
+    const confidenceValue = Number(item.confidence);
     return [{
       title,
       summary,
       hypothesis,
       recommendedAction,
       category: typeof item.category === "string" ? item.category.trim().slice(0, 80) || "growth" : "growth",
-      priority: Math.max(1, Math.min(5, Math.round(Number(item.priority) || 3))),
-      confidence: Math.max(0, Math.min(1, Number(item.confidence) || 0.5)),
+      priority: Number.isFinite(priorityValue) ? Math.max(1, Math.min(5, Math.round(priorityValue))) : 3,
+      confidence: Number.isFinite(confidenceValue) ? Math.max(0, Math.min(1, confidenceValue)) : 0.5,
       evidenceType,
       evidenceSummary: typeof item.evidenceSummary === "string" ? item.evidenceSummary.trim().slice(0, 2500) : summary,
     }];
