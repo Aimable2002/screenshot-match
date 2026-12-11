@@ -160,7 +160,7 @@ export default async function providerDiagnostics(request: Request) {
   if (provider === "all" || provider === "openrouter" || provider === "bird") {
     const checks = await checkAllProviderHealth(checkedAt);
     const selected = checks.filter((item) =>
-      provider === "all" ? item.provider !== "superclerk" : item.provider === provider
+      provider === "all" ? !["superclerk", "flutterwave"].includes(item.provider) : item.provider === provider
     );
     results["providerHealth"] = selected.map((item) => ({
       provider: item.provider,
