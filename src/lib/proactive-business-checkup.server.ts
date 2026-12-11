@@ -464,6 +464,25 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
     const report = findings.length
       ? findings.map((finding, index) => (index + 1) + ". " + finding.title + " — " + finding.summary + " Next: " + finding.recommendedAction).join("\n\n")
       : "Kaliza completed today's business intelligence checkup and found no new material opportunity or risk requiring your attention.";
+    const { data: taskConversation } = await admin.from("agent_tasks")
+      .select("conversation_id").eq("id", requestId).maybeSingle();
+    if (!taskConversation?.conversation_id) throw new Error("The proactive report conversation could not be resolved.");
+    const { error: messageSaveError } = await admin.from("business_messages").insert({
+      conversation_id: taskConversation.conversation_id,
+      business_id: business.id,
+      user_id: business.owner_id,
+      task_id: requestId,
+      role: "assistant",
+      content: report.slice(0, 12000),
+      provider_model: research.model,
+      provider_request_id: research.requestId,
+      input_tokens: research.inputTokens,
+      output_tokens: research.outputTokens,
+      provider_cost_usd: research.providerCost,
+    });
+    if (messageSaveError) throw new Error("The proactive intelligence report could not be saved to the agent conversation.");
+    await admin.from("business_conversations").update({ updated_at: completedAt })
+      .eq("id", taskConversation.conversation_id).eq("business_id", business.id).eq("user_id", business.owner_id);
     await admin.from("agent_tasks").update({
       status: "completed",
       result_text: report,
