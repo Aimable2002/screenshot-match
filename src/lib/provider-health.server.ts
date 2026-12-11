@@ -1,5 +1,7 @@
+import { checkFlutterwaveAuthentication } from "./flutterwave.server";
+
 type ProviderHealth = {
-  provider: "superclerk" | "openrouter" | "bird";
+  provider: "superclerk" | "openrouter" | "bird" | "flutterwave";
   status: "healthy" | "degraded" | "not_configured";
   checkedAt: string;
   lastErrorCode: string | null;
@@ -92,6 +94,22 @@ export async function checkBirdHealth(checkedAt = new Date().toISOString()): Pro
   }
 }
 
+export async function checkFlutterwaveHealth(checkedAt = new Date().toISOString()): Promise<ProviderHealth> {
+  const result = await checkFlutterwaveAuthentication();
+  return {
+    provider: "flutterwave",
+    status: result.status,
+    checkedAt,
+    lastErrorCode: result.errorCode,
+    metadata: { authenticated: result.status === "healthy", check: "oauth_client_credentials" },
+  };
+}
+
 export async function checkAllProviderHealth(checkedAt = new Date().toISOString()) {
-  return Promise.all([checkSuperclerkHealth(checkedAt), checkOpenRouterHealth(checkedAt), checkBirdHealth(checkedAt)]);
+  return Promise.all([
+    checkSuperclerkHealth(checkedAt),
+    checkOpenRouterHealth(checkedAt),
+    checkBirdHealth(checkedAt),
+    checkFlutterwaveHealth(checkedAt),
+  ]);
 }
