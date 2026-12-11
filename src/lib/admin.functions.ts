@@ -195,7 +195,37 @@ export const updateAdminUserRole = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+export const listSuperclerkMetaConnections = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
+      headers: {
+        Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+        Accept: "application/json",
+      },
+      signal: AbortSignal.timeout(20000),
+    });
+    if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
+    const payload = await response.json() as {
+      items?: Array<Record<string, unknown>>;
+      data?: Array<Record<string, unknown>>;
+    };
+    return (payload.items ?? payload.data ?? [])
+      .filter((item) =>
+        ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
+        typeof item["id"] === "string"
+      )
+      .map((item) => ({
+        id: String(item["id"]),
+        status: String(item["status"] ?? "unknown").toLowerCase(),
+        label: String(item["name"] ?? item["businessName"] ?? item["business_name"] ?? item["email"] ?? item["id"]),
+      }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  });
+
 const platformConfigSchema = tokenSchema.extend({
+  superclerk_meta_connection_id: z.string().max(200).nullable(),
   marketing_fee_rate: z.number().min(0).max(0.9999),
   min_deposit_minor: z.number().int().positive(),
   min_active_balance_minor: z.number().int().nonnegative(),
@@ -264,6 +294,28 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
     }
     if (data.payments_enabled && (!process.env["FLUTTERWAVE_CLIENT_ID"] || !process.env["FLUTTERWAVE_CLIENT_SECRET"]))
       throw new Error("Configure Flutterwave credentials before enabling payments.");
+    if (data.superclerk_meta_connection_id) {
+      if (!process.env["SUPERCLERK_API_KEY"])
+        throw new Error("Configure the Superclerk API key before selecting a Meta connection.");
+      const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
+        headers: {
+          Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
+          Accept: "application/json",
+        },
+        signal: AbortSignal.timeout(20000),
+      });
+      if (!response.ok) throw new Error("Superclerk connections could not be verified.");
+      const payload = await response.json() as {
+        items?: Array<Record<string, unknown>>;
+        data?: Array<Record<string, unknown>>;
+      };
+      const ready = (payload.items ?? payload.data ?? []).some((item) =>
+        String(item["id"] ?? "") === data.superclerk_meta_connection_id &&
+        ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
+        String(item["status"] ?? "").toLowerCase() === "ready"
+      );
+      if (!ready) throw new Error("Choose a ready Meta Ads connection that is still available in Superclerk.");
+    }
     if (data.meta_execution_enabled && !process.env["SUPERCLERK_API_KEY"])
       throw new Error("Configure the Superclerk API key before enabling Meta execution.");
     if (data.notifications_enabled && !process.env["BIRD_API_KEY"])
