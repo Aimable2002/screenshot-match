@@ -47,6 +47,20 @@ async function getFlutterwaveAccessToken() {
   return cachedAccessToken.value;
 }
 
+/** Read-only credential check: obtains an OAuth token without creating a payment. */
+export async function checkFlutterwaveAuthentication() {
+  try {
+    await getFlutterwaveAccessToken();
+    return { status: "healthy" as const, errorCode: null };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Flutterwave authentication failed.";
+    return {
+      status: "degraded" as const,
+      errorCode: message.includes("Missing server environment variable") ? "credentials_missing" : "authentication_failed",
+    };
+  }
+}
+
 export async function flutterwaveRequest<T extends object>(
   path: string,
   options: { method?: "GET" | "POST"; body?: unknown; idempotencyKey?: string } = {},
