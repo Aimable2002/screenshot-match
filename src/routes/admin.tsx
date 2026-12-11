@@ -100,6 +100,7 @@ type Config = {
   payments_enabled: boolean;
   meta_execution_enabled: boolean;
   superclerk_meta_connection_id: string | null;
+  superclerk_facebook_page_connection_id: string | null;
   notifications_enabled: boolean;
   intelligence_enabled: boolean;
   intelligence_min_businesses: number;
