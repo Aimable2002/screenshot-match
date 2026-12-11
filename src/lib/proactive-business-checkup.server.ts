@@ -264,7 +264,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
   const requestId = dailyTaskId(business.id, day);
   const taskInput = CHECKUP_INPUT_PREFIX + " | " + day;
   let { data: task, error: taskLookupError } = await admin.from("agent_tasks")
-    .select("id,status,reservation_id,reserved_credits")
+    .select("id,status,reservation_id,reserved_credits,updated_at")
     .eq("business_id", business.id).eq("user_id", business.owner_id).eq("request_id", requestId).maybeSingle();
   if (taskLookupError) throw new Error("Daily checkup history could not be loaded.");
   if (!task) {
@@ -287,16 +287,27 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       status: "queued",
       input_text: taskInput,
       reserved_credits: 0,
-    }).select("id,status,reservation_id,reserved_credits").single();
+    }).select("id,status,reservation_id,reserved_credits,updated_at").single();
     if (createError || !createdTask) {
       if (createError?.code === "23505") return { status: "already_claimed" as const };
       throw new Error("The daily proactive checkup could not be queued.");
     }
     task = createdTask;
   }
-  if (task.status === "completed" || task.status === "needs_attention" || task.status === "processing") {
-    return { status: task.status as string };
+  if (task.status === "completed" || task.status === "needs_attention") return { status: task.status as string };
+  if (task.status === "processing") {
+    const ageMs = Date.now() - new Date(task.updated_at).getTime();
+    if (ageMs > 20 * 60_000) {
+      await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "proactive_worker_interrupted", result_text: "The background checkup exceeded its worker lease and requires reconciliation.", completed_at: new Date().toISOString(), updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
+      return { status: "needs_attention" as const };
+    }
+    return { status: "processing" as const };
   }
+
+  const claimedAt = new Date().toISOString();
+  const { data: claimed, error: claimError } = await admin.from("agent_tasks").update({ status: "processing", updated_at: claimedAt })
+    .eq("id", requestId).eq("status", "queued").select("id").maybeSingle();
+  if (claimError || !claimed) return { status: "already_claimed" as const };
 
   const maxReservation = Math.max(1, Number(config.ai_max_reservation_credits ?? 50));
   const { data: reservationId, error: reserveError } = await admin.rpc("kaliza_reserve_ai_credits", {
@@ -308,17 +319,22 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
   if (reserveError || !reservationId) {
     // Keep the durable task queued. The next scheduled maintenance pass retries after
     // the owner receives or purchases more AI credits; no work is started without a reserve.
+    await admin.from("agent_tasks").update({ status: "queued", updated_at: new Date().toISOString() }).eq("id", requestId).eq("status", "processing");
     return { status: "waiting_for_credits" as const };
   }
-  const reservedCredits = maxReservation;
-  const claimedAt = new Date().toISOString();
-  const { error: claimError } = await admin.from("agent_tasks").update({
-    status: "processing",
+  const { data: reservation, error: reservationError } = await admin.from("ai_credit_reservations")
+    .select("reserved_credits").eq("id", reservationId).eq("user_id", business.owner_id).maybeSingle();
+  if (reservationError || !reservation) {
+    await admin.from("agent_tasks").update({ status: "needs_attention", error_code: "proactive_reservation_missing", updated_at: new Date().toISOString(), completed_at: new Date().toISOString() }).eq("id", requestId);
+    return { status: "needs_attention" as const };
+  }
+  const reservedCredits = Number(reservation.reserved_credits);
+  const { error: reservationSaveError } = await admin.from("agent_tasks").update({
     reservation_id: reservationId,
     reserved_credits: reservedCredits,
-    updated_at: claimedAt,
-  }).eq("id", requestId).eq("status", "queued");
-  if (claimError) throw new Error("The proactive checkup could not claim its reserved AI credits.");
+    updated_at: new Date().toISOString(),
+  }).eq("id", requestId).eq("status", "processing");
+  if (reservationSaveError) throw new Error("The proactive checkup could not attach its AI credit reservation.");
 
   try {
     const evidence = await loadBusinessEvidence(admin, business.id);
@@ -326,6 +342,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       apiKey: process.env["OPENROUTER_API_KEY"] ?? "",
       prompt: buildPrompt(evidence, day),
     });
+    const findings = parseFindings(research.text);
     if (research.providerCost === null) {
       await admin.from("agent_tasks").update({
         status: "needs_attention",
@@ -354,7 +371,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
         checked_on: day,
         citations: research.citations,
         reserved_credits: reservedCredits,
-        findings_count: 0,
+        findings_count: findings.length,
       },
     });
     if (settleError) {
@@ -368,7 +385,6 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
       return { status: "needs_attention" as const };
     }
 
-    const findings = parseFindings(research.text);
     const saved = [];
     for (let index = 0; index < findings.length; index++) {
       saved.push(await saveFinding(admin, {
@@ -416,7 +432,7 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
   } catch (error) {
     const message = error instanceof Error ? error.message : "The proactive checkup failed.";
     await admin.from("agent_tasks").update({
-      status: "failed",
+      status: "needs_attention",
       error_code: "proactive_checkup_failed",
       result_text: message.slice(0, 1200),
       completed_at: new Date().toISOString(),
