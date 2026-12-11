@@ -527,6 +527,7 @@ function AdminPage() {
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
   const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
+  const [metaConnectUrl, setMetaConnectUrl] = useState<string | null>(null);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -617,7 +618,7 @@ function AdminPage() {
       if (!session.session) throw new Error("Sign in again.");
       return createSuperclerkMetaConnectLink({ data: { accessToken: session.session.access_token } });
     },
-    onSuccess: ({ url }) => window.open(url, "_blank", "noopener,noreferrer"),
+    onSuccess: ({ url }) => setMetaConnectUrl(url),
     onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Meta connection."),
   });
   const saveMetaConnectionMutation = useMutation({
@@ -1003,7 +1004,7 @@ function AdminPage() {
             </div>
             {connectMetaMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{connectMetaMutation.error instanceof Error ? connectMetaMutation.error.message : "Could not start Meta connection."}</p>}
             {saveMetaConnectionMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{saveMetaConnectionMutation.error instanceof Error ? saveMetaConnectionMutation.error.message : "Could not save connection."}</p>}
-            {connectMetaMutation.isSuccess && <p className="mt-3 text-sm text-muted-foreground">Connection flow opened in a new tab. Complete authorization, then refresh the list.</p>}
+            {metaConnectUrl && <p className="mt-3 text-sm"><a href={metaConnectUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">Open secure Meta connection</a><span className="ml-2 text-muted-foreground">Complete authorization in Meta, then refresh the connections list.</span></p>}
           </section>
           <section hidden={activeSection !== "settings"} id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
