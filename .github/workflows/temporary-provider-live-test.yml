@@ -1,0 +1,44 @@
+name: Temporary live Superclerk diagnostics
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/temporary-provider-live-test.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  superclerk-live-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Call deployed Netlify diagnostics endpoint
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="https://kalizaa.netlify.app/.netlify/functions/kaliza-provider-diagnostics"
+          response_file="$(mktemp)"
+          http_status="$(curl --silent --show-error --max-time 180 \
+            --request POST \
+            --header "Content-Type: application/json" \
+            --data '{"provider":"superclerk"}' \
+            --output "$response_file" \
+            --write-out "%{http_code}" \
+            "$endpoint")"
+          echo "HTTP_STATUS=$http_status"
+          echo "DIAGNOSTIC_RESPONSE_BEGIN"
+          cat "$response_file"
+          echo
+          echo "DIAGNOSTIC_RESPONSE_END"
+          if [[ "$http_status" != "200" ]]; then
+            echo "Diagnostics endpoint returned HTTP $http_status"
+            exit 1
+          fi
+          if ! grep -q '"superclerk"' "$response_file"; then
+            echo "Response did not contain Superclerk diagnostic results"
+            exit 1
+          fi
