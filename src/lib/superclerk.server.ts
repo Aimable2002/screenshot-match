@@ -121,7 +121,7 @@ export async function runMetaTool(
     response = await fetch(`${API}/tools/runs`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ tool, connectionID, input: resolvedInput }),
+      body: JSON.stringify({ toolID: tool, connectionID, input: resolvedInput }),
       signal: AbortSignal.timeout(45000),
     });
   } catch (error) {
