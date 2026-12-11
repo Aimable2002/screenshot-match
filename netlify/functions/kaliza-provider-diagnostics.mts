@@ -1,6 +1,7 @@
 import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
 import { checkAllProviderHealth } from "../../src/lib/provider-health.server";
 import { centralMetaAccountId, runMetaTool } from "../../src/lib/superclerk.server";
+import { checkFlutterwaveAuthentication } from "../../src/lib/flutterwave.server";
 
 type Stage = {
   status: "passed" | "failed" | "blocked";
@@ -64,7 +65,7 @@ export default async function providerDiagnostics(request: Request) {
     return Response.json({ ok: false, error: "invalid_json" }, { status: 400 });
   }
   const provider = body.provider ?? "all";
-  if (!["all", "superclerk", "openrouter", "bird"].includes(provider))
+  if (!["all", "superclerk", "openrouter", "bird", "flutterwave"].includes(provider))
     return Response.json({ ok: false, error: "unsupported_provider" }, { status: 400 });
 
   const checkedAt = new Date().toISOString();
@@ -165,7 +166,7 @@ export default async function providerDiagnostics(request: Request) {
     };
   }
 
-  if (provider === "openrouter" || provider === "bird") {
+  if (provider === "all" || provider === "flutterwave") {\n    const flutterwave = await checkFlutterwaveAuthentication();\n    results["flutterwave"] = { ...flutterwave, checkedAt, readOnly: true };\n  }\n\n  if (provider === "openrouter" || provider === "bird") {
     const checks = await checkAllProviderHealth(checkedAt);
     const selected = checks.filter((item) => item.provider === provider);
     results["providerHealth"] = selected.map((item) => ({
