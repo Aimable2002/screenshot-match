@@ -16,7 +16,7 @@ export const Route = createFileRoute("/notifications")({
       { property: "og:description", content: "Business intelligence, campaign, payment, balance and account updates." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },
-      { name: "description", content: "Payment, campaign, balance and withdrawal updates." },
+      { name: "description", content: "Business intelligence, campaign, payment, balance and account updates." },
     ],
   }),
   component: () => <ShellPage title="Notifications"><NotificationsPage /></ShellPage>,
@@ -49,7 +49,7 @@ function NotificationsPage() {
     <div className="account-page notifications-page">
       <PageHeader
         title="Notifications"
-        description="Payment, campaign, balance and withdrawal updates."
+        description="Business intelligence, campaign, payment, balance and account updates."
         actions={<Link to="/" className="text-sm text-muted-foreground underline underline-offset-4">Back to agent</Link>}
       />
       {unread > 0 && (
@@ -89,6 +89,11 @@ function NotificationsPage() {
                   </StatusBadge>
                 </div>
                 <p className="text-sm leading-6 text-muted-foreground">{item.body}</p>
+                {item.category === "intelligence" && (
+                  <Link to="/" className="inline-flex items-center text-sm font-medium text-foreground underline underline-offset-4">
+                    Review with Kaliza
+                  </Link>
+                )}
                 <p className="text-xs text-muted-foreground">
                   {item.category} · {new Date(item.created_at).toLocaleString()}
                 </p>
