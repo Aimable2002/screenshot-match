@@ -38,7 +38,7 @@ describe("live provider health checks", () => {
   });
 
   it("checks Flutterwave OAuth without creating a payment", async () => {
-    vi.stubEnv("FLUTTERWAVE_CLIENT_ID", "fw_client");
+    vi.stubEnv("FLUTTERWAVE_CLIENT_ID", "fw_client_oauth_test");
     vi.stubEnv("FLUTTERWAVE_CLIENT_SECRET", "fw_secret");
     const fetchMock = vi.fn().mockResolvedValue(
       new Response(JSON.stringify({ access_token: "fw_access", expires_in: 600 }), { status: 200 }),
