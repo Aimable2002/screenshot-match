@@ -236,6 +236,14 @@ export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" }
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
     await requireAdmin(data.accessToken);
+    const admin = getAdminClient();
+    const { data: config, error: configError } = await admin
+      .from("platform_config")
+      .select("superclerk_meta_connection_id")
+      .eq("id", true)
+      .single();
+    if (configError || !config?.superclerk_meta_connection_id)
+      throw new Error("Select and save the central Meta Ads connection before reconnecting permissions.");
     const response = await fetch("https://api.superclerk.com/v1/connect/links", {
       method: "POST",
       headers: {
@@ -244,7 +252,7 @@ export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" }
         "Content-Type": "application/json",
         "Idempotency-Key": crypto.randomUUID(),
       },
-      body: JSON.stringify({ appID: "meta-ads" }),
+      body: JSON.stringify({ connectionID: config.superclerk_meta_connection_id }),
       signal: AbortSignal.timeout(20000),
     });
     const payload = await response.json().catch(() => ({})) as { url?: unknown; message?: unknown; error?: unknown };
