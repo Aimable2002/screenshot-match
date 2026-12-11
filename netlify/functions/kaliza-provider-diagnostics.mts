@@ -1,5 +1,5 @@
 import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
-import { checkAllProviderHealth } from "../../src/lib/provider-health.server";
+import { checkAllProviderHealth, checkSuperclerkHealth } from "../../src/lib/provider-health.server";
 import { checkFlutterwaveAuthentication } from "../../src/lib/flutterwave.server";
 import { centralMetaAccountId, runMetaTool } from "../../src/lib/superclerk.server";
 
@@ -71,26 +71,14 @@ export default async function providerDiagnostics(request: Request) {
   if (provider === "all" || provider === "superclerk") {
     const stages: Record<string, Stage> = {};
     try {
-      const checks = await checkAllProviderHealth(checkedAt);
-      const check = checks.find((item) => item.provider === "superclerk");
+      const check = await checkSuperclerkHealth(checkedAt);
       stages["apiAuthentication"] = {
-        status: check?.status === "healthy" ? "passed" : "failed",
+        status: check.status === "healthy" ? "passed" : "failed",
         summary: check?.status === "healthy"
           ? "Superclerk API authentication succeeded."
           : "Superclerk API authentication or configuration failed.",
-        details: { status: check?.status ?? "unknown", errorCode: check?.lastErrorCode ?? null },
+        details: { status: check.status, errorCode: check.lastErrorCode },
       };
-      if (provider === "all") {
-        results["providerHealth"] = checks
-          .filter((item) => item.provider !== "superclerk")
-          .map((item) => ({
-            provider: item.provider,
-            status: item.status,
-            checkedAt: item.checkedAt,
-            errorCode: item.lastErrorCode,
-            metadata: item.metadata,
-          }));
-      }
     } catch (error) {
       stages["apiAuthentication"] = { status: "failed", summary: safeError(error) };
     }
