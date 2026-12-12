@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -261,7 +262,7 @@ function AdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-operations"] });
     },
     onError: (error) => {
-      setErrorText(error instanceof Error ? error.message : "User role update failed.");
+      setErrorText(userFacingErrorMessage(error, "User role update failed."));
     },
   });
 
@@ -304,13 +305,13 @@ function AdminPage() {
         setErrorText(null);
       } else {
         setNotice(null);
-        setErrorText(result.message);
+        setErrorText(userFacingErrorMessage(result.message, "The operation could not be completed. Please try again."));
       }
       await qc.invalidateQueries({ queryKey: ["admin-operations"] });
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Meta campaign reconciliation failed.");
+      setErrorText(userFacingErrorMessage(error, "Meta campaign reconciliation failed."));
     },
   });
 
@@ -328,14 +329,14 @@ function AdminPage() {
         setErrorText(null);
       } else {
         setNotice(null);
-        setErrorText(result.message);
+        setErrorText(userFacingErrorMessage(result.message, "The operation could not be completed. Please try again."));
       }
       await qc.invalidateQueries({ queryKey: ["admin-operations"] });
       await qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Payment reconciliation failed.");
+      setErrorText(userFacingErrorMessage(error, "Payment reconciliation failed."));
     },
   });
 
@@ -364,7 +365,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Withdrawal action failed.");
+      setErrorText(userFacingErrorMessage(error, "Withdrawal action failed."));
     },
   });
 
@@ -420,7 +421,7 @@ function AdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Subscription plan creation failed."),
+      setErrorText(userFacingErrorMessage(error, "Subscription plan creation failed.")),
   });
 
   const updatePlanIntelligence = useMutation({
@@ -436,7 +437,7 @@ function AdminPage() {
       setNotice("Subscription plan intelligence entitlement updated.");
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Plan entitlement update failed."),
+      setErrorText(userFacingErrorMessage(error, "Plan entitlement update failed.")),
   });
 
   const createPackage = useMutation({
@@ -468,7 +469,7 @@ function AdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Credit package creation failed."),
+      setErrorText(userFacingErrorMessage(error, "Credit package creation failed.")),
   });
 
   const toggleBillingItem = useMutation({
@@ -481,7 +482,7 @@ function AdminPage() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-billing-items"] }),
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Billing item update failed."),
+      setErrorText(userFacingErrorMessage(error, "Billing item update failed.")),
   });
 
   const [feePercent, setFeePercent] = useState("2");
@@ -598,7 +599,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Intelligence refresh failed.");
+      setErrorText(userFacingErrorMessage(error, "Intelligence refresh failed."));
     },
   });
 
@@ -847,7 +848,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Save failed.");
+      setErrorText(userFacingErrorMessage(error, "Save failed."));
     },
   });
 
