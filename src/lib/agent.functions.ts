@@ -38,6 +38,13 @@ const agentSchema = z.object({
   rateLimitRequestId: z.string().uuid().optional(),
   messages: z.array(messageSchema).min(1).max(16),
 });
+const voiceTranscriptionSchema = z.object({
+  accessToken: z.string().min(20),
+  businessId: z.string().uuid(),
+  requestId: z.string().uuid(),
+  audioBase64: z.string().min(100).max(14_000_000),
+  format: z.enum(["m4a", "webm", "ogg", "wav", "mp3", "aac", "flac"]),
+});
 const resumeAgentTaskSchema = z.object({
   accessToken: z.string().min(20),
   taskId: z.string().uuid(),
@@ -1392,6 +1399,118 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
         status: "processing" as const,
       };
     }
+  });
+
+export const transcribeAgentVoiceMessage = createServerFn({ method: "POST" })
+  .inputValidator((value) => voiceTranscriptionSchema.parse(value))
+  .handler(async ({ data }) => {
+    if (!process.env["OPENROUTER_API_KEY"]) throw new Error("Voice transcription is not configured.");
+    const user = await getUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: business } = await admin.from("businesses")
+      .select("id").eq("id", data.businessId).eq("owner_id", user.id).maybeSingle();
+    if (!business) throw new Error("This business is not available to your account.");
+
+    const { data: config, error: configError } = await admin.from("platform_config")
+      .select("ai_credit_value_usd,ai_retail_markup").eq("id", true).single();
+    if (configError || !config) throw new Error("AI credit pricing is unavailable.");
+    const creditValue = Number(config.ai_credit_value_usd);
+    const markup = Number(config.ai_retail_markup);
+    if (!(creditValue > 0) || !(markup > 0)) throw new Error("AI credit pricing is not configured.");
+
+    const taskId = "voice:" + data.requestId;
+    const { data: reservationId, error: reserveError } = await admin.rpc("kaliza_reserve_ai_credits", {
+      p_user_id: user.id,
+      p_business_id: business.id,
+      p_task_id: taskId,
+      p_amount: 1,
+    });
+    if (reserveError || !reservationId) {
+      throw new Error(reserveError?.message?.includes("insufficient AI credits")
+        ? "You need available AI credits before sending a voice message."
+        : "AI credits could not be reserved for transcription.");
+    }
+
+    const releaseReservation = async (reason: string) => {
+      await admin.rpc("kaliza_release_ai_credits", { p_reservation_id: reservationId, p_reason: reason });
+    };
+    let response: Response;
+    try {
+      response = await fetch("https://openrouter.ai/api/v1/audio/transcriptions", {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer " + requiredEnv("OPENROUTER_API_KEY"),
+          "Content-Type": "application/json",
+          ...(process.env["KALIZA_APP_URL"] ? { "HTTP-Referer": process.env["KALIZA_APP_URL"] } : {}),
+          "X-Title": "Kaliza",
+        },
+        body: JSON.stringify({
+          model: "openai/whisper-1",
+          input_audio: { data: data.audioBase64, format: data.format },
+          temperature: 0,
+        }),
+        signal: AbortSignal.timeout(55000),
+      });
+    } catch {
+      await releaseReservation("Voice transcription request failed before usage could be recorded.");
+      throw new Error("Voice transcription could not reach the AI provider. Your reserved credits were released.");
+    }
+    if (!response.ok) {
+      const detail = await response.text().catch(() => "");
+      await releaseReservation("Voice transcription provider rejected the request.");
+      console.error("OpenRouter transcription failed", response.status, detail.slice(0, 400));
+      throw new Error("Voice transcription failed. Your reserved credits were released; please try again.");
+    }
+    let payload: {
+      text?: string;
+      id?: string;
+      model?: string;
+      usage?: { cost?: number; input_tokens?: number; output_tokens?: number; total_tokens?: number; seconds?: number };
+    };
+    try {
+      payload = await response.json();
+    } catch {
+      await releaseReservation("Voice transcription returned an invalid response.");
+      throw new Error("The transcription service returned an invalid response. Reserved credits were released.");
+    }
+    const transcript = String(payload.text ?? "").trim();
+    if (!transcript) {
+      await releaseReservation("Voice transcription contained no recognizable speech.");
+      throw new Error("I couldn't detect clear speech in that recording. Your reserved credits were released.");
+    }
+    if (typeof payload.usage?.cost !== "number" || payload.usage.cost < 0) {
+      // Preserve the reservation when provider cost is unknown; never silently provide unmetered AI usage.
+      throw new Error("The provider did not report transcription cost. The reservation is held for billing reconciliation; please contact support before retrying.");
+    }
+
+    const providerCost = payload.usage.cost;
+    const actualCredits = providerCost === 0 ? 0 : Math.max(1, Math.ceil(providerCost * markup / creditValue));
+    if (actualCredits > 1) {
+      await admin.rpc("kaliza_extend_ai_reservation", {
+        p_reservation_id: reservationId,
+        p_requested_credits: actualCredits - 1,
+      });
+    }
+    const { error: settleError } = await admin.rpc("kaliza_settle_ai_credits_with_metadata", {
+      p_reservation_id: reservationId,
+      p_actual_credits: actualCredits,
+      p_provider_model: payload.model ?? "openai/whisper-1",
+      p_provider_request_id: response.headers.get("X-Generation-Id") ?? payload.id ?? data.requestId,
+      p_input_tokens: Number(payload.usage.input_tokens ?? 0),
+      p_output_tokens: Number(payload.usage.output_tokens ?? 0),
+      p_provider_cost_usd: providerCost,
+      p_retail_value_usd: providerCost * markup,
+      p_task_type: "voice_transcription",
+      p_metadata: {
+        audio_seconds: Number(payload.usage.seconds ?? 0),
+        audio_format: data.format,
+        model: payload.model ?? "openai/whisper-1",
+      },
+    });
+    if (settleError) {
+      throw new Error("The transcript is ready, but its AI usage needs billing reconciliation before it can be used.");
+    }
+    return { ok: true as const, transcript, creditsUsed: actualCredits };
   });
 
 export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
