@@ -21,6 +21,11 @@ import {
   sendZernioMms,
   startZernioPhoneCall,
   startZernioWhatsAppCall,
+  createZernioTrackingSite,
+  sendZernioConversionEvents,
+  listZernioCreatorCampaigns,
+  createZernioCreatorCampaign,
+  inviteZernioCreator,
 } from "./zernio.server";
 import {
   executeMetaTrafficCampaign,
@@ -218,6 +223,35 @@ const externalResearchSchema = z.object({
 const resumeSchema = z.object({ campaignId: z.string().uuid() });
 
 
+
+const zernioGrowthSchema = z.object({
+  action: z.enum(["create_tracking_site","send_conversion_events","list_creator_campaigns","create_creator_campaign","invite_creator"]),
+  url: z.string().url().refine((value) => value.startsWith("https://")).optional(),
+  adAccounts: z.array(z.object({
+    accountId: z.string().min(8),
+    adAccountId: z.string().nullable(),
+    destinationId: z.string().optional(),
+  })).max(10).optional(),
+  accountId: z.string().min(8).optional(),
+  destinationId: z.string().min(1).optional(),
+  events: z.array(z.record(z.string(), z.unknown())).min(1).max(100).optional(),
+  consent: z.object({
+    adStorage: z.enum(["GRANTED","DENIED"]),
+    adUserData: z.enum(["GRANTED","DENIED"]),
+    adPersonalization: z.enum(["GRANTED","DENIED"]),
+    analyticsStorage: z.enum(["GRANTED","DENIED"]).optional(),
+  }).optional(),
+  ownerApproved: z.boolean().optional(),
+  status: z.enum(["draft","active","paused","closed"]).optional(),
+  name: z.string().trim().min(3).max(120).optional(),
+  brandName: z.string().trim().min(2).max(120).optional(),
+  economics: z.record(z.string(), z.unknown()).optional(),
+  platforms: z.array(z.enum(["tiktok","instagram","youtube","threads","pinterest","facebook","twitter"])).min(1).max(7).optional(),
+  budgetApproved: z.boolean().optional(),
+  campaignId: z.string().min(8).optional(),
+  displayName: z.string().trim().min(2).max(120).optional(),
+  email: z.string().email().optional(),
+}).strict();
 const zernioBoostSchema = z.object({
   action: z.enum(["stage_boost","confirm_boost"]),
   postId: z.string().min(8).optional(),
@@ -651,6 +685,38 @@ const agentTools = [
       }
     }
   },
+
+  {
+    type: "function",
+    function: {
+      name: "manage_zernio_tracking_and_creators",
+      description: "Use Zernio for first-party conversion tracking and creator campaigns. Actions: create_tracking_site requires an HTTPS website URL and business-owned adAccounts; send_conversion_events requires accountId, destinationId, events, consent signals and ownerApproved=true; list_creator_campaigns optionally filters status; create_creator_campaign requires name, brandName, economics, platforms and budgetApproved=true; invite_creator requires campaignId, displayName and ownerApproved=true. Never send conversion data without the stated consent signals. Never create a creator campaign unless the owner explicitly approves its budget.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["create_tracking_site","send_conversion_events","list_creator_campaigns","create_creator_campaign","invite_creator"] },
+          url: { type: "string", format: "uri" },
+          adAccounts: { type: "array", maxItems: 10, items: { type: "object", properties: { accountId: { type: "string" }, adAccountId: { type: ["string","null"] }, destinationId: { type: "string" } }, required: ["accountId","adAccountId"], additionalProperties: false } },
+          accountId: { type: "string" },
+          destinationId: { type: "string" },
+          events: { type: "array", minItems: 1, maxItems: 100, items: { type: "object" } },
+          consent: { type: "object", properties: { adStorage: { type: "string", enum: ["GRANTED","DENIED"] }, adUserData: { type: "string", enum: ["GRANTED","DENIED"] }, adPersonalization: { type: "string", enum: ["GRANTED","DENIED"] }, analyticsStorage: { type: "string", enum: ["GRANTED","DENIED"] } }, required: ["adStorage","adUserData","adPersonalization"], additionalProperties: false },
+          ownerApproved: { type: "boolean" },
+          status: { type: "string", enum: ["draft","active","paused","closed"] },
+          name: { type: "string" },
+          brandName: { type: "string" },
+          economics: { type: "object" },
+          platforms: { type: "array", items: { type: "string", enum: ["tiktok","instagram","youtube","threads","pinterest","facebook","twitter"] } },
+          budgetApproved: { type: "boolean" },
+          campaignId: { type: "string" },
+          displayName: { type: "string" },
+          email: { type: "string", format: "email" }
+        },
+        required: ["action"],
+        additionalProperties: false
+      }
+    }
+  },
 ];
 
 async function getUser(token: string) {
@@ -946,6 +1012,47 @@ async function executeAgentTool(input: {
   }
 
 
+
+
+  if (name === "manage_zernio_tracking_and_creators") {
+    const parsed = zernioGrowthSchema.parse(args);
+    if (parsed.action === "create_tracking_site") {
+      if (!parsed.url) throw new Error("An HTTPS website URL is required.");
+      return await createZernioTrackingSite({
+        businessId, url: parsed.url, adAccounts: parsed.adAccounts ?? [],
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "send_conversion_events") {
+      if (!parsed.ownerApproved) throw new Error("The owner must approve conversion transmission.");
+      if (!parsed.accountId || !parsed.destinationId || !parsed.events?.length || !parsed.consent)
+        throw new Error("Account, business-owned destination, events and consent signals are required.");
+      return await sendZernioConversionEvents({
+        businessId, accountId: parsed.accountId, destinationId: parsed.destinationId,
+        events: parsed.events, consent: parsed.consent, approved: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "list_creator_campaigns") {
+      return await listZernioCreatorCampaigns(businessId, parsed.status) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "create_creator_campaign") {
+      if (!parsed.budgetApproved) throw new Error("The owner must explicitly approve the creator campaign budget.");
+      if (!parsed.name || !parsed.brandName || !parsed.economics || !parsed.platforms?.length)
+        throw new Error("Creator campaign name, brand, economics and platforms are required.");
+      return await createZernioCreatorCampaign({
+        businessId, name: parsed.name, brandName: parsed.brandName,
+        economics: parsed.economics, platforms: parsed.platforms, budgetApproved: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "invite_creator") {
+      if (!parsed.ownerApproved) throw new Error("The owner must approve this creator invitation.");
+      if (!parsed.campaignId || !parsed.displayName) throw new Error("Creator campaign ID and creator display name are required.");
+      return await inviteZernioCreator({
+        businessId, campaignId: parsed.campaignId, displayName: parsed.displayName,
+        ...(parsed.email ? { email: parsed.email } : {}), approved: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    throw new Error("Unsupported Zernio tracking or creator action.");
+  }
 
   if (name === "manage_zernio_post_boost") {
     const parsed = zernioBoostSchema.parse(args);
