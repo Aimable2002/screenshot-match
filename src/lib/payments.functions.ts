@@ -74,6 +74,7 @@ const mobileMoneyCurrencies: Record<string, { currency: string; precision: numbe
   GA: { currency: "XAF", precision: 0 }, TD: { currency: "XAF", precision: 0 },
   ET: { currency: "ETB", precision: 2 }, MW: { currency: "MWK", precision: 2 }, EG: { currency: "EGP", precision: 2 },
 };
+const mobileMoneyDialCodes: Record<string, string> = { RW: "250", KE: "254", GH: "233", UG: "256", TZ: "255", ZM: "260", CM: "237", CI: "225", SN: "221", CG: "242", GA: "241", TD: "235", ET: "251", MW: "265", EG: "20" };
 async function getUsdRate(currency: string) {
   if (currency === "USD") return { rate: 1, date: new Date().toISOString().slice(0, 10), source: "USD base" };
   const response = await fetch("https://open-rates.currencyfreaks.com/rates", {
@@ -310,6 +311,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       if (!data.mobileMoneyNetwork) throw new Error("Choose a mobile-money network.");
       const local = mobileMoneyCurrencies[data.customer.country];
       if (!local) throw new Error("Flutterwave mobile money is not supported for this country.");
+      if (data.customer.phoneCountryCode !== mobileMoneyDialCodes[data.customer.country]) throw new Error("The phone dial code does not match the selected mobile-money country.");
       const quote = await getUsdRate(local.currency);
       localCurrency = local.currency; fxRate = quote.rate; fxSource = quote.source; fxQuotedAt = new Date().toISOString();
       localAmountMinor = Math.round(amountDecimal(amountMinor, currencyPrecision) * quote.rate * Math.pow(10, local.precision));
