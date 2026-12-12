@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
-import { ArrowUp, Bot, LoaderCircle, Plus } from "lucide-react";
+import { ArrowUp, Bot, LoaderCircle, Mic, Plus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AppShell } from "@/components/app/app-shell";
 import { Mascot, mascotUrl } from "./brand";
 import { supabase } from "@/lib/supabase";
 import { businessesQuery, useActiveBusiness } from "@/lib/business";
-import { getPausedBusinessAgentTask, resumeBusinessAgentTask, runBusinessAgent } from "@/lib/agent.functions";
+import { getPausedBusinessAgentTask, resumeBusinessAgentTask, runBusinessAgent, transcribeAgentVoiceMessage } from "@/lib/agent.functions";
 import { retryBusinessArtifact } from "@/lib/artifacts.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
@@ -28,6 +28,14 @@ export function ProductionWorkspace() {
   const [notice, setNotice] = useState("");
   const [attachmentNotice, setAttachmentNotice] = useState("");
   const [uploading, setUploading] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
+  const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const [voiceNotice, setVoiceNotice] = useState("");
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const recorderStreamRef = useRef<MediaStream | null>(null);
+  const recorderChunksRef = useRef<BlobPart[]>([]);
+  const recorderTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const newConversationRequested = useRef(false);
   const composerRef = useRef<HTMLTextAreaElement>(null);
@@ -196,6 +204,114 @@ export function ProductionWorkspace() {
     setDraft("");
     send.mutate(content);
   };
+  const stopVoiceRecording = () => {
+    if (recorderTimerRef.current) {
+      clearInterval(recorderTimerRef.current);
+      recorderTimerRef.current = null;
+    }
+    const recorder = recorderRef.current;
+    if (recorder && recorder.state !== "inactive") recorder.stop();
+    setRecording(false);
+  };
+  const startVoiceRecording = async () => {
+    setVoiceNotice("");
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      setVoiceNotice("Voice recording is not supported in this browser. Please update your browser or use text input.");
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      recorderStreamRef.current = stream;
+      const candidates = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+      const mimeType = candidates.find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      recorderRef.current = recorder;
+      recorderChunksRef.current = [];
+      setRecordingSeconds(0);
+      recorder.ondataavailable = (event) => { if (event.data.size) recorderChunksRef.current.push(event.data); };
+      recorder.onerror = () => {
+        setVoiceNotice("Recording was interrupted. Please try again.");
+        setRecording(false);
+        stream.getTracks().forEach((track) => track.stop());
+      };
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((track) => track.stop());
+        recorderStreamRef.current = null;
+        recorderRef.current = null;
+        const blob = new Blob(recorderChunksRef.current, { type: recorder.mimeType || "audio/webm" });
+        recorderChunksRef.current = [];
+        if (!blob.size) {
+          setVoiceNotice("No audio was captured. Please try recording again.");
+          return;
+        }
+        if (blob.size > 10 * 1024 * 1024) {
+          setVoiceNotice("That recording is too large. Please record a shorter voice message.");
+          return;
+        }
+        const format = blob.type.includes("mp4") ? "m4a"
+          : blob.type.includes("webm") ? "webm"
+          : blob.type.includes("ogg") ? "ogg"
+          : blob.type.includes("wav") ? "wav"
+          : blob.type.includes("mpeg") ? "mp3"
+          : blob.type.includes("aac") ? "aac" : null;
+        if (!format) {
+          setVoiceNotice("This browser produced an unsupported audio format. Try another browser or type your message.");
+          return;
+        }
+        setTranscribing(true);
+        setVoiceNotice("Transcribing your voice message…");
+        try {
+          const base64 = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = () => reject(new Error("The recording could not be read."));
+            reader.onload = () => resolve(String(reader.result).split(",")[1] ?? "");
+            reader.readAsDataURL(blob);
+          });
+          const { data: session } = await supabase.auth.getSession();
+          if (!session.session || !active) throw new Error("Sign in and select a business before sending a voice message.");
+          const result = await transcribeAgentVoiceMessage({ data: {
+            accessToken: session.session.access_token,
+            businessId: active.id,
+            requestId: crypto.randomUUID(),
+            audioBase64: base64,
+            format,
+          }});
+          if (!result.ok) throw new Error("Voice transcription could not be completed.");
+          setDraft((current) => current.trim() ? current.trimEnd() + " " + result.transcript : result.transcript);
+          setVoiceNotice("Transcript ready. Review or edit it before sending.");
+          composerRef.current?.focus();
+        } catch (error) {
+          setVoiceNotice(error instanceof Error ? error.message : "Voice transcription failed. Please try again.");
+        } finally {
+          setTranscribing(false);
+        }
+      };
+      recorder.start(250);
+      setRecording(true);
+      recorderTimerRef.current = setInterval(() => {
+        setRecordingSeconds((seconds) => {
+          if (seconds + 1 >= 60) {
+            const current = recorderRef.current;
+            if (current && current.state !== "inactive") current.stop();
+            if (recorderTimerRef.current) clearInterval(recorderTimerRef.current);
+            recorderTimerRef.current = null;
+            setRecording(false);
+            return 60;
+          }
+          return seconds + 1;
+        });
+      }, 1000);
+    } catch (error) {
+      setVoiceNotice(error instanceof Error && error.name === "NotAllowedError"
+        ? "Microphone permission was denied. Allow microphone access in your browser settings."
+        : "The microphone could not be started. Check your microphone permission and try again.");
+    }
+  };
+  useEffect(() => () => {
+    if (recorderTimerRef.current) clearInterval(recorderTimerRef.current);
+    recorderStreamRef.current?.getTracks().forEach((track) => track.stop());
+    if (recorderRef.current && recorderRef.current.state !== "inactive") recorderRef.current.stop();
+  }, []);
   const retryArtifact = useMutation({
     mutationFn: async (artifactId: string) => {
       const { data: session } = await supabase.auth.getSession();
@@ -315,12 +431,18 @@ export function ProductionWorkspace() {
       <form className="composer" onSubmit={submit}>
         <input ref={fileInputRef} type="file" className="hidden" accept=".pdf,.txt,.md,.csv,.json,.png,.jpg,.jpeg,.webp" onChange={(e) => void uploadDocument(e.target.files?.[0] ?? null)} />
         <textarea ref={composerRef} aria-label="Message Kaliza" value={draft} rows={1} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); const value = draft.trim(); if (value && !busy) { setDraft(""); send.mutate(value); } } }} placeholder="Ask about your business, market or opportunities…" />
+        {voiceNotice && <div className="voice-status" role="status">{voiceNotice}</div>}
         <div className="composer-tools">
           <div className="flex min-w-0 items-center gap-1">
             <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-muted-foreground" onClick={() => fileInputRef.current?.click()} disabled={uploading || !artifactConfig.data} aria-label="Attach business document" title="Attach business document">{uploading ? <LoaderCircle className="animate-spin" /> : <Plus />}</Button>
-            <span className="truncate text-xs text-muted-foreground">{attachmentNotice || "Enter to send · Shift + Enter for a new line"}</span>
+            <span className="truncate text-xs text-muted-foreground">{attachmentNotice || (recording ? `Recording · 0:${String(recordingSeconds).padStart(2,"0")} / 1:00` : "Enter to send · Shift + Enter for a new line")}</span>
           </div>
-          <Button size="icon" className="send-button" type="submit" disabled={!draft.trim() || busy} aria-label="Send message"><ArrowUp /></Button>
+          <div className="flex items-center gap-1">
+            {recording
+              ? <Button type="button" variant="outline" className="voice-button" onClick={stopVoiceRecording} aria-label="Stop voice recording"><Square className="h-4 w-4" /> Stop</Button>
+              : <Button type="button" variant="ghost" size="icon" className="h-8 w-8 text-muted-foreground" onClick={() => void startVoiceRecording()} disabled={busy || transcribing || !active} aria-label="Record voice message" title="Record voice message">{transcribing ? <LoaderCircle className="animate-spin" /> : <Mic />}</Button>}
+            <Button size="icon" className="send-button" type="submit" disabled={!draft.trim() || busy || recording || transcribing} aria-label="Send message"><ArrowUp /></Button>
+          </div>
         </div>
       </form>
       {empty && <div className="welcome-extras"><div className="starter-grid">
