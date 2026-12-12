@@ -16,7 +16,7 @@ export function getZernioClient() {
 export type ZernioPlatform =
   | "facebook" | "instagram" | "tiktok" | "youtube" | "linkedin" | "twitter"
   | "threads" | "pinterest" | "bluesky" | "googlebusiness" | "snapchat"
-  | "telegram" | "whatsapp" | "discord" | "slack";
+  | "telegram" | "whatsapp" | "discord" | "slack" | "metaads";
 
 export async function ensureZernioBusinessProfile(input: {
   businessId: string;
@@ -612,4 +612,89 @@ export async function confirmZernioAdChange(changeId: string) {
   return getZernioClient().v2.ads.confirmAdChange({
     path: { changeId },
   });
+}
+
+export async function startZernioSystemFacebookConnection(redirectUrl: string) {
+  const { data: config, error } = await getAdminClient().from("platform_config")
+    .select("zernio_system_profile_id").eq("id", true).single();
+  if (error || !config?.zernio_system_profile_id) throw new Error("Create the Kaliza system Zernio profile first.");
+  const started = await getZernioClient().v2.connections.createConnection({
+    headers: { "idempotency-key": randomUUID() },
+    body: { platform: "facebook", profileId: config.zernio_system_profile_id, redirectUrl },
+  });
+  await getAdminClient().from("platform_config").update({
+    zernio_system_facebook_connection_id: started.id,
+    updated_at: new Date().toISOString(),
+  }).eq("id", true);
+  return started;
+}
+
+export async function completeZernioSystemFacebookConnection() {
+  const admin = getAdminClient();
+  const { data: config, error } = await admin.from("platform_config")
+    .select("zernio_system_profile_id,zernio_system_facebook_connection_id")
+    .eq("id", true).single();
+  if (error || !config?.zernio_system_profile_id || !config.zernio_system_facebook_connection_id)
+    throw new Error("Start the Kaliza Facebook connection first.");
+  let connection = await getZernioClient().v2.connections.getConnection({
+    path: { connectionId: config.zernio_system_facebook_connection_id },
+  });
+  if (connection.status === "awaiting_selection") {
+    const optionIds = (connection.options ?? []).map((option) => option.id);
+    if (!optionIds.length) throw new Error("Facebook returned no Pages to connect.");
+    connection = await getZernioClient().v2.connections.completeConnection({
+      path: { connectionId: connection.id },
+      headers: { "idempotency-key": randomUUID() },
+      body: { optionIds },
+    });
+  }
+  if (connection.status !== "connected") throw new Error("Facebook connection is not complete yet.");
+  const pages = await getZernioClient().v2.accounts.listAccounts({
+    query: { profileId: config.zernio_system_profile_id, platform: "facebook", limit: 100 },
+  });
+  const firstPageId = pages.data?.[0]?.id;
+  if (firstPageId) {
+    await admin.from("platform_config").update({
+      zernio_system_facebook_page_id: firstPageId,
+      updated_at: new Date().toISOString(),
+    }).eq("id", true);
+  }
+  return { connection, pages: pages.data ?? [] };
+}
+
+export async function connectZernioSystemMetaAds() {
+  const admin = getAdminClient();
+  const { data: config, error } = await admin.from("platform_config")
+    .select("zernio_system_profile_id,zernio_system_facebook_connection_id")
+    .eq("id", true).single();
+  if (error || !config?.zernio_system_profile_id || !config.zernio_system_facebook_connection_id)
+    throw new Error("Connect Facebook to the Kaliza system profile before connecting Meta Ads.");
+  const facebook = await getZernioClient().v2.connections.getConnection({
+    path: { connectionId: config.zernio_system_facebook_connection_id },
+  });
+  if (facebook.status !== "connected") throw new Error("Complete the Facebook connection before connecting Meta Ads.");
+  const connected = await getZernioClient().v2.connections.createConnection({
+    headers: { "idempotency-key": createHash("sha256").update("kaliza-system-metaads:" + config.zernio_system_profile_id).digest("hex") },
+    body: { platform: "metaads", profileId: config.zernio_system_profile_id },
+  });
+  await admin.from("platform_config").update({
+    zernio_system_metaads_connection_id: connected.id,
+    updated_at: new Date().toISOString(),
+  }).eq("id", true);
+  const accounts = await getZernioClient().v2.ads.listAdAccounts({
+    query: { profileId: config.zernio_system_profile_id, platform: "facebook" },
+  });
+  return { connection: connected, adAccounts: accounts.data ?? [] };
+}
+
+export async function listZernioSystemAdAccounts() {
+  const { data: config, error } = await getAdminClient().from("platform_config")
+    .select("zernio_system_profile_id").eq("id", true).single();
+  if (error || !config?.zernio_system_profile_id) throw new Error("Create the Kaliza system Zernio profile first.");
+  const [ads, pages, phones] = await Promise.all([
+    getZernioClient().v2.ads.listAdAccounts({ query: { profileId: config.zernio_system_profile_id, platform: "facebook" } }),
+    getZernioClient().v2.accounts.listAccounts({ query: { profileId: config.zernio_system_profile_id, platform: "facebook", limit: 100 } }),
+    getZernioClient().v2.phoneNumbers.listPhoneNumbers({ query: { profileId: config.zernio_system_profile_id, limit: 100 } }),
+  ]);
+  return { adAccounts: ads.data ?? [], pages: pages.data ?? [], phoneNumbers: phones.data ?? [] };
 }
