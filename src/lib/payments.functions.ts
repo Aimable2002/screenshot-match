@@ -6,7 +6,7 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder,
-  verifyFlutterwaveOrder,
+  verifyFlutterwaveOrder,\n  createFlutterwaveMobileMoneyCharge,\n  getFlutterwaveMobileNetworks,\n  verifyFlutterwaveCharge,
 } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
@@ -491,7 +491,26 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       providerCheckoutUrl: string | null = null,
       providerPayload: unknown = null;
     try {
-      const origin = process.env["KALIZA_APP_URL"] || "";
+      if (data.paymentMethod === "mobile_money") {
+        const local = mobileMoneyCurrencies[data.customer.country];
+        if (!local || !data.mobileMoneyNetwork || localCurrency !== local.currency || localAmountMinor == null || fxRate == null || !fxSource || !fxQuotedAt)
+          throw new Error("Mobile-money country, network or exchange quote is invalid.");
+        const charge = await createFlutterwaveMobileMoneyCharge({
+          amount: localAmountMinor / Math.pow(10, local.precision), currency: local.currency, reference,
+          email: customer.email, redirectUrl, countryCode: data.customer.country, network: data.mobileMoneyNetwork,
+          phoneNumber: data.customer.phoneNumber, fullName: data.customer.fullName,
+        });
+        const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
+        const { error: saveError } = await admin.from("payment_intents").update({
+          provider_charge_id: charge.chargeId, checkout_url: charge.checkoutUrl, provider_status: charge.status,
+          payment_instruction: instruction, status: "processing", provider_payload: charge.raw,
+        }).eq("id", intent.id);
+        if (saveError) throw new Error("Mobile-money charge started but could not be recorded. Contact support before retrying.");
+        await recordFlutterwaveHealth(admin, "healthy");
+        return { ok: true as const, paymentIntentId: intent.id, checkoutUrl: charge.checkoutUrl, paymentInstruction: instruction,
+          localAmountMinor, localCurrency: local.currency, localPrecision: local.precision, fxRate, fxSource, fxQuotedAt, providerVersion };
+      }
+            const origin = process.env["KALIZA_APP_URL"] || "";
       if (!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
       const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
       const customer = { ...data.customer, email: user.email ?? "" };
