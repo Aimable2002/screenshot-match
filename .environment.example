@@ -1,6 +1,6 @@
 # Copy this file to .environment and fill in credentials only.
 # Never commit .environment. Vite loads it for local development/builds.
-# Netlify production deployments must set the same credential variables in Site configuration -> Environment variables.
+# Render production services must set the same credential variables in the Render Dashboard.
 #
 # Service enable/disable switches and operational settings are NOT environment
 # variables. They are managed by administrators and stored in Supabase platform_config.
