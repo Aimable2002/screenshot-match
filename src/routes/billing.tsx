@@ -274,6 +274,27 @@ function BillingPage() {
     line1.trim().length >= 3 &&
     postalCode.trim().length >= 2 &&
     state.trim().length >= 2;
+  const beginCheckout = (input: { purpose: "subscription" | "ai_topup"; planId?: string; packageId?: string }) => {
+    setErrorText(null);
+    if (!paymentMethod) {
+      setNotice("Choose card or mobile money to continue.");
+      document.getElementById("payment-method")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (paymentMethod === "mobile_money" && !mobileMoneyNetwork) {
+      setNotice("Choose your mobile-money network to continue.");
+      document.getElementById("payment-method")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (!customerReady) {
+      setNotice("Complete the billing details to continue securely.");
+      document.getElementById("billing-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    setNotice(null);
+    checkout.mutate({ ...input, paymentMethod, ...(paymentMethod === "mobile_money" ? { mobileMoneyNetwork } : {}) });
+  };
+
   const account = billing.data?.account;
   const subscription = billing.data?.subscription;
   const activePlan = (subscription?.plan_snapshot ?? subscription?.subscription_plans) as {
@@ -398,7 +419,7 @@ function BillingPage() {
             )}
           </section>
 
-          <section className="space-y-4 border-t border-border/70 pt-7">
+          <section id="payment-method" className="space-y-4 border-t border-border/70 pt-7">
             <div><h2 className="text-xl font-semibold">Payment method</h2><p className="mt-1 text-sm text-muted-foreground">Catalogue prices stay in USD. Mobile-money checkout converts the USD price to the selected network currency using a recorded exchange quote.</p></div>
             <div className="flex flex-wrap gap-3">
               <Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Pay by card (USD)</Button>
@@ -449,24 +470,13 @@ function BillingPage() {
                     <p className="text-xs text-muted-foreground">
                       {Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
                     </p>
-                    <Button
-                      onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id, paymentMethod, ...(paymentMethod === "mobile_money" ? { mobileMoneyNetwork } : {}) })}
-                      disabled={
-                        !paymentMethod || checkout.isPending ||
-                        !customerReady ||
-                        (paymentMethod === "mobile_money" && !mobileMoneyNetwork) ||
-                        (subscription?.status === "active" &&
-                          Number(plan.price_minor) <= Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0))
-                      }
-                    >
-                      {requestedPlanId === plan.id
-                        ? "Continue with this package"
-                        : subscription?.status === "active"
-                          ? Number(plan.price_minor) > Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0)
-                            ? "Upgrade to this plan"
-                            : "Current plan or lower tier"
-                          : paymentMethod === "mobile_money" ? "Subscribe with mobile money" : paymentMethod === "card" ? "Subscribe with card" : "Choose payment method"}
-                    </Button>
+                    {subscription?.status === "active" && Number(plan.price_minor) <= Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0) ? (
+                      <p className="text-sm text-muted-foreground">Current plan or lower tier</p>
+                    ) : (
+                      <Button onClick={() => beginCheckout({ purpose: "subscription", planId: plan.id })} disabled={checkout.isPending}>
+                        {checkout.isPending ? "Preparing checkout…" : requestedPlanId === plan.id ? "Continue with this package" : subscription?.status === "active" ? "Upgrade to this plan" : paymentMethod === "mobile_money" ? "Subscribe with mobile money" : paymentMethod === "card" ? "Subscribe with card" : "Choose payment method"}
+                      </Button>
+                    )}
                   </article>
                 ))}
               </div>
@@ -504,8 +514,8 @@ function BillingPage() {
                       <Button
                         size="sm"
                         className="mt-2"
-                        onClick={() => checkout.mutate({ purpose: "ai_topup", packageId: pack.id, paymentMethod, ...(paymentMethod === "mobile_money" ? { mobileMoneyNetwork } : {}) })}
-                        disabled={!paymentMethod || checkout.isPending || !customerReady || (paymentMethod === "mobile_money" && !mobileMoneyNetwork)}
+                        onClick={() => beginCheckout({ purpose: "ai_topup", packageId: pack.id })}
+                        disabled={checkout.isPending}
                       >
                         {paymentMethod === "mobile_money" ? "Buy with mobile money" : paymentMethod === "card" ? "Buy with card" : "Choose payment method"}
                       </Button>
@@ -520,9 +530,9 @@ function BillingPage() {
             )}
           </section>
 
-          <section className="space-y-4 border-t border-border/70 pt-7">
+          <section id="billing-details" className="space-y-4 border-t border-border/70 pt-7">
             <div>
-              <h2 className="text-xl font-semibold">Cardholder details</h2>
+              <h2 className="text-xl font-semibold">Billing details</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Flutterwave uses these details to process your selected payment method. Card numbers and CVV are entered only on Flutterwave's hosted checkout; mobile-money payments are authorized on your phone.
               </p>
@@ -587,7 +597,7 @@ function BillingPage() {
             </div>
             {!customerReady && (
               <p className="text-xs text-muted-foreground">
-                Complete all billing details to enable checkout.
+                Complete these billing details before confirming payment.
               </p>
             )}
           </section>
