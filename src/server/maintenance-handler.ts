@@ -1,17 +1,17 @@
-import { getAdminClient } from "../../src/lib/supabase-admin.server";
-import { notifyKalizaUser } from "../../src/lib/notifications.server";
-import { requiredEnv, constantTimeEqual } from "../../src/lib/provider-http.server";
+import { getAdminClient } from "../lib/supabase-admin.server";
+import { notifyKalizaUser } from "../lib/notifications.server";
+import { requiredEnv, constantTimeEqual } from "../lib/provider-http.server";
 import {
   syncAllMetaCampaignInsights,
   applyCampaignOptimizationPolicies,
   enforceLowAdvertisingBalances,
-} from "../../src/lib/campaigns.functions";
-import { processPendingVideoJobs } from "../../src/lib/creatives.server";
-import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server";
-import { runCampaignMonitoringCycle } from "../../src/lib/campaign-monitoring.server";
-import { runProactiveBusinessCheckups } from "../../src/lib/proactive-business-checkup.server";
-import { checkAllProviderHealth } from "../../src/lib/provider-health.server";
-import { processZernioWebhookEvents, reconcileZernioPostBoosts } from "../../src/lib/zernio-webhooks.server";
+} from "../lib/campaigns.functions";
+import { processPendingVideoJobs } from "../lib/creatives.server";
+import { processPendingBusinessArtifacts } from "../lib/artifacts.server";
+import { runCampaignMonitoringCycle } from "../lib/campaign-monitoring.server";
+import { runProactiveBusinessCheckups } from "../lib/proactive-business-checkup.server";
+import { checkAllProviderHealth } from "../lib/provider-health.server";
+import { processZernioWebhookEvents, reconcileZernioPostBoosts } from "../lib/zernio-webhooks.server";
 
 export default async function maintenance(request: Request) {
   const supplied = request.headers.get("x-kaliza-worker-secret");
