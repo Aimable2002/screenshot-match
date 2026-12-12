@@ -175,7 +175,7 @@ function CampaignMonitoringPage() {
                     </div>
                   </div>}
                   {run.action_taken && <p className="text-sm font-medium text-emerald-700 dark:text-emerald-300">Action completed: {run.action_taken.replaceAll("_", " ")}</p>}
-                  {run.execution_error && <p className="rounded-lg bg-destructive/5 p-3 text-sm text-destructive">Needs reconciliation: {run.execution_error}</p>}
+                  {run.execution_error && <p className="rounded-lg bg-destructive/5 p-3 text-sm text-destructive">Needs reconciliation: {userFacingErrorMessage(run.execution_error, "The approved action needs reconciliation. Please contact support if this continues.")}</p>}
                 </div>
               </article>
             );
