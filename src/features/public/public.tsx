@@ -166,7 +166,7 @@ export function Pricing() {
                 {videoSpec && <p className="pricing-video-spec">Video commitment: {videoSpec}</p>}
 
                 <Button className="w-full pricing-choose-button" asChild>
-                  <Link to="/register">Get started <ArrowRight /></Link>
+                  <a href={`/register?plan=${encodeURIComponent(plan.id)}`}>Get started <ArrowRight /></a>
                 </Button>
 
                 <div className="pricing-includes">
