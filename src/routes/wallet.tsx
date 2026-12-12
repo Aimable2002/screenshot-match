@@ -538,7 +538,7 @@ function WalletPage() {
                     <CreditCard className="mr-2 h-4 w-4" />
                     {fund.isPending
                       ? "Preparing secure checkout…"
-                      : "{paymentMethod === "mobile_money" ? "Send mobile-money payment request" : paymentMethod === "card" ? "Continue to secure card checkout" : "Choose a payment method"}"}
+                      : paymentMethod === "mobile_money" ? "Send mobile-money payment request" : paymentMethod === "card" ? "Continue to secure card checkout" : "Choose a payment method"}
                   </Button>
                   <p className="text-xs leading-5 text-muted-foreground">
                     Card details are entered only on Flutterwave hosted checkout. Mobile-money requests are authorized on your phone. Funds are allocated only after server-side verification.
