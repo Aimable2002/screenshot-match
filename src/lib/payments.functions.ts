@@ -569,7 +569,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         });
         const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
         const { error: saveError } = await admin.from("payment_intents").update({
-          provider_charge_id: charge.chargeId, checkout_url: charge.checkoutUrl, provider_status: charge.status,
+          provider_charge_id: charge.chargeId, checkout_url: null, provider_status: charge.status,
           payment_instruction: instruction, status: "processing", provider_payload: charge.raw,
         }).eq("id", intent.id);
         if (saveError) throw new Error("Mobile-money charge started but could not be recorded. Contact support before retrying.");
