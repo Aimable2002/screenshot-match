@@ -492,11 +492,16 @@ export async function queueBusinessVideo(input: {
       "An administrator must select an OpenRouter video model from the live model catalogue before video generation can be used.",
     );
   const terms = await getProductionVideoTerms(admin, userId);
-  const duration = input.durationSeconds ?? Number(terms['video_duration_seconds'] ?? config.video_default_duration_seconds);
-  const resolution = String(terms['video_resolution'] ?? config.video_default_resolution);
-  const generateAudio = typeof terms['video_sound'] === 'boolean' ? terms['video_sound'] : config.video_generate_audio;
-  if (!videoSpecificationAllowed(terms, duration, resolution, generateAudio))
-    throw new Error("Video specifications must match your purchased package.");
+  if (terms["video_commitment_max"] != null && Number(terms["video_commitment_max"]) === 0) {
+    throw new Error("KALIZA_UPGRADE_REQUIRED:video_generation");
+  }
+  const entitlements = (terms["entitlements"] ?? {}) as Record<string, unknown>;
+  const duration = input.durationSeconds ?? Number(entitlements["video_duration_seconds"] ?? config.video_default_duration_seconds);
+  const resolution = String(entitlements["video_resolution"] ?? config.video_default_resolution);
+  const generateAudio = typeof entitlements["video_sound"] === "boolean" ? entitlements["video_sound"] : config.video_generate_audio;
+  if (!videoSpecificationAllowed(entitlements, duration, resolution, generateAudio)) {
+    throw new Error("KALIZA_UPGRADE_REQUIRED:video_specification");
+  }
   const aspectRatio = input.aspectRatio ?? String(config.video_default_aspect_ratio);
   const models = await fetchVideoModels();
   const model = models.find((item) => item["id"] === config.video_default_model);
