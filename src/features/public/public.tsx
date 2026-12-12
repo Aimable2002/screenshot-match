@@ -99,183 +99,152 @@ export function Pricing() {
     refetchInterval: 30_000,
   });
 
-  const money = (plan: NonNullable<typeof plans.data>[number]) =>
+  type Plan = NonNullable<typeof plans.data>[number];
+  const money = (plan: Plan) =>
     new Intl.NumberFormat(undefined, {
       style: "currency",
       currency: plan.currency,
       maximumFractionDigits: plan.currency_precision,
     }).format(Number(plan.price_minor) / Math.pow(10, plan.currency_precision));
 
-  const packageFeatures = (plan: NonNullable<typeof plans.data>[number]) =>
-    productionFeatures(plan).filter((feature) =>
-      !feature.includes("AI-generated images per month")
-      && !feature.includes("AI-generated videos per month")
-      && feature !== "No included video production"
-      && !/^\d+-second videos/.test(feature),
-    );
-
+  // Marketing copy belongs to the product UI. Only commercial figures are catalogue data.
+  const packageContent: Record<string, {
+    name: string;
+    eyebrow: string;
+    description: string;
+    audience: string;
+    features: string[];
+    featured?: boolean;
+  }> = {
+    campaign_starter_2026: {
+      name: "Campaign Starter",
+      eyebrow: "Your first step",
+      description: "Get your marketing moving with the essentials to prepare and publish your first campaign.",
+      audience: "For a focused first campaign",
+      features: ["Essential business research", "A clear campaign direction", "AI-assisted creative preparation", "Publishing to one connected platform", "Basic campaign monitoring"],
+    },
+    starter_2026: {
+      name: "Starter",
+      eyebrow: "Build consistency",
+      description: "Create a dependable marketing rhythm with regular content and practical campaign guidance.",
+      audience: "For growing businesses",
+      features: ["Deeper business and audience research", "A structured marketing strategy", "Consistent creative production", "Campaign publishing and monitoring", "Actionable performance recommendations"],
+    },
+    growth_2026: {
+      name: "Growth",
+      eyebrow: "Most popular",
+      description: "Move beyond consistency with video, creative experimentation and more active optimization.",
+      audience: "For businesses ready to scale",
+      features: ["Advanced market and audience research", "Creative variations for testing", "Video production with sound", "More frequent campaign monitoring", "Ongoing optimization recommendations"],
+      featured: true,
+    },
+    business_2026: {
+      name: "Business",
+      eyebrow: "More operating room",
+      description: "Run a fuller marketing operation with greater creative volume and more active campaign management.",
+      audience: "For established marketing needs",
+      features: ["Deeper marketing intelligence", "Higher-volume creative production", "More video for campaign variety", "Frequent monitoring and optimization", "Expanded operational capacity"],
+    },
+    business_plus_2026: {
+      name: "Business Plus",
+      eyebrow: "Maximum capacity",
+      description: "Give your marketing operation room to run at its highest included production and intelligence capacity.",
+      audience: "For ambitious, high-volume teams",
+      features: ["Extensive market and audience research", "High-volume creative experimentation", "Largest included video allowance", "More frequent campaign intelligence", "Highest included operating capacity"],
+    },
+  };
 
   return (
     <PublicLayout>
-      <main className="pricing-experience">
-        <section className="pricing-hero">
-          <div className="pricing-hero-inner">
-            <div className="pricing-hero-copy">
-              <p className="pricing-eyebrow"><span /> Kaliza marketing plans</p>
-              <h1>Build momentum.<br /><em>We’ll run the marketing.</em></h1>
-              <p className="pricing-hero-description">
-                Strategy, creative production and campaign intelligence in one managed marketing operation. Choose the level of output and support your business needs.
-              </p>
-              <div className="pricing-hero-actions">
-                <a className="pricing-hero-link" href="#packages">Explore packages <ArrowRight size={17} /></a>
-                <span>Simple monthly pricing · No annual lock-in</span>
-              </div>
-            </div>
-            <aside className="pricing-hero-aside" aria-label="What every Kaliza plan brings together">
-              <p className="pricing-aside-label">One connected marketing operation</p>
-              <div className="pricing-orbit">
-                <div className="pricing-orbit-center"><span>K</span><strong>Kaliza</strong><small>AI marketing partner</small></div>
-                <div className="pricing-orbit-item orbit-research"><span>01</span><strong>Research</strong></div>
-                <div className="pricing-orbit-item orbit-strategy"><span>02</span><strong>Strategy</strong></div>
-                <div className="pricing-orbit-item orbit-creative"><span>03</span><strong>Creative</strong></div>
-                <div className="pricing-orbit-item orbit-learning"><span>04</span><strong>Learning</strong></div>
-              </div>
-              <p className="pricing-aside-foot">A continuous cycle — not a collection of disconnected tools.</p>
-            </aside>
-          </div>
-          <div className="pricing-hero-bottom">
-            <span>01 / Find the right capacity</span>
-            <span>Research <i /> Strategy <i /> Production <i /> Optimization</span>
-          </div>
-        </section>
+      <section className="public-section pricing-page">
+        <div className="pricing-heading">
+          <p className="pricing-eyebrow">Kaliza marketing plans</p>
+          <h1>Choose the capacity to move your marketing forward.</h1>
+          <p className="section-intro">
+            Every plan brings strategy, creative production and campaign intelligence together. Choose the level of support that fits your next stage.
+          </p>
+        </div>
 
-        <section className="pricing-plans-section" id="packages">
-          <div className="pricing-section-heading">
-            <div>
-              <p className="pricing-section-kicker">Monthly packages</p>
-              <h2>Choose your level of momentum.</h2>
-              <p>Every step up increases the amount of work Kaliza can take on for your business.</p>
-            </div>
-            <div className="pricing-billing-note"><span className="pricing-live-dot" /> Live package catalogue</div>
-          </div>
-
-          {plans.isLoading && <p className="pricing-state" role="status">Loading available packages…</p>}
-          {plans.error && <p className="pricing-error" role="alert">{plans.error.message}</p>}
-          {!plans.isLoading && !plans.error && !plans.data?.length && (
-            <p className="pricing-state">No subscription packages are currently available. Please check back soon.</p>
-          )}
-
-          {!!plans.data?.length && (
-            <div className="pricing-plan-grid">
-              {plans.data.map((plan, index) => {
-                const features = packageFeatures(plan);
-                const imageRange = plan.image_commitment_max == null
-                  ? "Configured"
-                  : `${plan.image_commitment_min ?? 0}–${plan.image_commitment_max}`;
-                const videoCount = Number(plan.video_commitment_max ?? 0);
-                const videoSpec = videoCount > 0 && plan.entitlements?.["video_duration_seconds"]
-                  ? `${plan.entitlements["video_duration_seconds"]} sec · ${plan.entitlements["video_resolution"] ?? "HD"} · ${plan.entitlements["video_sound"] === true ? "sound" : "no sound"}`
-                  : null;
-                const featured = plan.code === "growth_2026";
-
-                return (
-                  <Card className={`pricing-plan-card ${featured ? "is-featured" : ""}`} key={plan.id}>
-                    <div className="pricing-card-topline">
-                      <span className="pricing-plan-index">0{index + 1}</span>
-                      {featured ? <Badge className="pricing-featured-badge">A strong place to start</Badge> : <span className="pricing-monthly-label">MONTHLY</span>}
-                    </div>
-                    <div className="pricing-plan-title">
-                      <h3>{plan.name}</h3>
-                      <p>{plan.description}</p>
-                    </div>
-                    <div className="pricing-plan-price">
-                      <strong>{money(plan)}</strong><span>/ month</span>
-                    </div>
-                    <div className="pricing-output">
-                      <div className="pricing-output-item">
-                        <span className="pricing-output-icon"><ImageIcon size={16} /></span>
-                        <div><strong>{imageRange}</strong><small>images / month</small></div>
-                      </div>
-                      <div className="pricing-output-item">
-                        <span className="pricing-output-icon"><Film size={16} /></span>
-                        <div><strong>{videoCount > 0 ? videoCount : "—"}</strong><small>{videoCount > 0 ? "videos / month" : "no included video"}</small></div>
-                      </div>
-                    </div>
-                    {videoSpec && <p className="pricing-video-detail">Video format: {videoSpec}</p>}
-                    <a className={`pricing-plan-cta ${featured ? "primary" : ""}`} href={`/register?plan=${encodeURIComponent(plan.id)}`}>
-                      Choose {plan.name} <ArrowRight size={16} />
-                    </a>
-                    <div className="pricing-card-includes">
-                      <p>WHAT’S INCLUDED</p>
-                      <ul>
-                        {features.slice(0, 3).map((feature) => (
-                          <li key={feature}><Check size={15} /><span>{feature}</span></li>
-                        ))}
-                      </ul>
-                    </div>
-                  </Card>
-                );
-              })}
-            </div>
-          )}
-
-          <div className="pricing-budget-note">
-            <span className="pricing-budget-icon"><CircleAlert size={18} /></span>
-            <p><strong>Advertising budget is separate from your package.</strong> Your monthly price covers Kaliza’s service and the production commitment shown above. Any money allocated to Meta advertising is funded separately.</p>
-          </div>
-        </section>
-
-        {!!plans.data?.length && (
-          <section className="pricing-compare-section">
-            <div className="pricing-compare-heading">
-              <div><p className="pricing-section-kicker">Side-by-side</p><h2>See what changes as you scale.</h2></div>
-              <p>Compare the production commitments and operating capabilities included in each package.</p>
-            </div>
-            <div className="pricing-table-scroll" role="region" aria-label="Package comparison" tabIndex={0}>
-              <table className="pricing-comparison-table">
-                <thead>
-                  <tr><th scope="col">PACKAGE DETAILS</th>
-                    {plans.data.map((plan) => <th scope="col" key={plan.id}><span>{plan.name}</span><strong>{money(plan)}</strong></th>)}
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Creative production</th></tr>
-                  <tr><th scope="row">AI images / month</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{plan.image_commitment_max == null ? "—" : `${plan.image_commitment_min ?? 0}–${plan.image_commitment_max}`}</td>)}
-                  </tr>
-                  <tr><th scope="row">AI videos / month</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) || "—"}</td>)}
-                  </tr>
-                  <tr><th scope="row">Video format</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 && plan.entitlements?.["video_duration_seconds"] ? `${plan.entitlements["video_duration_seconds"]}s · ${plan.entitlements["video_resolution"] ?? "HD"} · sound` : "—"}</td>)}
-                  </tr>
-                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing operation</th></tr>
-                  <tr><th scope="row">AI operating capacity</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{String(plan.entitlements?.["ai_operating_capacity"] ?? "—")}</td>)}
-                  </tr>
-                  <tr><th scope="row">Connected social accounts</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["connected_account_allowance"] == null ? "Not specified" : String(plan.entitlements["connected_account_allowance"])}</td>)}
-                  </tr>
-                  <tr className="pricing-capabilities-row"><th scope="row">Included capabilities</th>
-                    {plans.data.map((plan) => {
-                      const capabilities = Array.isArray(plan.entitlements?.["features"])
-                        ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string")
-                        : [];
-                      return <td key={plan.id}><ul>{capabilities.map((feature) => <li key={feature}>{feature}</li>)}</ul></td>;
-                    })}
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-            <p className="pricing-compare-footnote">Package details are loaded from Kaliza’s active plan catalogue. Availability and entitlements are subject to the package selected at checkout.</p>
-          </section>
+        {plans.isLoading && <p className="response-meta" role="status">Loading available packages…</p>}
+        {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
+        {!plans.isLoading && !plans.error && !plans.data?.length && (
+          <p className="response-meta">No subscription packages are currently available. Please check back soon.</p>
         )}
 
-        <section className="pricing-bottom-cta">
-          <div><p className="pricing-section-kicker">Ready when you are</p><h2>Put your marketing in motion.</h2><p>Start with the capacity that makes sense today. Move up as your operation grows.</p></div>
-          <a href="/register">Create your Kaliza account <ArrowRight size={17} /></a>
-        </section>
-      </main>
+        {!!plans.data?.length && (
+          <div className="pricing-packages">
+            {plans.data.map((plan) => {
+              const content = packageContent[plan.code] ?? {
+                name: "Kaliza package",
+                eyebrow: "Monthly plan",
+                description: "A tailored level of AI-powered marketing support for your business.",
+                audience: "For your next stage",
+                features: ["Business research and strategy", "AI-assisted creative production", "Campaign publishing", "Performance monitoring"],
+              };
+              const images = plan.image_commitment_max == null
+                ? null
+                : { min: plan.image_commitment_min ?? 0, max: plan.image_commitment_max };
+              const videos = Number(plan.video_commitment_max ?? 0);
+              const videoDuration = plan.entitlements?.["video_duration_seconds"];
+              const videoResolution = plan.entitlements?.["video_resolution"];
+
+              return (
+                <article className={`pricing-card pricing-tier-card ${content.featured ? "is-featured" : ""}`} key={plan.id}>
+                  <header className="pricing-tier-header">
+                    <div>
+                      <p className="pricing-tier-eyebrow">{content.eyebrow}</p>
+                      <h2>{content.name}</h2>
+                    </div>
+                    {content.featured && <span className="pricing-popular">Popular</span>}
+                  </header>
+
+                  <p className="pricing-tier-description">{content.description}</p>
+                  <p className="pricing-audience">{content.audience}</p>
+
+                  <div className="pricing-tier-price">
+                    <strong>{money(plan)}</strong>
+                    <span>/ month</span>
+                  </div>
+
+                  <div className="pricing-allowances" aria-label="Monthly creative production">
+                    <div className="pricing-allowance">
+                      <span className="pricing-allowance-label">Images</span>
+                      <strong>{images ? `${images.min}–${images.max}` : "—"}</strong>
+                      <small>per month</small>
+                    </div>
+                    <div className="pricing-allowance">
+                      <span className="pricing-allowance-label">Videos</span>
+                      <strong>{videos || "—"}</strong>
+                      <small>{videos ? "per month" : "not included"}</small>
+                    </div>
+                  </div>
+                  {videos > 0 && videoDuration && (
+                    <p className="pricing-video-note">{String(videoDuration)} sec · {String(videoResolution ?? "HD")} · with sound</p>
+                  )}
+
+                  <a className="pricing-tier-cta" href={`/register?plan=${encodeURIComponent(plan.id)}`}>
+                    Choose {content.name}<ArrowRight size={16} />
+                  </a>
+
+                  <div className="pricing-tier-includes">
+                    <p>Included in this plan</p>
+                    <ul>
+                      {content.features.map((feature) => (
+                        <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>
+                      ))}
+                    </ul>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="pricing-separation-note">
+          <CircleAlert size={17} aria-hidden="true" />
+          <p><strong>Advertising budget is separate.</strong> Your plan covers Kaliza’s service and included production. Any money allocated to Meta advertising is funded separately.</p>
+        </div>
+      </section>
     </PublicLayout>
   );
 }
