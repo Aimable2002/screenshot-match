@@ -179,7 +179,7 @@ export function ProductionWorkspace() {
     },
     onSuccess: async (result, taskId) => {
       if (!result.ok) {
-        setNotice(result.message);
+        setNotice(userFacingErrorMessage(result.message, "The task could not be completed. Please try again."));
         return;
       }
       setNotice("");
@@ -266,7 +266,7 @@ export function ProductionWorkspace() {
           };
           setMessages((current) => [
             ...current,
-            { role: "assistant", content: result.message + "\n\n<!--KALIZA_ACTION_CARD:" + JSON.stringify(card) + "-->" },
+            { role: "assistant", content: userFacingErrorMessage(result.message, "Your AI credits are insufficient to continue.") + "\n\n<!--KALIZA_ACTION_CARD:" + JSON.stringify(card) + "-->" },
           ]);
           setNotice("");
         } else {
