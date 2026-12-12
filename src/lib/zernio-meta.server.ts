@@ -203,13 +203,24 @@ export async function runMetaTool(
         const dateRange = nested(query, "dateRange");
         const to = new Date();
         const from = new Date(to.getTime() - 29 * 24 * 60 * 60 * 1000);
+        const campaignsResult = await api.ads.listAdAccountCampaigns({
+          path: { adAccountId: accountId },
+          query: { limit: 100 },
+        });
+        const campaignIds = (campaignsResult.data ?? [])
+          .map((item) => item.campaignId)
+          .filter((value): value is string => typeof value === "string")
+          .slice(0, 100);
+        if (!campaignIds.length) return { rows: [], after: null, datePreset: dateRange["preset"] ?? null };
         const result = await api.metrics.getCampaignMetrics({
           query: {
+            campaignId: campaignIds.join(","),
             fromDate: from.toISOString().slice(0, 10),
             toDate: to.toISOString().slice(0, 10),
             metrics: "spend,impressions,reach,clicks,frequency",
             granularity: "day",
             limit: Math.max(1, Math.min(100, Number(input["limit"] ?? 100))),
+            ...(valueString(input, "after") ? { cursor: valueString(input, "after") } : {}),
           },
         });
         return { rows: mapMetricsRows(result.data), after: result.pagination?.nextCursor ?? null, datePreset: dateRange["preset"] ?? null };
