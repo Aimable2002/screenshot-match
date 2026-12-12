@@ -39,7 +39,9 @@ export const reviewBusinessKnowledge = createServerFn({ method: "POST" })
       p_new_status: data.status,
       p_note: data.note ?? null,
     });
-    if (reviewError)
-      throw new Error(reviewError.message || "Business knowledge review could not be saved.");
+    if (reviewError) {
+      console.error("Business knowledge review failed", reviewError);
+      throw new Error("Business knowledge review could not be saved. Please try again.");
+    }
     return { ok: true as const, status: data.status };
   });
