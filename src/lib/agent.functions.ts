@@ -16,6 +16,11 @@ import {
   listZernioPostMetrics,
   listZernioAccountMetrics,
   listZernioInboxMetrics,
+  sendZernioWhatsAppTemplateMessage,
+  sendZernioSms,
+  sendZernioMms,
+  startZernioPhoneCall,
+  startZernioWhatsAppCall,
 } from "./zernio.server";
 import {
   executeMetaTrafficCampaign,
@@ -209,6 +214,22 @@ const externalResearchSchema = z.object({
   sourcePreference: z.enum(["balanced", "official_sources", "community_sources"]).default("balanced"),
 });
 const resumeSchema = z.object({ campaignId: z.string().uuid() });
+
+const zernioCommunicationSchema = z.object({
+  action: z.enum(["send_whatsapp_template","send_sms","send_mms","start_phone_call","start_whatsapp_call"]),
+  accountId: z.string().min(8).optional(),
+  to: z.string().regex(/^\\+[1-9]\\d{7,14}$/).optional(),
+  templateName: z.string().min(1).max(200).optional(),
+  templateLanguage: z.string().min(2).max(20).optional(),
+  templateParams: z.array(z.string().max(1000)).max(50).optional(),
+  message: z.string().trim().min(1).max(1500).optional(),
+  attachmentUrl: z.string().url().refine((value) => value.startsWith("https://")).optional(),
+  fromNumber: z.string().regex(/^\\+[1-9]\\d{7,14}$/).optional(),
+  forwardTo: z.string().max(500).optional(),
+  greeting: z.string().max(1000).optional(),
+  ownerApproved: z.boolean().optional(),
+  recipientConsented: z.boolean().optional(),
+}).strict();
 const imageSchema = z.object({
   prompt: z.string().min(10).max(4000),
   aspectRatio: z
@@ -564,6 +585,34 @@ const agentTools = [
       }
     }
   },
+
+  {
+    type: "function",
+    function: {
+      name: "manage_zernio_communications",
+      description: "Use Zernio for business WhatsApp templates, SMS, MMS and outbound calls. Actions: send_whatsapp_template requires accountId, to, approved templateName/templateLanguage and optional templateParams; send_sms requires to and message; send_mms requires accountId, to, attachmentUrl and optional message; start_phone_call requires to and optional business-owned fromNumber/forwardTo/greeting; start_whatsapp_call requires a connected WhatsApp accountId and to. Every outbound communication requires ownerApproved=true AND recipientConsented=true. Only set these true when the owner explicitly approves the exact action and the recipient's opt-in is documented; otherwise ask first. Do not use the WhatsApp sandbox for customer messages.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["send_whatsapp_template","send_sms","send_mms","start_phone_call","start_whatsapp_call"] },
+          accountId: { type: "string" },
+          to: { type: "string", description: "Recipient phone number in E.164 format." },
+          templateName: { type: "string" },
+          templateLanguage: { type: "string" },
+          templateParams: { type: "array", items: { type: "string" } },
+          message: { type: "string", maxLength: 1500 },
+          attachmentUrl: { type: "string", format: "uri" },
+          fromNumber: { type: "string" },
+          forwardTo: { type: "string" },
+          greeting: { type: "string" },
+          ownerApproved: { type: "boolean" },
+          recipientConsented: { type: "boolean" }
+        },
+        required: ["action"],
+        additionalProperties: false
+      }
+    }
+  },
 ];
 
 async function getUser(token: string) {
@@ -856,6 +905,52 @@ async function executeAgentTool(input: {
         : await listZernioInboxMetrics(metricsInput) as unknown as Record<string, unknown>;
     }
     throw new Error("Unsupported Zernio social action.");
+  }
+
+
+  if (name === "manage_zernio_communications") {
+    const parsed = zernioCommunicationSchema.parse(args);
+    if (!parsed.ownerApproved || !parsed.recipientConsented)
+      throw new Error("Both explicit owner approval and documented recipient opt-in are required before sending a message or placing a call.");
+    if (!parsed.to) throw new Error("A recipient phone number in E.164 format is required.");
+    if (parsed.action === "send_whatsapp_template") {
+      if (!parsed.accountId || !parsed.templateName || !parsed.templateLanguage)
+        throw new Error("Choose a connected WhatsApp account and provide an approved template name and language.");
+      return await sendZernioWhatsAppTemplateMessage({
+        businessId, accountId: parsed.accountId, to: parsed.to,
+        templateName: parsed.templateName, templateLanguage: parsed.templateLanguage,
+        templateParams: parsed.templateParams, approved: true, recipientConsented: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "send_sms") {
+      if (!parsed.message) throw new Error("An SMS message is required.");
+      return await sendZernioSms({ businessId, to: parsed.to, message: parsed.message }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "send_mms") {
+      if (!parsed.accountId || !parsed.attachmentUrl) throw new Error("Choose a business-owned SMS/MMS sender and provide a public HTTPS attachment URL.");
+      return await sendZernioMms({
+        businessId, accountId: parsed.accountId, to: parsed.to, message: parsed.message,
+        attachmentUrl: parsed.attachmentUrl, approved: true, recipientConsented: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "start_phone_call") {
+      return await startZernioPhoneCall({
+        businessId, to: parsed.to,
+        ...(parsed.fromNumber ? { fromNumber: parsed.fromNumber } : {}),
+        ...(parsed.forwardTo ? { forwardTo: parsed.forwardTo } : {}),
+        ...(parsed.greeting ? { greeting: parsed.greeting } : {}),
+        approved: true, recipientConsented: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "start_whatsapp_call") {
+      if (!parsed.accountId) throw new Error("Choose a connected WhatsApp account.");
+      return await startZernioWhatsAppCall({
+        businessId, accountId: parsed.accountId, to: parsed.to,
+        ...(parsed.forwardTo ? { forwardTo: parsed.forwardTo } : {}),
+        approved: true, recipientConsented: true,
+      }) as unknown as Record<string, unknown>;
+    }
+    throw new Error("Unsupported Zernio communications action.");
   }
 
   if (name === "research_external_market") {
