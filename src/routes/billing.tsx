@@ -48,6 +48,7 @@ function BillingPage() {
   const [postalCode, setPostalCode] = useState("");
   const [state, setState] = useState("Kigali");
   const [paymentMethod, setPaymentMethod] = useState<"card" | "mobile_money" | null>(null);
+  const [selectedPurchase, setSelectedPurchase] = useState<{ purpose: "subscription" | "ai_topup"; planId?: string; packageId?: string; name: string; price: string } | null>(null);
   const [mobileMoneyNetwork, setMobileMoneyNetwork] = useState("");
   const [pendingMobilePaymentId, setPendingMobilePaymentId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -419,29 +420,12 @@ function BillingPage() {
             )}
           </section>
 
-          <section id="payment-method" className="space-y-4 border-t border-border/70 pt-7">
-            <div><h2 className="text-xl font-semibold">Payment method</h2><p className="mt-1 text-sm text-muted-foreground">Catalogue prices stay in USD. Mobile-money checkout converts the USD price to the selected network currency using a recorded exchange quote.</p></div>
-            <div className="flex flex-wrap gap-3">
-              <Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Pay by card (USD)</Button>
-              <Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button>
-            </div>
-            {paymentMethod === "mobile_money" && <div className="max-w-md space-y-2">
-              <Label htmlFor="mobile-network">Mobile-money network</Label>
-              <select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}>
-                <option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>
-                {(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}
-              </select>
-              {mobileNetworks.isError && <p className="text-xs text-destructive">Networks could not be loaded for this country. Check the country code and retry.</p>}
-              {!mobileNetworks.isLoading && !mobileNetworks.isError && mobileNetworks.data?.networks.length === 0 && <p className="text-xs text-muted-foreground">Flutterwave returned no mobile-money networks for this country.</p>}
-            </div>}
-            {pendingMobilePaymentId && <div className="rounded-lg border p-3 space-y-2"><p className="text-sm">Payment request sent. Complete authorization on your phone, then check the payment status.</p><Button type="button" variant="outline" onClick={() => verify.mutate({ paymentId: pendingMobilePaymentId })} disabled={verify.isPending}>Check mobile-money payment</Button></div>}
-          </section>
-
+          {!selectedPurchase && (
           <section id="subscription-plans" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Subscription plans</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Choose your preferred payment method above. You will renew each billing period manually; credits are added only after payment verification.
+                Choose a package to continue to secure checkout. Payment details are collected in the next step.
               </p>
             </div>
             {requestedPlanId && billing.data?.plans.some((plan) => plan.id === requestedPlanId) && (
@@ -473,8 +457,8 @@ function BillingPage() {
                     {subscription?.status === "active" && Number(plan.price_minor) <= Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0) ? (
                       <p className="text-sm text-muted-foreground">Current plan or lower tier</p>
                     ) : (
-                      <Button onClick={() => beginCheckout({ purpose: "subscription", planId: plan.id })} disabled={checkout.isPending}>
-                        {checkout.isPending ? "Preparing checkout…" : requestedPlanId === plan.id ? "Continue with this package" : subscription?.status === "active" ? "Upgrade to this plan" : paymentMethod === "mobile_money" ? "Subscribe with mobile money" : paymentMethod === "card" ? "Subscribe with card" : "Choose payment method"}
+                      <Button onClick={() => { setSelectedPurchase({ purpose: "subscription", planId: plan.id, name: plan.name, price: formatMoney(plan.price_minor, plan.currency, plan.currency_precision) }); setPaymentMethod(null); setMobileMoneyNetwork(""); setNotice(null); setErrorText(null); }}>
+                        Choose package
                       </Button>
                     )}
                   </article>
@@ -487,6 +471,8 @@ function BillingPage() {
             )}
           </section>
 
+          )}
+          {!selectedPurchase && (
           <section id="ai-topups" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Buy more AI credits</h2>
@@ -514,10 +500,9 @@ function BillingPage() {
                       <Button
                         size="sm"
                         className="mt-2"
-                        onClick={() => beginCheckout({ purpose: "ai_topup", packageId: pack.id })}
-                        disabled={checkout.isPending}
+                        onClick={() => { setSelectedPurchase({ purpose: "ai_topup", packageId: pack.id, name: pack.name, price: formatMoney(pack.price_minor, pack.currency) }); setPaymentMethod(null); setMobileMoneyNetwork(""); setNotice(null); setErrorText(null); }}
                       >
-                        {paymentMethod === "mobile_money" ? "Buy with mobile money" : paymentMethod === "card" ? "Buy with card" : "Choose payment method"}
+                        Choose package
                       </Button>
                     </div>
                   </article>
@@ -530,6 +515,18 @@ function BillingPage() {
             )}
           </section>
 
+          )}
+          {selectedPurchase && (
+            <section className="space-y-6 border-t border-border/70 pt-7">
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><h2 className="text-xl font-semibold">Checkout</h2><p className="mt-1 text-sm text-muted-foreground">Package: <strong>{selectedPurchase.name}</strong> · {selectedPurchase.price}</p></div>
+                <Button type="button" variant="outline" onClick={() => { setSelectedPurchase(null); setPaymentMethod(null); setMobileMoneyNetwork(""); setNotice(null); setErrorText(null); }}>Back to packages</Button>
+              </div>
+              <section id="payment-method" className="space-y-3">
+                <h3 className="font-semibold">1. Choose how you want to pay</h3>
+                <div className="flex flex-wrap gap-3"><Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Bank card</Button><Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button></div>
+                {paymentMethod === "mobile_money" && <div className="max-w-md space-y-2"><Label htmlFor="mobile-network">Mobile-money network</Label><select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}><option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>{(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}</select>{mobileNetworks.isError && <p className="text-xs text-destructive">Mobile-money networks could not be loaded. Retry before proceeding.</p>}</div>}
+              </section>
           <section id="billing-details" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Billing details</h2>
@@ -602,6 +599,10 @@ function BillingPage() {
             )}
           </section>
 
+
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4"><p className="text-sm text-muted-foreground">Your payment will be processed securely by Flutterwave.</p><Button onClick={() => beginCheckout({ purpose: selectedPurchase.purpose, ...(selectedPurchase.planId ? { planId: selectedPurchase.planId } : {}), ...(selectedPurchase.packageId ? { packageId: selectedPurchase.packageId } : {}) })} disabled={checkout.isPending || !paymentMethod || (paymentMethod === "mobile_money" && !mobileMoneyNetwork) || !customerReady}>{checkout.isPending ? "Preparing payment…" : "Proceed"}</Button></div>
+            </section>
+          )}
           <section className="space-y-4 border-t border-border/70 pt-7">
             <div className="flex items-center justify-between gap-3">
               <div>
