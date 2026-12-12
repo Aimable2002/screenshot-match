@@ -1,0 +1,100 @@
+-- Zernio API v2: per-business profiles, connected accounts and durable webhook ingestion.
+create table if not exists public.zernio_profiles (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null unique references public.businesses(id) on delete cascade,
+  provider_profile_id text not null unique,
+  external_id text not null unique,
+  profile_name text not null,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.zernio_connections (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  zernio_profile_id uuid not null references public.zernio_profiles(id) on delete cascade,
+  provider_connection_id text not null unique,
+  platform text not null,
+  status text not null default 'pending',
+  auth_url text,
+  account_ids text[] not null default '{}',
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.zernio_accounts (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  provider_profile_id text not null,
+  provider_account_id text not null unique,
+  platform text not null,
+  username text,
+  display_name text,
+  status text not null default 'connected',
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.zernio_conversations (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  provider_conversation_id text not null unique,
+  provider_account_id text,
+  platform text not null,
+  participant_name text,
+  last_message text,
+  last_message_at timestamptz,
+  status text not null default 'active',
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+
+create table if not exists public.zernio_webhook_events (
+  id uuid primary key default gen_random_uuid(),
+  provider_event_id text not null unique,
+  event_type text not null,
+  business_id uuid references public.businesses(id) on delete set null,
+  payload jsonb not null,
+  processing_status text not null default 'received'
+    check (processing_status in ('received','processing','processed','failed')),
+  received_at timestamptz not null default now(),
+  processed_at timestamptz,
+  error_message text
+);
+
+create index if not exists zernio_connections_business_idx on public.zernio_connections(business_id, status);
+create index if not exists zernio_accounts_business_idx on public.zernio_accounts(business_id, platform);
+create index if not exists zernio_conversations_business_idx on public.zernio_conversations(business_id, last_message_at desc);
+create index if not exists zernio_webhook_events_status_idx on public.zernio_webhook_events(processing_status, received_at);
+
+alter table public.zernio_profiles enable row level security;
+alter table public.zernio_connections enable row level security;
+alter table public.zernio_accounts enable row level security;
+alter table public.zernio_conversations enable row level security;
+alter table public.zernio_webhook_events enable row level security;
+
+create policy "business owners read zernio profiles" on public.zernio_profiles
+  for select to authenticated using (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = auth.uid())
+    or public.has_role(auth.uid(), 'admin')
+  );
+create policy "business owners read zernio connections" on public.zernio_connections
+  for select to authenticated using (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = auth.uid())
+    or public.has_role(auth.uid(), 'admin')
+  );
+create policy "business owners read zernio accounts" on public.zernio_accounts
+  for select to authenticated using (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = auth.uid())
+    or public.has_role(auth.uid(), 'admin')
+  );
+create policy "business owners read zernio conversations" on public.zernio_conversations
+  for select to authenticated using (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = auth.uid())
+    or public.has_role(auth.uid(), 'admin')
+  );
+
+grant select on public.zernio_profiles, public.zernio_connections, public.zernio_accounts, public.zernio_conversations to authenticated;
+grant all on public.zernio_profiles, public.zernio_connections, public.zernio_accounts, public.zernio_conversations, public.zernio_webhook_events to service_role;
