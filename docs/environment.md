@@ -32,7 +32,7 @@ Zernio:
 - `ZERNIO_API_KEY` — one Kaliza workspace API key. The official `@zernio/node` SDK reads it directly from the environment; never expose it through a `VITE_*` variable.
 - Zernio creates a per-webhook Standard Webhooks signing secret. Kaliza retrieves it through the SDK, encrypts it with a key derived from `KALIZA_WORKER_SECRET`, and verifies signed deliveries on `/api/webhooks/zernio`.
 
-Zernio API v2 uses one profile per Kaliza business, with Kaliza's business ID as the profile `externalId`. Customer social accounts are connected inside that profile through the hosted authorization URL. Do not ask customers to create Zernio accounts or expose the workspace API key. Account connection still requires the relevant platform owner to authorize access.
+Zernio API v2 uses one profile per Kaliza business. Kaliza stores the business-to-provider-profile mapping in its own database; the v2 profile-create request accepts the profile name, not a customer-supplied external ID. Customer social accounts are connected inside that profile through the hosted authorization URL, and webhooks are routed using the provider profile ID. Do not ask customers to create Zernio accounts or expose the workspace API key. Account connection still requires the relevant platform owner to authorize access.
 
 Flutterwave:
 - `FLUTTERWAVE_CLIENT_ID`
