@@ -369,6 +369,7 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
       if (needsAttention) attention++;
       else ready++;
     } catch (error) {
+      console.error("Business artifact processing failed", { artifactId: artifact.id, error });
       const message = error instanceof Error ? error.message : "Artifact processing failed.";
       let releaseFailed = false;
       if (reservationId && !providerUsed && !providerOutcomeUnknown && !reservationSettled) {
