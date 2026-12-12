@@ -97,6 +97,7 @@ type Config = {
   zernio_system_meta_ad_account_id: string | null;
   zernio_system_facebook_page_id: string | null;
   notifications_enabled: boolean;
+  creator_campaigns_enabled: boolean;
   intelligence_enabled: boolean;
   intelligence_min_businesses: number;
   intelligence_min_campaign_days: number;
@@ -517,6 +518,7 @@ function AdminPage() {
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
+  const [creatorCampaignsEnabled, setCreatorCampaignsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
   const [intelligenceMinDays, setIntelligenceMinDays] = useState("7");
@@ -572,6 +574,7 @@ function AdminPage() {
     setPaymentsEnabled(c.payments_enabled);
     setMetaEnabled(c.meta_execution_enabled);
     setNotificationsEnabled(c.notifications_enabled);
+    setCreatorCampaignsEnabled(c.creator_campaigns_enabled);
     setIntelligenceEnabled(c.intelligence_enabled);
     setIntelligenceMinBusinesses(String(c.intelligence_min_businesses));
     setIntelligenceMinDays(String(c.intelligence_min_campaign_days));
@@ -825,6 +828,7 @@ function AdminPage() {
           zernio_system_meta_ad_account_id: c.zernio_system_meta_ad_account_id ?? null,
           zernio_system_facebook_page_id: c.zernio_system_facebook_page_id ?? null,
           notifications_enabled: notificationsEnabled,
+          creator_campaigns_enabled: creatorCampaignsEnabled,
           intelligence_enabled: intelligenceEnabled,
           intelligence_min_businesses: intelligenceBusinesses,
           intelligence_min_campaign_days: intelligenceDays,
@@ -1545,6 +1549,7 @@ function AdminPage() {
                 ["agent", "Kaliza AI agent", agentEnabled, setAgentEnabled],
                 ["payments", "Flutterwave payments", paymentsEnabled, setPaymentsEnabled],
                 ["meta", "Meta campaign execution", metaEnabled, setMetaEnabled],
+                ["creator-campaigns", "Creator campaigns", creatorCampaignsEnabled, setCreatorCampaignsEnabled],
                 ["intelligence", "Shared business intelligence", intelligenceEnabled, setIntelligenceEnabled],
                 [
                   "notifications",
