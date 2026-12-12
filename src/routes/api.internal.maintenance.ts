@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import maintenance from "../../netlify/functions/kaliza-maintenance.mts";
+import maintenance from "../server/maintenance-handler";
 
 export const Route = createFileRoute("/api/internal/maintenance")({
   server: {
