@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
@@ -243,7 +244,7 @@ function AdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-operations"] });
     },
     onError: (error) => {
-      setErrorText(error instanceof Error ? error.message : "User role update failed.");
+      setErrorText(userFacingErrorMessage(error, "User role update failed."));
     },
   });
 
@@ -286,13 +287,13 @@ function AdminPage() {
         setErrorText(null);
       } else {
         setNotice(null);
-        setErrorText(result.message);
+        setErrorText(userFacingErrorMessage(result.message, "The operation could not be completed. Please try again."));
       }
       await qc.invalidateQueries({ queryKey: ["admin-operations"] });
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Meta campaign reconciliation failed.");
+      setErrorText(userFacingErrorMessage(error, "Meta campaign reconciliation failed."));
     },
   });
 
@@ -310,14 +311,14 @@ function AdminPage() {
         setErrorText(null);
       } else {
         setNotice(null);
-        setErrorText(result.message);
+        setErrorText(userFacingErrorMessage(result.message, "The operation could not be completed. Please try again."));
       }
       await qc.invalidateQueries({ queryKey: ["admin-operations"] });
       await qc.invalidateQueries({ queryKey: ["admin-overview"] });
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Payment reconciliation failed.");
+      setErrorText(userFacingErrorMessage(error, "Payment reconciliation failed."));
     },
   });
 
@@ -346,7 +347,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Withdrawal action failed.");
+      setErrorText(userFacingErrorMessage(error, "Withdrawal action failed."));
     },
   });
 
@@ -402,7 +403,7 @@ function AdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Subscription plan creation failed."),
+      setErrorText(userFacingErrorMessage(error, "Subscription plan creation failed.")),
   });
 
   const updatePlanIntelligence = useMutation({
@@ -418,7 +419,7 @@ function AdminPage() {
       setNotice("Subscription plan intelligence entitlement updated.");
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Plan entitlement update failed."),
+      setErrorText(userFacingErrorMessage(error, "Plan entitlement update failed.")),
   });
 
   const createPackage = useMutation({
@@ -450,7 +451,7 @@ function AdminPage() {
       await qc.invalidateQueries({ queryKey: ["admin-billing-items"] });
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Credit package creation failed."),
+      setErrorText(userFacingErrorMessage(error, "Credit package creation failed.")),
   });
 
   const toggleBillingItem = useMutation({
@@ -463,7 +464,7 @@ function AdminPage() {
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["admin-billing-items"] }),
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Billing item update failed."),
+      setErrorText(userFacingErrorMessage(error, "Billing item update failed.")),
   });
 
   const [feePercent, setFeePercent] = useState("2");
@@ -586,7 +587,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Intelligence refresh failed.");
+      setErrorText(userFacingErrorMessage(error, "Intelligence refresh failed."));
     },
   });
 
@@ -604,7 +605,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Could not provision the Zernio system profile.");
+      setErrorText(userFacingErrorMessage(error, "Could not provision the Zernio system profile."));
     },
   });
 
@@ -618,7 +619,7 @@ function AdminPage() {
       if (result.authUrl) window.location.assign(result.authUrl);
       else setNotice("Facebook is already connected to the Kaliza system profile.");
     },
-    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not start Facebook connection."); },
+    onError: (error) => { setNotice(null); setErrorText(userFacingErrorMessage(error, "Could not start Facebook connection.")); },
   });
 
   const finishZernioFacebook = useMutation({
@@ -633,7 +634,7 @@ function AdminPage() {
       setNotice(`Facebook connected. ${result.pages.length} Page(s) available.`);
       setErrorText(null);
     },
-    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Facebook connection is not complete."); },
+    onError: (error) => { setNotice(null); setErrorText(userFacingErrorMessage(error, "Facebook connection is not complete.")); },
   });
 
   const connectZernioAds = useMutation({
@@ -648,7 +649,7 @@ function AdminPage() {
       setNotice(`Meta Ads connected. ${result.adAccounts.length} ad account(s) available.`);
       setErrorText(null);
     },
-    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not connect Meta Ads."); },
+    onError: (error) => { setNotice(null); setErrorText(userFacingErrorMessage(error, "Could not connect Meta Ads.")); },
   });
 
   const refreshZernioSystemAccounts = useMutation({
@@ -664,7 +665,7 @@ function AdminPage() {
       setNotice("Connected Zernio account identifiers refreshed.");
       setErrorText(null);
     },
-    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not refresh Zernio accounts."); },
+    onError: (error) => { setNotice(null); setErrorText(userFacingErrorMessage(error, "Could not refresh Zernio accounts.")); },
   });
 
   const registerZernioWebhook = useMutation({
@@ -679,7 +680,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Could not register the Zernio webhook.");
+      setErrorText(userFacingErrorMessage(error, "Could not register the Zernio webhook."));
     },
   });
 
@@ -691,11 +692,11 @@ function AdminPage() {
     },
     onSuccess: (result) => {
       setNotice(`Zernio Meta configuration test: ${result.status}.`);
-      setErrorText(result.status === "healthy" ? null : result.stages.filter((stage) => stage.status === "failed").map((stage) => stage.name + ": " + stage.error).join("; "));
+      setErrorText(result.status === "healthy" ? null : result.stages.filter((stage) => stage.status === "failed").map((stage) => stage.name + ": " + userFacingErrorMessage(stage.error, "The connected service could not be checked.")).join("; "));
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Zernio configuration test failed.");
+      setErrorText(userFacingErrorMessage(error, "Zernio configuration test failed."));
     },
   });
 
@@ -943,7 +944,7 @@ function AdminPage() {
     },
     onError: (error) => {
       setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Save failed.");
+      setErrorText(userFacingErrorMessage(error, "Save failed."));
     },
   });
 
