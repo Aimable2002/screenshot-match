@@ -28,6 +28,7 @@ import {
   savePlatformConfig,
   refreshIntelligencePatterns,
   testZernioMetaConfiguration,
+  createZernioSystemProfile,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -582,6 +583,24 @@ function AdminPage() {
     onError: (error) => {
       setNotice(null);
       setErrorText(error instanceof Error ? error.message : "Intelligence refresh failed.");
+    },
+  });
+
+  const provisionZernioProfile = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return createZernioSystemProfile({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: async (result) => {
+      setZernioSystemProfileId(result.profileId);
+      setNotice(result.created ? "Kaliza Zernio system profile created." : "Kaliza Zernio system profile is ready.");
+      setErrorText(null);
+      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Could not provision the Zernio system profile.");
     },
   });
 
@@ -1546,6 +1565,11 @@ function AdminPage() {
                 <Label htmlFor="zernio-facebook-page">Central Facebook Page ID</Label>
                 <Input id="zernio-facebook-page" value={zernioFacebookPageId} onChange={(e) => setZernioFacebookPageId(e.target.value)} placeholder="Page ID" />
               </div>
+            </div>
+            <div>
+              <Button type="button" variant="outline" size="sm" disabled={provisionZernioProfile.isPending} onClick={() => provisionZernioProfile.mutate()}>
+                {provisionZernioProfile.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Create / verify system profile
+              </Button>
             </div>
             <p className="text-xs text-muted-foreground">Connect Kaliza's central Facebook account and SMS number to this Zernio profile first. Copy the resulting account IDs here. Zernio's own workspace API key remains server-side and is never exposed to customers.</p>
             <div className="flex flex-wrap items-center gap-3">
