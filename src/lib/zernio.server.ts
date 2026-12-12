@@ -496,10 +496,16 @@ export async function createZernioTrackingSite(input: {
     body: { profileId: profile.provider_profile_id, url: input.url, adAccounts: input.adAccounts },
   });
   const row = result as unknown as Record<string, unknown>;
-  const destinationIds = Array.isArray(row["destinations"]) ? row["destinations"] : [];
+  const siteId = typeof row["id"] === "string" ? row["id"] : typeof row["siteId"] === "string" ? row["siteId"] : null;
+  if (!siteId) throw new Error("Zernio created a tracking site without returning its identifier.");
+  const destinationIds = Array.isArray(row["destinations"])
+    ? row["destinations"].map((item) => typeof item === "string" ? item
+      : item && typeof item === "object" && typeof (item as Record<string, unknown>)["id"] === "string"
+        ? (item as Record<string, unknown>)["id"] as string : null).filter((value): value is string => Boolean(value))
+    : [];
   const { error } = await getAdminClient().from("zernio_tracking_sites").upsert({
     business_id: input.businessId,
-    provider_site_id: String(row["id"] ?? row["siteId"] ?? ""),
+    provider_site_id: siteId,
     destination_ids: destinationIds,
     metadata: row,
     updated_at: new Date().toISOString(),
