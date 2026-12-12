@@ -77,7 +77,6 @@ function collectSourceFiles(directory: string): string[] {
 }
 const applicationSources = [
   ...collectSourceFiles("src"),
-  ...collectSourceFiles("netlify/functions"),
 ].map((file) => readFileSync(resolve(process.cwd(), file), "utf8"));
 
 describe("operations migration contract", () => {
@@ -136,7 +135,7 @@ describe("operations migration contract", () => {
       "check (status in ('queued', 'processing', 'completed', 'failed', 'needs_attention'))",
     );
     const worker = readFileSync(
-      resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"),
+      resolve(process.cwd(), "src/server/agent-task-handler.ts"),
       "utf8",
     );
     expect(worker).toContain('.in("status", ["queued", "processing"])');
@@ -174,7 +173,7 @@ describe("operations migration contract", () => {
     expect(lowBalanceMigration).toContain("'withdrawal_pending','provider_pause_pending','low_balance'");
     const campaigns = readFileSync(resolve(process.cwd(), "src/lib/campaigns.functions.ts"), "utf8");
     const maintenance = readFileSync(
-      resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
+      resolve(process.cwd(), "src/server/maintenance-handler.ts"),
       "utf8",
     );
     expect(campaigns).toContain("export async function enforceLowAdvertisingBalances");
@@ -351,7 +350,7 @@ describe("operations migration contract", () => {
 
   it("releases stale agent rate-limit leases using the active attempt ID", () => {
     const maintenance = readFileSync(
-      resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"),
+      resolve(process.cwd(), "src/server/maintenance-handler.ts"),
       "utf8",
     );
     expect(maintenance).toContain('.select("id,request_id,active_rate_limit_request_id")');
@@ -362,13 +361,13 @@ describe("operations migration contract", () => {
 
   it("includes the protected background worker used by the agent queue", () => {
     const worker = readFileSync(
-      resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"),
+      resolve(process.cwd(), "src/server/agent-task-handler.ts"),
       "utf8",
     );
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     expect(worker).toContain("KALIZA_WORKER_SECRET");
     expect(worker).toContain("processBusinessAgentRequest");
-    expect(agent).toContain("/.netlify/functions/kaliza-agent-task");
+    expect(agent).toContain("/api/internal/agent-task");
   });
 
   it("enforces universal contribution and paid-only shared intelligence", () => {
@@ -436,8 +435,8 @@ describe("operations migration contract", () => {
     const resumeMigration = readFileSync(resolve(process.cwd(), "db/migrations/0046_durable_agent_task_resume.sql"), "utf8");
     const idempotentReservation = readFileSync(resolve(process.cwd(), "db/migrations/0047_idempotent_agent_task_credit_reservation.sql"), "utf8");
     const serializedReservation = readFileSync(resolve(process.cwd(), "db/migrations/0049_serialize_agent_task_credit_reservations.sql"), "utf8");
-    const workerRecovery = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-maintenance.mts"), "utf8");
-    const worker = readFileSync(resolve(process.cwd(), "netlify/functions/kaliza-agent-task.mts"), "utf8");
+    const workerRecovery = readFileSync(resolve(process.cwd(), "src/server/maintenance-handler.ts"), "utf8");
+    const worker = readFileSync(resolve(process.cwd(), "src/server/agent-task-handler.ts"), "utf8");
     const agent = readFileSync(resolve(process.cwd(), "src/lib/agent.functions.ts"), "utf8");
     const workspace = readFileSync(resolve(process.cwd(), "src/features/agent/production-workspace.tsx"), "utf8");
     expect(resumeMigration).toContain("execution_checkpoint jsonb");
