@@ -108,3 +108,17 @@ create table if not exists public.zernio_webhook_credentials (
 );
 alter table public.zernio_webhook_credentials enable row level security;
 grant all on public.zernio_webhook_credentials to service_role;
+
+-- Central Kaliza-owned sender/profile settings used before a customer has a business profile.
+alter table public.platform_config
+  add column if not exists zernio_system_profile_id text,
+  add column if not exists zernio_system_sms_account_id text,
+  add column if not exists zernio_system_meta_ad_account_id text,
+  add column if not exists zernio_system_facebook_page_id text;
+
+comment on column public.platform_config.zernio_system_sms_account_id is
+  'Admin-selected Zernio phone-number or SMS sender account used for platform-level messages such as account phone verification.';
+comment on column public.platform_config.zernio_system_meta_ad_account_id is
+  'Admin-selected Zernio Meta ad-account ID for the Kaliza-managed central advertising workflow.';
+comment on column public.platform_config.zernio_system_facebook_page_id is
+  'Admin-selected Facebook Page ID used by Kaliza-managed Meta advertising.';
