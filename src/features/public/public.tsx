@@ -251,6 +251,79 @@ export function Pricing() {
 
 
 
+        {!!plans.data?.length && (
+          <section className="pricing-comparison" aria-labelledby="pricing-comparison-title">
+            <div className="pricing-comparison-heading">
+              <div>
+                <p className="pricing-eyebrow">Side-by-side details</p>
+                <h2 id="pricing-comparison-title">Compare all package features</h2>
+                <p>Compare production allowances, intelligence and campaign support across every package.</p>
+              </div>
+            </div>
+            <div className="pricing-table-scroll">
+              <table className="pricing-feature-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Included features</th>
+                    {plans.data.map((plan) => (
+                      <th scope="col" key={plan.id}>
+                        <span>{packageContent[plan.code]?.name ?? "Custom package"}</span>
+                        <strong>{money(plan)}</strong>
+                        <small>{plan.billing_period === "yearly" ? "per year" : "per month"}</small>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Creative production</th></tr>
+                  <tr>
+                    <th scope="row">AI-generated images</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.image_commitment_max == null ? "Not specified" : `${plan.image_commitment_min ?? 0}–${plan.image_commitment_max} per month`}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI-generated videos</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? `${plan.video_commitment_max} per month` : "Not included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Video format</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? "10 seconds · 1080p · with sound" : "—"}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing intelligence & strategy</th></tr>
+                  <tr>
+                    <th scope="row">Business and market research</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[0] ?? "Business research"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Marketing strategy</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[1] ?? "Marketing strategy"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI operating capacity</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{typeof plan.entitlements?.["ai_operating_capacity"] === "string" ? String(plan.entitlements["ai_operating_capacity"]) : "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Shared business intelligence</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["shared_intelligence"] === false ? "Not included" : "Included"}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Publishing & campaign management</th></tr>
+                  <tr>
+                    <th scope="row">Social content publishing</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Creative testing and variations</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[2] ?? "AI-assisted creative production"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Campaign monitoring</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[3] ?? "Campaign monitoring"}</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
+
         <div className="pricing-separation-note">
           <CircleAlert size={17} aria-hidden="true" />
           <p><strong>Advertising budget is separate.</strong> Your plan covers Kaliza’s service and included production. Any money allocated to Meta advertising is funded separately.</p>
