@@ -704,7 +704,7 @@ export async function ensureZernioSystemProfile() {
   const api = getZernioClient();
   const created = await api.v2.profiles.createProfile({
     headers: { "idempotency-key": createHash("sha256").update("kaliza-system-profile").digest("hex") },
-    body: { name: "Kaliza Operations" },
+    body: { name: "Kaliza Operations", externalId: "kaliza-system" },
   });
   if (!created.id) throw new Error("Zernio did not return a system profile identifier.");
   const { error: saveError } = await admin.from("platform_config").update({
