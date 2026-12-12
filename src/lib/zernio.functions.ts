@@ -106,7 +106,7 @@ export const publishSocialPost = createServerFn({ method: "POST" })
       altText: z.string().max(500).optional(),
       duration: z.number().positive().optional(),
       thumbnail: z.string().url().optional(),
-    }).refine((item) => Boolean(item.url || item.fileId), "Each media item needs a public URL or a connected drive file ID.")).max(10).optional(),
+    }).refine((item) => Boolean(item.url || (item.fileId && item.accountId)), "Each media item needs a public URL or a connected drive file ID with its account ID.")).max(10).optional(),
     ownerApproved: z.literal(true),
   }).parse(value))
   .handler(async ({ data }) => {
