@@ -1,9 +1,12 @@
 const INTERNAL_ERROR_PATTERNS = [
   /forbidden\s*\[\s*\d+\s*\]/i,
+  /^(?:forbidden|unauthorized|access denied|bad gateway|internal server error)(?:\s|$)/i,
   /\b(?:GET|POST|PUT|PATCH|DELETE)\s+\/(?:[\w.-]+\/?)+/i,
   /\b(?:PGRST\d+|SQLSTATE|23505|23503|42P01|42501)\b/i,
+  /\b(?:row-level security|invalid JWT|expired JWT|JWT validation failed)\b/i,
   /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_[A-Z_]+)\b/i,
   /\b(?:HTTP|status)\s*[:=]?\s*[45]\d\d\b/i,
+  /\b(?:401|403|404|408|409|422|429|500|502|503|504)\b.*\b(?:error|failed|forbidden|unauthorized|denied)\b/i,
   /\b(?:flutterwave|openrouter|zernio|supabase)\b.*\b(?:error|failed|forbidden|unauthorized|rejected|exception)\b/i,
   /\b(?:permission denied for (?:table|relation|schema)|duplicate key value|violates .*constraint|relation .* does not exist)\b/i,
   /\b(?:TypeError|ReferenceError|SyntaxError|RangeError):/i,
