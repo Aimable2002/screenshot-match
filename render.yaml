@@ -1,0 +1,57 @@
+services:
+  - type: web
+    name: kaliza-web
+    runtime: node
+    plan: starter
+    branch: main
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: NITRO_PRESET
+        value: render-com
+      - key: HOST
+        value: 0.0.0.0
+      - key: KALIZA_WORKER_SECRET
+        sync: false
+      - key: KALIZA_APP_URL
+        value: https://kaliza-web.onrender.com
+      - key: VITE_SUPABASE_URL
+        sync: false
+      - key: VITE_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: KALIZA_SUPABASE_URL
+        sync: false
+      - key: KALIZA_SUPABASE_PUBLISHABLE_KEY
+        sync: false
+      - key: KALIZA_SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: ZERNIO_API_KEY
+        sync: false
+      - key: FLUTTERWAVE_CLIENT_ID
+        sync: false
+      - key: FLUTTERWAVE_CLIENT_SECRET
+        sync: false
+      - key: FLUTTERWAVE_BASE_URL
+        sync: false
+      - key: FLUTTERWAVE_WEBHOOK_SECRET
+        sync: false
+
+  - type: cron
+    name: kaliza-maintenance
+    runtime: node
+    plan: starter
+    branch: main
+    schedule: "*/5 * * * *"
+    buildCommand: npm install
+    startCommand: node scripts/run-maintenance.mjs
+    envVars:
+      - key: KALIZA_APP_URL
+        value: https://kaliza-web.onrender.com
+      - key: KALIZA_WORKER_SECRET
+        sync: false
