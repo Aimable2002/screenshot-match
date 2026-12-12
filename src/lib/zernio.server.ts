@@ -293,16 +293,12 @@ export async function listZernioWhatsAppSandboxSessions() {
   return getZernioClient().v2.whatsapp.listWhatsAppSandboxSessions();
 }
 
-export async function createZernioWebhook(input: {
-  url: string;
-  secret: string;
-  profileIds?: string[];
-}) {
-  return getZernioClient().v2.webhooks.createWebhook({
+export async function createZernioWebhook(input: { url: string; profileIds?: string[] }) {
+  const api = getZernioClient();
+  const created = await api.v2.webhooks.createWebhook({
     body: {
       name: "Kaliza production events",
       url: input.url,
-      secret: input.secret,
       profileIds: input.profileIds,
       events: [
         "post.scheduled", "post.published", "post.failed", "post.partial",
@@ -317,4 +313,21 @@ export async function createZernioWebhook(input: {
       ],
     },
   });
+  const credentials = await api.v2.webhooks.getWebhookCredentials({
+    path: { webhookId: created.id },
+  });
+  if (!credentials.secret) throw new Error("Zernio did not return webhook signing credentials. Confirm this API key is a workspace owner or admin.");
+  const { createCipheriv, createHash, randomBytes } = await import("node:crypto");
+  const key = createHash("sha256").update(requiredEnv("KALIZA_WORKER_SECRET")).digest();
+  const iv = randomBytes(12);
+  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const encrypted = Buffer.concat([cipher.update(credentials.secret, "utf8"), cipher.final()]);
+  const authTag = cipher.getAuthTag();
+  const { error } = await getAdminClient().from("zernio_webhook_credentials").upsert({
+    webhook_id: created.id,
+    encrypted_secret: Buffer.concat([iv, authTag, encrypted]).toString("base64"),
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "webhook_id" });
+  if (error) throw new Error("Zernio webhook was created but Kaliza could not securely store its signing secret.");
+  return { webhook: created, credentialsStored: true };
 }
