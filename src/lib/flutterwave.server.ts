@@ -184,6 +184,65 @@ export async function getFlutterwaveMobileNetworks(countryCode: string) {
   return (result.data ?? []).filter((item) => typeof item.id === "string" && item.id.length > 0);
 }
 
+type FlutterwaveCustomer = { id?: string };
+type FlutterwavePaymentMethod = { id?: string };
+type FlutterwaveCharge = FlutterwaveOrder & { customer_id?: string; payment_method_details?: { id?: string; type?: string; mobile_money?: { phone_number?: string; country_code?: string; network?: string } } };
+
+/** Flutterwave v4 general mobile-money flow: create customer, wallet payment method, then charge. */
+export async function createFlutterwaveMobileMoneyPayment(input: {
+  amount: number; currency: string; reference: string; email: string;
+  phoneCountryCode: string; network: string; phoneNumber: string;
+}) {
+  const customerResult = await flutterwaveRequest<FlutterwaveCustomer>("/customers", {
+    method: "POST",
+    idempotencyKey: `${input.reference.replace(/[^a-zA-Z0-9]/g, "")}CUSTOMER`,
+    body: { email: input.email },
+  });
+  if (customerResult.status === "failed" || customerResult.status === "error" || !customerResult.data?.id)
+    throw new Error(customerResult.message || "Flutterwave could not register the payment customer.");
+
+  const methodResult = await flutterwaveRequest<FlutterwavePaymentMethod>("/payment-methods", {
+    method: "POST",
+    idempotencyKey: `${input.reference.replace(/[^a-zA-Z0-9]/g, "")}METHOD`,
+    body: {
+      type: "mobile_money",
+      customer_id: customerResult.data.id,
+      mobile_money: {
+        country_code: input.phoneCountryCode,
+        network: input.network,
+        phone_number: input.phoneNumber,
+      },
+    },
+  });
+  if (methodResult.status === "failed" || methodResult.status === "error" || !methodResult.data?.id)
+    throw new Error(methodResult.message || "Flutterwave could not register this mobile-money account.");
+
+  const chargeResult = await flutterwaveRequest<FlutterwaveCharge>("/charges", {
+    method: "POST",
+    idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
+    body: {
+      customer_id: customerResult.data.id,
+      payment_method_id: methodResult.data.id,
+      amount: input.amount,
+      currency: input.currency,
+      reference: input.reference,
+    },
+  });
+  if (chargeResult.status === "failed" || chargeResult.status === "error")
+    throw new Error(chargeResult.message || "Flutterwave rejected the mobile-money charge.");
+  const charge = chargeResult.data;
+  if (!charge?.id)
+    throw new ProviderRequestError("Flutterwave may have accepted the mobile-money charge but did not return a charge ID.", 201, true);
+  return {
+    chargeId: charge.id,
+    customerId: customerResult.data.id,
+    paymentMethodId: methodResult.data.id,
+    status: charge.status ?? "pending",
+    paymentInstruction: charge.next_action?.payment_instruction?.note ?? "Approve the payment request on your phone.",
+    raw: chargeResult,
+  };
+}
+
 export async function createFlutterwaveMobileMoneyCharge(input: {
   amount: number;
   currency: string;
