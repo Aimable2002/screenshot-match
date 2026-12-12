@@ -507,9 +507,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       providerCheckoutUrl: string | null = null,
       providerPayload: unknown = null;
     try {
-      const origin = process.env["KALIZA_APP_URL"] || "";
-      if (!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
-      const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
       const customer = { ...data.customer, email: user.email ?? "" };
       if (data.paymentMethod === "mobile_money") {
         const local = mobileMoneyCurrencies[data.customer.country];
@@ -517,7 +514,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           throw new Error("Mobile-money country, network or exchange quote is invalid.");
         const charge = await createFlutterwaveMobileMoneyCharge({
           amount: localAmountMinor / Math.pow(10, local.precision), currency: local.currency, reference,
-          email: customer.email, redirectUrl, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
+          email: customer.email, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
           phoneNumber: data.customer.phoneNumber, fullName: data.customer.fullName, address: { city: data.customer.city, country: data.customer.country, line1: data.customer.line1, postalCode: data.customer.postalCode, state: data.customer.state },
         });
         const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
@@ -527,9 +524,12 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         }).eq("id", intent.id);
         if (saveError) throw new Error("Mobile-money charge started but could not be recorded. Contact support before retrying.");
         await recordFlutterwaveHealth(admin, "healthy");
-        return { ok: true as const, paymentIntentId: intent.id, checkoutUrl: charge.checkoutUrl, paymentInstruction: instruction,
+        return { ok: true as const, paymentIntentId: intent.id, checkoutUrl: null, paymentInstruction: instruction,
           localAmountMinor, localCurrency: local.currency, localPrecision: local.precision, fxRate, fxSource, fxQuotedAt, providerVersion };
       }
+      const origin = process.env["KALIZA_APP_URL"] || "";
+      if (!origin) throw new Error("KALIZA_APP_URL is required for the v4 card order return flow.");
+      const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
       const order = await createFlutterwaveOrder({
         amount: amountDecimal(amountMinor, currencyPrecision),
         currency,
