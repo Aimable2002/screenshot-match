@@ -244,7 +244,21 @@ export function ProductionWorkspace() {
     onSuccess: async (result) => {
       if (!result.ok) {
         if ("conversationId" in result && result.conversationId) setConversationId(result.conversationId);
-        setNotice(result.message);
+        if ("code" in result && result.code === "insufficient_credits") {
+          const card = {
+            type: "topup",
+            title: "Add AI credits to continue",
+            description: "Your shared AI credit balance is depleted or has outstanding usage debt. A top-up lets you continue without changing your subscription.",
+            actionLabel: "Top up AI credits",
+          };
+          setMessages((current) => [
+            ...current,
+            { role: "assistant", content: result.message + "\n\n<!--KALIZA_ACTION_CARD:" + JSON.stringify(card) + "-->" },
+          ]);
+          setNotice("");
+        } else {
+          setNotice(result.message);
+        }
         return;
       }
       newConversationRequested.current = false;
