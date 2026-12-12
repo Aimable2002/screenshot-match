@@ -287,13 +287,16 @@ export async function sendZernioSms(input: {
 }) {
   const profile = await getZernioBusinessProfile(input.businessId);
   if (!profile) throw new Error("The business Zernio profile is not configured.");
-  const numbers = await getZernioClient().v2.phoneNumbers.listPhoneNumbers({
-    query: { profileId: profile.provider_profile_id, status: "active", limit: 100 },
-  });
-  const sender = (numbers.data ?? []).find((item) => typeof item.accountId === "string" || typeof item.id === "string");
-  const accountId = sender?.accountId ?? sender?.id;
-  if (!accountId) throw new Error("No active Zernio phone number is connected to this business. Configure a number before enabling SMS.");
+  const [senders, numbers] = await Promise.all([
+    getZernioClient().v2.sms.listSmsSenderIds({ query: { profileId: profile.provider_profile_id, limit: 100 } }),
+    getZernioClient().v2.phoneNumbers.listPhoneNumbers({ query: { profileId: profile.provider_profile_id, limit: 100 } }),
+  ]);
+  const sender = senders.data?.[0];
+  const number = numbers.data?.find((item) => item.status === "active");
+  const accountId = sender?.id ?? number?.accountId ?? number?.id;
+  if (!accountId) throw new Error("No active Zernio SMS sender or phone number is connected to this business.");
   return getZernioClient().v2.conversations.sendMessage({
+    headers: { "idempotency-key": randomUUID() },
     body: { accountId, to: input.to, message: input.message },
   });
 }
@@ -362,6 +365,7 @@ export async function sendZernioSystemSms(input: { to: string; message: string }
     throw new Error("Configure an active Kaliza-owned Zernio SMS sender in Admin before sending account verification messages.");
   }
   return getZernioClient().v2.conversations.sendMessage({
+    headers: { "idempotency-key": randomUUID() },
     body: {
       accountId: config.zernio_system_sms_account_id,
       to: input.to,
