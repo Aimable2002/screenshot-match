@@ -346,3 +346,175 @@ export async function sendZernioSystemSms(input: { to: string; message: string }
     },
   });
 }
+
+export async function listZernioPostComments(input: {
+  businessId: string; accountId: string; postId: string; limit?: number;
+}) {
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account) throw new Error("The selected social account does not belong to this business.");
+  return getZernioClient().v2.comments.listPostComments({
+    query: { accountId: input.accountId, postId: input.postId, limit: Math.max(1, Math.min(100, input.limit ?? 50)) },
+  });
+}
+
+export async function replyToZernioComment(input: {
+  businessId: string; accountId: string; commentId: string; text: string; approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve this public comment reply.");
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account) throw new Error("The selected social account does not belong to this business.");
+  return getZernioClient().v2.comments.createCommentReply({
+    path: { commentId: input.commentId },
+    headers: { "idempotency-key": randomUUID() },
+    body: { text: input.text },
+  });
+}
+
+export async function searchZernioPhoneNumbers(input: {
+  country: string; numberType?: "local" | "mobile" | "national" | "toll_free";
+  areaCode?: string; locality?: string; contains?: string; sms?: boolean; limit?: number;
+}) {
+  return getZernioClient().v2.phoneNumbers.searchPhoneNumbers({
+    query: {
+      country: input.country,
+      ...(input.numberType ? { numberType: input.numberType } : {}),
+      ...(input.areaCode ? { areaCode: input.areaCode } : {}),
+      ...(input.locality ? { locality: input.locality } : {}),
+      ...(input.contains ? { contains: input.contains } : {}),
+      ...(input.sms !== undefined ? { sms: input.sms } : {}),
+      limit: Math.max(1, Math.min(100, input.limit ?? 20)),
+    },
+  });
+}
+
+export async function purchaseZernioPhoneNumber(input: {
+  profileId: string; country: string; phoneNumber: string; sms: boolean;
+  connectWhatsApp: boolean; confirmed: boolean;
+}) {
+  if (!input.confirmed) throw new Error("An administrator must explicitly confirm the phone-number purchase.");
+  return getZernioClient().v2.phoneNumbers.purchasePhoneNumber({
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      profileId: input.profileId,
+      country: input.country,
+      phoneNumber: input.phoneNumber,
+      sms: input.sms,
+      connectWhatsApp: input.connectWhatsApp,
+      whatsAppLater: !input.connectWhatsApp,
+    },
+  });
+}
+
+export async function startZernioPhoneCall(input: {
+  to: string; fromNumber?: string; forwardTo?: string; greeting?: string;
+  record?: boolean; transcribe?: boolean; approved: boolean; recipientConsented: boolean;
+}) {
+  if (!input.approved || !input.recipientConsented)
+    throw new Error("An owner approval and documented recipient consent are required before placing a call.");
+  return getZernioClient().v2.calls.createCall({
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      to: input.to,
+      ...(input.fromNumber ? { fromNumber: input.fromNumber } : {}),
+      ...(input.forwardTo ? { forwardTo: input.forwardTo } : {}),
+      ...(input.greeting ? { greeting: input.greeting } : {}),
+      ...(input.record !== undefined ? { recordOverride: input.record } : {}),
+      ...(input.transcribe !== undefined ? { transcribeOverride: input.transcribe } : {}),
+    },
+  });
+}
+
+export async function startZernioWhatsAppCall(input: {
+  accountId: string; businessId: string; to: string; approved: boolean; recipientConsented: boolean;
+  forwardTo?: string;
+}) {
+  if (!input.approved || !input.recipientConsented)
+    throw new Error("An owner approval and documented recipient consent are required before placing a WhatsApp call.");
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id,platform").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account || account.platform !== "whatsapp") throw new Error("The selected WhatsApp account does not belong to this business.");
+  return getZernioClient().v2.calls.createWhatsAppCall({
+    headers: { "idempotency-key": randomUUID() },
+    body: { accountId: input.accountId, to: input.to, ...(input.forwardTo ? { forwardTo: input.forwardTo } : {}) },
+  });
+}
+
+export async function createZernioTrackingSite(input: {
+  businessId: string; url: string; adAccounts: Array<{ accountId: string; adAccountId: string | null; destinationId?: string }>;
+}) {
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  return getZernioClient().v2.tracking.createTrackingSite({
+    headers: { "idempotency-key": randomUUID() },
+    body: { profileId: profile.provider_profile_id, url: input.url, adAccounts: input.adAccounts },
+  });
+}
+
+export async function sendZernioConversionEvents(input: {
+  accountId: string; destinationId?: string; events: Array<Record<string, unknown>>;
+  consent: { adStorage: "GRANTED" | "DENIED"; adUserData: "GRANTED" | "DENIED"; adPersonalization: "GRANTED" | "DENIED"; analyticsStorage?: "GRANTED" | "DENIED" };
+  approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve conversion-event transmission.");
+  if (input.consent.adUserData !== "GRANTED" || input.consent.adStorage !== "GRANTED")
+    throw new Error("Conversion data cannot be transmitted without the required advertising-data consent.");
+  return getZernioClient().v2.tracking.createConversions({
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      accountId: input.accountId,
+      ...(input.destinationId ? { destinationId: input.destinationId } : {}),
+      events: input.events.map((event) => ({ ...event, consent: input.consent })) as never,
+    },
+  });
+}
+
+export async function listZernioCreatorCampaigns(businessId: string, status?: "draft" | "active" | "paused" | "closed") {
+  const profile = await getZernioBusinessProfile(businessId);
+  if (!profile) return { data: [], pagination: null };
+  return getZernioClient().v2.creators.listCreatorCampaigns({
+    query: { profileId: profile.provider_profile_id, limit: 100, ...(status ? { status } : {}) },
+  });
+}
+
+export async function createZernioCreatorCampaign(input: {
+  businessId: string; name: string; brandName: string; economics: Record<string, unknown>;
+  platforms?: Array<"tiktok" | "instagram" | "youtube" | "threads" | "pinterest" | "facebook" | "twitter">;
+  budgetApproved: boolean;
+}) {
+  if (!input.budgetApproved) throw new Error("The business owner must approve the creator campaign budget.");
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  return getZernioClient().v2.creators.createCreatorCampaign({
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      profileId: profile.provider_profile_id,
+      name: input.name,
+      brandName: input.brandName,
+      economics: input.economics as never,
+      ...(input.platforms ? { platforms: input.platforms } : {}),
+    },
+  });
+}
+
+export async function inviteZernioCreator(input: {
+  businessId: string; campaignId: string; displayName: string; email?: string; approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve this creator invitation.");
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const campaign = await getZernioClient().v2.creators.getCreatorCampaign({
+    path: { campaignId: input.campaignId },
+  });
+  if (campaign.profileId !== profile.provider_profile_id)
+    throw new Error("This creator campaign does not belong to the selected business.");
+  return getZernioClient().v2.creators.inviteCreatorCampaignParticipant({
+    path: { campaignId: input.campaignId },
+    headers: { "idempotency-key": randomUUID() },
+    body: { displayName: input.displayName, ...(input.email ? { email: input.email } : {}) },
+  });
+}
