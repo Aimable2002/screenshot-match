@@ -4,7 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
-import { getProductionVideoTerms } from "./package-production.server";
+import { getProductionVideoTerms, getVideoUpgradeTarget } from "./package-production.server";
 import { videoSpecificationAllowed } from "./package-terms";
 import { notifyKalizaUser } from "./notifications.server";
 
@@ -493,7 +493,11 @@ export async function queueBusinessVideo(input: {
     );
   const terms = await getProductionVideoTerms(admin, userId);
   if (terms["video_commitment_max"] != null && Number(terms["video_commitment_max"]) === 0) {
-    throw new Error("KALIZA_UPGRADE_REQUIRED:video_generation");
+    const target = await getVideoUpgradeTarget(admin);
+    throw new Error(
+      "KALIZA_UPGRADE_REQUIRED:video_generation" +
+        (target ? ":" + target.id + ":" + target.name : ""),
+    );
   }
   const entitlements = (terms["entitlements"] ?? {}) as Record<string, unknown>;
   const duration = input.durationSeconds ?? Number(entitlements["video_duration_seconds"] ?? config.video_default_duration_seconds);
