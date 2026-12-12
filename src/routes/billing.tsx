@@ -141,7 +141,8 @@ function BillingPage() {
     void fetch("/.netlify/functions/kaliza-geo", { headers: { Accept: "application/json" } })
       .then(async (response) => { if (!response.ok) throw new Error("Country detection unavailable"); return await response.json() as { country?: string | null }; })
       .then((result) => {
-        if (cancelled || !result.country || !/^[A-Z]{2}$/.test(result.country)) return;
+        const supportedCountries = ["RW","KE","GH","UG","TZ","ZM","CM","CI","SN","CG","GA","TD","ET","MW","EG"];
+        if (cancelled || !result.country || !supportedCountries.includes(result.country)) return;
         setCountry(result.country);
         const dialCodes: Record<string,string> = { RW:"250",KE:"254",GH:"233",UG:"256",TZ:"255",ZM:"260",CM:"237",CI:"225",SN:"221",CG:"242",GA:"241",TD:"235",ET:"251",MW:"265",EG:"20" };
         if (dialCodes[result.country]) setPhoneCountryCode(dialCodes[result.country]);
