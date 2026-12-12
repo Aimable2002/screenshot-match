@@ -117,6 +117,7 @@ export function HowItWorks() {
   );
 }
 export function Pricing() {
+  const { session } = useAuth();
   const plans = useQuery({
     queryKey: ["public-subscription-plans"],
     queryFn: () => getPublicSubscriptionPlans(),
@@ -437,7 +438,8 @@ export function Login() {
     const { error: authError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
     setBusy(false);
     if (authError) { setError("We couldn't sign you in. Check your email and password, then try again."); return; }
-    await navigate({ to: "/" });
+    const selectedPlan = new URLSearchParams(window.location.search).get("plan");
+    await navigate(selectedPlan ? { to: "/billing", search: { plan: selectedPlan } } : { to: "/" });
   };
   return (
     <AuthCard title="Welcome back" subtitle="Continue exploring your business intelligence.">
@@ -499,7 +501,7 @@ export function Register() {
         {error && <p className="form-error" role="alert">{error}</p>}
         <Button className="w-full" disabled={busy}>{busy ? "Creating your account…" : "Create account"}</Button>
       </form>
-      <p className="auth-links">Already have an account? <Link to="/login">Log in</Link></p>
+      <p className="auth-links">Already have an account? <Link to="/login" search={{ plan: new URLSearchParams(window.location.search).get("plan") ?? undefined }}>Log in</Link></p>
     </AuthCard>
   );
 }
