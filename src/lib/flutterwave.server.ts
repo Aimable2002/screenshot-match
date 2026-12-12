@@ -190,7 +190,6 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
   reference: string;
   email: string;
   redirectUrl: string;
-  countryCode: string;
   phoneCountryCode: string;
   network: string;
   phoneNumber: string;
