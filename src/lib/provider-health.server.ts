@@ -40,6 +40,7 @@ export async function checkZernioHealth(checkedAt = new Date().toISOString()): P
       metadata: { authenticated: true, visibleProfiles: result.data?.length ?? 0, apiVersion: 2 },
     };
   } catch (error) {
+    console.error("Zernio provider health check failed", error);
     const code = error instanceof ZernioV2Error ? error.code : "request_failed";
     return failed("zernio", checkedAt, code, error instanceof Error ? error.message : "Zernio health check failed.");
   }
@@ -60,6 +61,7 @@ export async function checkOpenRouterHealth(checkedAt = new Date().toISOString()
       metadata: { authenticated: true, keyDisabled: disabled, limitRemaining: data["limit_remaining"] ?? null, limit: data["limit"] ?? null, usage: data["usage"] ?? null, expiresAt: data["expires_at"] ?? null },
     };
   } catch (error) {
+    console.error("OpenRouter provider health check failed", error);
     return failed("openrouter", checkedAt, (error as { code?: string }).code ?? "request_failed", error instanceof Error ? error.message : "OpenRouter health check failed.");
   }
 }
