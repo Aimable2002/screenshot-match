@@ -30,7 +30,7 @@ AI and worker:
 
 Zernio:
 - `ZERNIO_API_KEY` — one Kaliza workspace API key. The official `@zernio/node` SDK reads it directly from the environment; never expose it through a `VITE_*` variable.
-- `ZERNIO_WEBHOOK_SECRET` — shared secret used to verify the raw-body HMAC-SHA256 signature on `/api/webhooks/zernio`.
+- Zernio creates a per-webhook Standard Webhooks signing secret. Kaliza retrieves it through the SDK, encrypts it with a key derived from `KALIZA_WORKER_SECRET`, and verifies signed deliveries on `/api/webhooks/zernio`.
 
 Zernio API v2 uses one profile per Kaliza business, with Kaliza's business ID as the profile `externalId`. Customer social accounts are connected inside that profile through the hosted authorization URL. Do not ask customers to create Zernio accounts or expose the workspace API key. Account connection still requires the relevant platform owner to authorize access.
 
