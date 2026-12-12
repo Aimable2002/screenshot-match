@@ -5,6 +5,19 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
 import { runMetaTool, centralMetaAccountId } from "./zernio-meta.server";
 import {
+  startZernioAccountConnection,
+  listZernioBusinessAccounts,
+  publishZernioPost,
+  listZernioInbox,
+  sendZernioInboxReply,
+  listZernioPostComments,
+  replyToZernioComment,
+  privateReplyToZernioComment,
+  listZernioPostMetrics,
+  listZernioAccountMetrics,
+  listZernioInboxMetrics,
+} from "./zernio.server";
+import {
   executeMetaTrafficCampaign,
   syncMetaCampaignInsightsForBusiness,
 } from "./campaigns.functions";
@@ -160,6 +173,32 @@ const recordGrowthOutcomeSchema = z.object({
   confidence: z.number().min(0).max(1).default(0.7),
 });
 const pauseSchema = z.object({ campaignId: z.string().uuid() });
+
+const zernioAgentActionSchema = z.object({
+  action: z.enum([
+    "list_accounts","connect_account","publish_post","list_inbox","reply_message",
+    "list_comments","reply_comment","private_reply_comment","post_metrics","account_metrics","inbox_metrics",
+  ]),
+  platform: z.enum(["facebook","instagram","tiktok","youtube","linkedin","twitter","threads","pinterest","bluesky","googlebusiness","snapchat","telegram","whatsapp","discord","slack"]).optional(),
+  content: z.string().trim().min(1).max(5000).optional(),
+  accountTargets: z.array(z.object({
+    platform: z.enum(["facebook","instagram","tiktok","youtube","linkedin","twitter","threads","pinterest","bluesky","googlebusiness","snapchat","telegram","whatsapp","discord","slack"]),
+    accountId: z.string().min(8),
+  })).min(1).max(20).optional(),
+  scheduledFor: z.string().datetime({ offset: true }).optional(),
+  timezone: z.string().max(80).optional(),
+  mediaItems: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
+  limit: z.number().int().min(1).max(100).default(50),
+  conversationId: z.string().min(8).optional(),
+  message: z.string().trim().min(1).max(4000).optional(),
+  accountId: z.string().min(8).optional(),
+  postId: z.string().min(8).optional(),
+  commentId: z.string().min(1).max(1000).optional(),
+  text: z.string().trim().min(1).max(4000).optional(),
+  fromDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  toDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  ownerApproved: z.boolean().optional(),
+}).strict();
 const externalResearchSchema = z.object({
   researchType: z.enum(["competitor_analysis", "market_trends", "customer_voice", "demand_validation", "pricing_offers", "opportunity_scan"]),
   topic: z.string().trim().min(4).max(500),
@@ -493,6 +532,38 @@ const agentTools = [
       },
     },
   },
+
+  {
+    type: "function",
+    function: {
+      name: "manage_social_channels",
+      description: "Manage this business's connected social accounts through Zernio. Actions: list_accounts; connect_account (returns a hosted authorization URL for the owner to open); publish_post (requires content, accountTargets and ownerApproved=true; supports scheduledFor/timezone/mediaItems); list_inbox; reply_message (requires conversationId, message and ownerApproved=true); list_comments (requires accountId and postId); reply_comment or private_reply_comment (requires accountId, commentId, text and ownerApproved=true; private reply is Facebook/Instagram comment-to-DM); post_metrics (postId); account_metrics or inbox_metrics (fromDate and toDate as YYYY-MM-DD, optional platform). Never set ownerApproved=true unless the owner explicitly asked to publish or approved the exact reply/content in this conversation. Do not invent connected account IDs; call list_accounts first. Connecting an account only returns an authorization URL; the owner must complete the platform login.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["list_accounts","connect_account","publish_post","list_inbox","reply_message","list_comments","reply_comment","private_reply_comment","post_metrics","account_metrics","inbox_metrics"] },
+          platform: { type: "string", enum: ["facebook","instagram","tiktok","youtube","linkedin","twitter","threads","pinterest","bluesky","googlebusiness","snapchat","telegram","whatsapp","discord","slack"] },
+          content: { type: "string", maxLength: 5000 },
+          accountTargets: { type: "array", minItems: 1, maxItems: 20, items: { type: "object", properties: { platform: { type: "string" }, accountId: { type: "string" } }, required: ["platform","accountId"], additionalProperties: false } },
+          scheduledFor: { type: "string", format: "date-time" },
+          timezone: { type: "string" },
+          mediaItems: { type: "array", maxItems: 10, items: { type: "object" } },
+          limit: { type: "integer", minimum: 1, maximum: 100 },
+          conversationId: { type: "string" },
+          message: { type: "string", maxLength: 4000 },
+          accountId: { type: "string" },
+          postId: { type: "string" },
+          commentId: { type: "string" },
+          text: { type: "string", maxLength: 4000 },
+          fromDate: { type: "string", format: "date" },
+          toDate: { type: "string", format: "date" },
+          ownerApproved: { type: "boolean" }
+        },
+        required: ["action"],
+        additionalProperties: false
+      }
+    }
+  },
 ];
 
 async function getUser(token: string) {
@@ -730,6 +801,63 @@ async function executeAgentTool(input: {
     embeddingModel,
     idempotencyKey,
   } = input;
+
+  if (name === "manage_social_channels") {
+    const parsed = zernioAgentActionSchema.parse(args);
+    if (parsed.action === "list_accounts") return { accounts: await listZernioBusinessAccounts(businessId) };
+    if (parsed.action === "connect_account") {
+      if (!parsed.platform) throw new Error("Choose the social platform to connect.");
+      const { data: business, error } = await admin.from("businesses").select("name").eq("id", businessId).eq("owner_id", userId).single();
+      if (error || !business?.name) throw new Error("The business name could not be verified.");
+      const base = (process.env["KALIZA_APP_URL"] ?? process.env["URL"] ?? "").replace(/\\/+$/, "");
+      if (!base.startsWith("https://") && !base.startsWith("http://localhost")) throw new Error("Configure a secure KALIZA_APP_URL before starting a social account connection.");
+      return await startZernioAccountConnection({
+        businessId, businessName: business.name, platform: parsed.platform,
+        redirectUrl: base + "/settings?zernio=connected",
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "publish_post") {
+      if (!parsed.ownerApproved) throw new Error("Ask the owner to approve the exact post and destinations before publishing.");
+      if (!parsed.content || !parsed.accountTargets?.length) throw new Error("Post content and at least one connected account are required.");
+      return await publishZernioPost({
+        businessId, content: parsed.content, accountTargets: parsed.accountTargets,
+        ...(parsed.scheduledFor ? { scheduledFor: parsed.scheduledFor } : {}),
+        ...(parsed.timezone ? { timezone: parsed.timezone } : {}),
+        ...(parsed.mediaItems ? { mediaItems: parsed.mediaItems } : {}),
+      }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "list_inbox") return await listZernioInbox(businessId, parsed.limit);
+    if (parsed.action === "reply_message") {
+      if (!parsed.ownerApproved) throw new Error("Ask the owner to approve the exact message before sending.");
+      if (!parsed.conversationId || !parsed.message) throw new Error("A conversation ID and reply message are required.");
+      return await sendZernioInboxReply({ businessId, conversationId: parsed.conversationId, message: parsed.message, approved: true }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "list_comments") {
+      if (!parsed.accountId || !parsed.postId) throw new Error("A connected account ID and post ID are required.");
+      return await listZernioPostComments({ businessId, accountId: parsed.accountId, postId: parsed.postId, limit: parsed.limit }) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "reply_comment" || parsed.action === "private_reply_comment") {
+      if (!parsed.ownerApproved) throw new Error("Ask the owner to approve the exact comment reply before sending.");
+      if (!parsed.accountId || !parsed.commentId || !parsed.text) throw new Error("Account ID, comment ID and reply text are required.");
+      const replyInput = { businessId, accountId: parsed.accountId, commentId: parsed.commentId, text: parsed.text, approved: true };
+      return parsed.action === "reply_comment"
+        ? await replyToZernioComment(replyInput) as unknown as Record<string, unknown>
+        : await privateReplyToZernioComment(replyInput) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "post_metrics") {
+      if (!parsed.postId) throw new Error("A post ID is required.");
+      return await listZernioPostMetrics(businessId, parsed.postId) as unknown as Record<string, unknown>;
+    }
+    if (parsed.action === "account_metrics" || parsed.action === "inbox_metrics") {
+      if (!parsed.fromDate || !parsed.toDate || parsed.fromDate > parsed.toDate) throw new Error("Provide a valid date range using YYYY-MM-DD.");
+      const metricsInput = { businessId, fromDate: parsed.fromDate, toDate: parsed.toDate, ...(parsed.platform ? { platform: parsed.platform } : {}) };
+      return parsed.action === "account_metrics"
+        ? await listZernioAccountMetrics(metricsInput) as unknown as Record<string, unknown>
+        : await listZernioInboxMetrics(metricsInput) as unknown as Record<string, unknown>;
+    }
+    throw new Error("Unsupported Zernio social action.");
+  }
+
   if (name === "research_external_market") {
     const parsed = externalResearchSchema.parse(args);
     const { data: businessContext } = await admin.from("businesses")
