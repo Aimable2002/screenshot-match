@@ -42,6 +42,10 @@ Flutterwave:
 
 ## Feature gates
 
+- Set `KALIZA_NOTIFICATIONS_ENABLED=true` only after an active Zernio SMS sender is configured and phone verification is tested.
+- Set `KALIZA_META_EXECUTION_ENABLED=true` only after the central Facebook connection, `metaads` connection, ad account, Page, wallet reservation and staged-boost confirmation have been verified.
+- Set `KALIZA_CREATOR_CAMPAIGNS_ENABLED=true` only after creator-campaign economics and workspace funding are explicitly configured.
+
 Keep operational gates disabled until credentials, Zernio profile creation, account authorization, webhook verification, credit settlement and end-to-end workflows have been verified. Creating a paused ad campaign is non-spending; activating ads, creating budgets or boosting posts must require explicit customer approval and a funded Kaliza advertising allocation.
 
 ## Security
