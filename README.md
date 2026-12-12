@@ -10,7 +10,7 @@ Kaliza is an AI-powered marketing and business-growth platform. It connects busi
 - OpenRouter for agent inference, embeddings and creative generation
 - Zernio API v2 for social publishing, inbox, messaging, ads and analytics
 - Flutterwave v4 for payments and webhook reconciliation
-- Render Web Service for the application and Render Cron Job for scheduled maintenance
+- Render Free Web Service for the application
 
 ## Local development
 
@@ -44,7 +44,7 @@ The Blueprint uses:
 - Nitro preset: `render-com`
 - Host: `0.0.0.0`
 
-Add the credential values requested by the Blueprint in the Render Dashboard. The same `KALIZA_WORKER_SECRET` must be set on both services. The application URL is configured as `https://kaliza-web.onrender.com`; update it if the Render service receives a different hostname or a custom domain.
+Add the credential values requested by the Blueprint in the Render Dashboard. The same `KALIZA_WORKER_SECRET` must be set on the web service. The application uses Render's `RENDER_EXTERNAL_URL` automatically; no hardcoded application URL is required.
 
 Required application credentials:
 
@@ -71,7 +71,7 @@ After the first deploy:
 4. Add the production application URL to Supabase Auth's allowed redirect URLs.
 5. Run an end-to-end test of sign-in, package checkout, mobile-money/card payment, webhook reconciliation, agent tasks and scheduled maintenance before switching customer traffic.
 
-The scheduled job invokes the authenticated application endpoint `/api/internal/maintenance`. Agent tasks use `/api/internal/agent-task`. Both are protected by the shared worker secret.
+The authenticated `/api/internal/maintenance` endpoint remains available for authorized/manual execution; Render Free does not include Cron Jobs. Agent tasks use `/api/internal/agent-task`. Both are protected by the shared worker secret.
 
 ## Production integrations
 
@@ -93,3 +93,8 @@ Key routes:
 `db/migrations` and `db/tests` are the database migration and test source of truth. The existing Supabase project already contains the schema; do not blindly replay migrations against a live database. Apply only unapplied migrations through the normal reviewed migration process.
 
 Never commit `.environment`, `.env` files or provider credentials. Keep server secrets out of `VITE_*` variables.
+
+
+## Render Free plan limitations
+
+This Blueprint provisions only one Free web service. Render Free web services spin down after 15 minutes without inbound traffic and can take about one minute to wake. The free plan does not provide Cron Jobs or Background Workers, so continuous background processing and automatic scheduled maintenance are not included. This is suitable for a free deployment preview, not always-on production hosting.
