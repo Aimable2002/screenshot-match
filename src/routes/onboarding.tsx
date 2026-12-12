@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState, type FormEvent } from "react";
@@ -238,7 +239,7 @@ function Onboarding() {
           />
           <p className="text-xs text-muted-foreground">Only used as context if you later explore advertising. This does not deposit money or authorize a campaign.</p>
         </div>
-        {create.error && <p role="alert" className="text-sm text-destructive">{create.error.message}</p>}
+        {create.error && <p role="alert" className="text-sm text-destructive">{userFacingErrorMessage(create.error, "Your request could not be completed. Please try again.")}</p>}
         <Button type="submit" className="w-full sm:w-auto" disabled={create.isPending || !values.name.trim()}>
           {create.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
           {create.isPending ? "Creating your workspace…" : "Build my business context"}
