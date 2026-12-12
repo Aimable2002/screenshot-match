@@ -515,7 +515,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           throw new Error("Mobile-money country, network or exchange quote is invalid.");
         const charge = await createFlutterwaveMobileMoneyCharge({
           amount: localAmountMinor / Math.pow(10, local.precision), currency: local.currency, reference,
-          email: customer.email, redirectUrl, countryCode: data.customer.country, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
+          email: customer.email, redirectUrl, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
           phoneNumber: data.customer.phoneNumber, fullName: data.customer.fullName, address: { city: data.customer.city, country: data.customer.country, line1: data.customer.line1, postalCode: data.customer.postalCode, state: data.customer.state },
         });
         const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
