@@ -48,6 +48,7 @@ function BillingPage() {
   const [notice, setNotice] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const checkoutRequestRef = useRef<{ key: string; id: string } | null>(null);
+  const requestedPlanId = new URLSearchParams(window.location.search).get("plan");
 
   const billing = useQuery({
     queryKey: ["billing-catalogue"],
@@ -374,10 +375,16 @@ function BillingPage() {
                 Pay by card through Flutterwave v4. You will renew each billing period manually; credits are added only after payment verification.
               </p>
             </div>
+            {requestedPlanId && billing.data?.plans.some((plan) => plan.id === requestedPlanId) && (
+              <p className="text-sm text-primary">
+                Package selected from pricing: <strong>{billing.data.plans.find((plan) => plan.id === requestedPlanId)?.name}</strong>. Complete your cardholder details below, then continue with this package.
+              </p>
+            )}
             {billing.data?.plans.length ? (
               <div className="grid gap-4 md:grid-cols-2">
                 {billing.data.plans.map((plan) => (
-                  <article key={plan.id} className="space-y-3 border-b border-border/70 pb-5">
+                  <article key={plan.id} className={requestedPlanId === plan.id ? "space-y-3 rounded-xl border border-primary bg-primary/5 p-4 pb-5 ring-1 ring-primary" : "space-y-3 border-b border-border/70 pb-5"}>
+                    {requestedPlanId === plan.id && <p className="text-xs font-semibold text-primary">Your selected package</p>}
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <h3 className="font-semibold">{plan.name}</h3>
@@ -400,7 +407,7 @@ function BillingPage() {
                         checkout.isPending || !customerReady || subscription?.status === "active"
                       }
                     >
-                      Subscribe with card
+                      {requestedPlanId === plan.id ? "Continue with this package" : "Subscribe with card"}
                     </Button>
                   </article>
                 ))}
