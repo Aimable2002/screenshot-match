@@ -148,3 +148,7 @@ create policy "business owners read zernio posts" on public.zernio_posts
   );
 grant select on public.zernio_posts to authenticated;
 grant all on public.zernio_posts to service_role;
+
+alter table public.platform_config
+  add column if not exists zernio_system_facebook_connection_id text,
+  add column if not exists zernio_system_metaads_connection_id text;
