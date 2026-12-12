@@ -246,9 +246,13 @@ export function Pricing() {
                       ))}
                     </ul>
                   </div>
-                  <a className="pricing-tier-cta" href={`/register?plan=${encodeURIComponent(plan.id)}`}>
+                  <Link
+                    className="pricing-tier-cta"
+                    to={session ? "/billing" : "/register"}
+                    search={{ plan: plan.id }}
+                  >
                     Choose {content.name}<ArrowRight size={16} />
-                  </a>
+                  </Link>
                 </article>
               );
             })}
