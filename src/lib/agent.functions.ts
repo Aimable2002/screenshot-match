@@ -2973,6 +2973,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
             });
             await saveExecutionCheckpoint("model_loop");
           } catch (error) {
+            console.error("Agent tool execution failed", { tool: call.function.name, error });
             const message = error instanceof Error ? error.message : "Tool execution failed.";
             await admin
               .from("agent_task_events")
