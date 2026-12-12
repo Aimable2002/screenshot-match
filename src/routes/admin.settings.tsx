@@ -27,7 +27,7 @@ import {
   updateAdminUserRole,
   savePlatformConfig,
   refreshIntelligencePatterns,
-  listSuperclerkMetaConnections,
+  testZernioMetaConfiguration,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -91,7 +91,10 @@ type Config = {
   agent_enabled: boolean;
   payments_enabled: boolean;
   meta_execution_enabled: boolean;
-  superclerk_meta_connection_id: string | null;
+  zernio_system_profile_id: string | null;
+  zernio_system_sms_account_id: string | null;
+  zernio_system_meta_ad_account_id: string | null;
+  zernio_system_facebook_page_id: string | null;
   notifications_enabled: boolean;
   intelligence_enabled: boolean;
   intelligence_min_businesses: number;
@@ -181,16 +184,6 @@ function AdminPage() {
         data: { accessToken: session.session.access_token },
       })) as Config;
     },
-  });
-  const metaConnections = useQuery({
-    queryKey: ["admin-superclerk-meta-connections"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return listSuperclerkMetaConnections({ data: { accessToken: session.session.access_token } });
-    },
-    staleTime: 30_000,
   });
   const imageModels = useQuery({
     queryKey: ["openrouter-image-models"],
@@ -501,7 +494,10 @@ function AdminPage() {
   const [agentEnabled, setAgentEnabled] = useState(false);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
-  const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
+  const [zernioSystemProfileId, setZernioSystemProfileId] = useState("");
+  const [zernioSmsAccountId, setZernioSmsAccountId] = useState("");
+  const [zernioMetaAdAccountId, setZernioMetaAdAccountId] = useState("");
+  const [zernioFacebookPageId, setZernioFacebookPageId] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -557,7 +553,10 @@ function AdminPage() {
     setAgentEnabled(c.agent_enabled);
     setPaymentsEnabled(c.payments_enabled);
     setMetaEnabled(c.meta_execution_enabled);
-    setSelectedMetaConnectionId(c.superclerk_meta_connection_id ?? "");
+    setZernioSystemProfileId(c.zernio_system_profile_id ?? "");
+    setZernioSmsAccountId(c.zernio_system_sms_account_id ?? "");
+    setZernioMetaAdAccountId(c.zernio_system_meta_ad_account_id ?? "");
+    setZernioFacebookPageId(c.zernio_system_facebook_page_id ?? "");
     setNotificationsEnabled(c.notifications_enabled);
     setIntelligenceEnabled(c.intelligence_enabled);
     setIntelligenceMinBusinesses(String(c.intelligence_min_businesses));
@@ -807,7 +806,10 @@ function AdminPage() {
           agent_enabled: agentEnabled,
           payments_enabled: paymentsEnabled,
           meta_execution_enabled: metaEnabled,
-          superclerk_meta_connection_id: selectedMetaConnectionId.trim() || null,
+          zernio_system_profile_id: zernioSystemProfileId.trim() || null,
+          zernio_system_sms_account_id: zernioSmsAccountId.trim() || null,
+          zernio_system_meta_ad_account_id: zernioMetaAdAccountId.trim() || null,
+          zernio_system_facebook_page_id: zernioFacebookPageId.trim() || null,
           notifications_enabled: notificationsEnabled,
           intelligence_enabled: intelligenceEnabled,
           intelligence_min_businesses: intelligenceBusinesses,
@@ -1465,7 +1467,7 @@ function AdminPage() {
             <label className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
               <span>
                 <span className="block font-medium">Enable aggregate intelligence publishing</span>
-                <span className="text-xs text-muted-foreground">Requires the Superclerk environment gate and API key. Businesses remain excluded until they individually opt in.</span>
+                <span className="text-xs text-muted-foreground">Requires an authenticated Zernio connection and the configured data-sharing policy. Published insights remain aggregate-only.</span>
               </span>
               <input type="checkbox" checked={intelligenceEnabled} onChange={(e) => setIntelligenceEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
             </label>
@@ -1509,34 +1511,27 @@ function AdminPage() {
                 Provider credentials remain server-side.
               </p>
             </div>
-            <div className="max-w-2xl space-y-2">
-              <Label htmlFor="superclerk-meta-connection">Central Superclerk Meta Ads connection</Label>
-              <select
-                id="superclerk-meta-connection"
-                value={selectedMetaConnectionId}
-                onChange={(event) => setSelectedMetaConnectionId(event.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                disabled={metaConnections.isLoading || metaConnections.isError}
-              >
-                <option value="">Automatic (only when exactly one connection is ready)</option>
-                {(metaConnections.data ?? []).map((connection) => (
-                  <option
-                    key={connection.id}
-                    value={connection.id}
-                    disabled={connection.status !== "ready"}
-                  >
-                    {connection.label} · {connection.id} · {connection.status}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                {metaConnections.isLoading
-                  ? "Loading connections from Superclerk…"
-                  : metaConnections.isError
-                    ? "Superclerk connections could not be loaded. Check the API key and refresh Admin."
-                    : "Choose the single central Kaliza connection. Disconnected connections cannot be selected. If left automatic, Kaliza proceeds only when one ready Meta connection exists."}
-              </p>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="zernio-system-profile">Kaliza system Zernio profile ID</Label>
+                <Input id="zernio-system-profile" value={zernioSystemProfileId} onChange={(e) => setZernioSystemProfileId(e.target.value)} placeholder="prof_..." />
+                <p className="text-xs text-muted-foreground">The Kaliza-owned profile for central Meta Ads and system-level SMS. Customer social profiles are created separately per business.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="zernio-system-sms">Kaliza system SMS sender account ID</Label>
+                <Input id="zernio-system-sms" value={zernioSmsAccountId} onChange={(e) => setZernioSmsAccountId(e.target.value)} placeholder="acc_..." />
+                <p className="text-xs text-muted-foreground">An active Zernio phone number or SMS sender connected to the system profile. Required for phone verification and system SMS notifications.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="zernio-meta-ad-account">Central Meta ad account ID</Label>
+                <Input id="zernio-meta-ad-account" value={zernioMetaAdAccountId} onChange={(e) => setZernioMetaAdAccountId(e.target.value)} placeholder="act_..." />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="zernio-facebook-page">Central Facebook Page ID</Label>
+                <Input id="zernio-facebook-page" value={zernioFacebookPageId} onChange={(e) => setZernioFacebookPageId(e.target.value)} placeholder="Page ID" />
+              </div>
             </div>
+            <p className="text-xs text-muted-foreground">Connect Kaliza's central Facebook account and SMS number to this Zernio profile first. Copy the resulting account IDs here. Zernio's own workspace API key remains server-side and is never exposed to customers.</p>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
                 ["agent", "Kaliza AI agent", agentEnabled, setAgentEnabled],
@@ -1544,7 +1539,7 @@ function AdminPage() {
                 ["meta", "Meta campaign execution", metaEnabled, setMetaEnabled],
                 [
                   "notifications",
-                  "Bird SMS notifications",
+                  "Zernio SMS notifications",
                   notificationsEnabled,
                   setNotificationsEnabled,
                 ],
