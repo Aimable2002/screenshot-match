@@ -6,7 +6,7 @@ The authenticated application creates a business-scoped conversation and queues 
 
 The browser polls the task status and loads the persisted assistant response after completion. The client never supplies its own credit amount, provider cost or retail price.
 
-The optional external scheduler (not included in Render Free) invokes the protected `/api/internal/maintenance` endpoint every five minutes. It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. optional external scheduler (not included in Render Free) executions are visible in the Render Dashboard; use a manual POST to the protected maintenance endpoint for an authenticated operational check.
+Render Free does not provide a Cron Job or Background Worker. The protected `/api/internal/maintenance` endpoint is available for authorized manual execution or a separately configured external scheduler. It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance.
 
 ## Database
 
@@ -73,4 +73,4 @@ Both the environment gate and the matching `platform_config` switch must be enab
 - Payment allocation occurs only after server-side provider verification.
 - Meta campaign execution requires explicit owner intent and a confirmed wallet reservation.
 - Provider credentials alone do not prove that a provider connection is healthy.
-- A green build does not verify the Supabase schema, Render internal task endpoint and Cron Job or live provider credentials.
+- A green build does not verify the Supabase schema, Render internal task endpoint and maintenance execution or live provider credentials.
