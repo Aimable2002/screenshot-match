@@ -72,6 +72,7 @@ describe("provider health checks", () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "fw_access", expires_in: 600 }), { status: 200 })));
     vi.stubEnv("FLUTTERWAVE_CLIENT_ID", "fw_client");
     vi.stubEnv("FLUTTERWAVE_CLIENT_SECRET", "fw_secret");
+    vi.stubEnv("FLUTTERWAVE_BASE_URL", "https://developersandbox-api.flutterwave.com");
     const result = await checkAllProviderHealth("2026-12-12T12:00:00.000Z");
     expect(result.map((item) => item.provider)).toEqual(["zernio", "openrouter", "flutterwave"]);
     expect(result.map((item) => item.status)).toEqual(["healthy", "healthy", "healthy"]);
