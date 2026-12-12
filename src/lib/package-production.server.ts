@@ -5,6 +5,18 @@ type ProductionPlanSnapshot = {
   video_commitment_max?: number | null;
 };
 
+export async function getVideoUpgradeTarget(admin: ReturnType<typeof getAdminClient>) {
+  const { data } = await admin
+    .from("subscription_plans")
+    .select("id,name")
+    .eq("active", true)
+    .gt("video_commitment_max", 0)
+    .order("sort_order", { ascending: true })
+    .limit(1)
+    .maybeSingle();
+  return data ?? null;
+}
+
 export async function getProductionVideoTerms(
   admin: ReturnType<typeof getAdminClient>,
   userId: string,
@@ -19,7 +31,11 @@ export async function getProductionVideoTerms(
     .maybeSingle();
 
   if (error || !data) {
-    throw new Error("KALIZA_UPGRADE_REQUIRED:active_subscription");
+    const target = await getVideoUpgradeTarget(admin);
+    throw new Error(
+      "KALIZA_UPGRADE_REQUIRED:video_generation" +
+        (target ? ":" + target.id + ":" + target.name : ""),
+    );
   }
 
   const snapshot = data.plan_snapshot as ProductionPlanSnapshot | null;
