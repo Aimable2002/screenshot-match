@@ -119,47 +119,47 @@ export function Pricing() {
     campaign_starter_2026: {
       name: "Campaign Starter",
       eyebrow: "Your first step",
-      description: "Get your marketing moving with the essentials to prepare and publish your first campaign.",
+      description: "For a first campaign with essential research, creative preparation and publishing.",
       audience: "For a focused first campaign",
-      features: ["Essential business research", "A clear campaign direction", "AI-assisted creative preparation", "Publishing to one connected platform", "Basic campaign monitoring"],
+      features: ["Essential business research", "First-campaign strategy and preparation", "5–10 AI-generated images per month", "Publishing to one connected social account", "Basic campaign monitoring"],
     },
     starter_2026: {
       name: "Starter",
       eyebrow: "Build consistency",
-      description: "Create a dependable marketing rhythm with regular content and practical campaign guidance.",
+      description: "For regular content production and ongoing campaign support.",
       audience: "For growing businesses",
-      features: ["Deeper business and audience research", "A structured marketing strategy", "Consistent creative production", "Campaign publishing and monitoring", "Actionable performance recommendations"],
+      features: ["Business and audience research", "Structured marketing strategy", "30–50 AI-generated images per month", "Social content publishing", "Campaign monitoring and recommendations"],
     },
     growth_2026: {
       name: "Growth",
       eyebrow: "Most popular",
-      description: "Move beyond consistency with video, creative experimentation and more active optimization.",
+      description: "For businesses that need more creative volume, video production and campaign optimization.",
       audience: "For businesses ready to scale",
-      features: ["Advanced market and audience research", "Creative variations for testing", "Video production with sound", "More frequent campaign monitoring", "Ongoing optimization recommendations"],
+      features: ["Advanced business and audience research", "Creative variations for testing", "50–75 AI-generated images per month", "5 × 10-second 1080p videos with sound", "Campaign monitoring and optimization"],
       featured: true,
     },
     business_2026: {
       name: "Business",
       eyebrow: "More operating room",
-      description: "Run a fuller marketing operation with greater creative volume and more active campaign management.",
+      description: "For businesses managing a larger volume of creative and active campaigns.",
       audience: "For established marketing needs",
-      features: ["Deeper marketing intelligence", "Higher-volume creative production", "More video for campaign variety", "Frequent monitoring and optimization", "Expanded operational capacity"],
+      features: ["Deeper market and audience research", "Creative variations and testing", "75–100 AI-generated images per month", "10 × 10-second 1080p videos with sound", "Campaign monitoring and optimization"],
     },
     business_plus_2026: {
       name: "Business Plus",
       eyebrow: "Maximum capacity",
-      description: "Give your marketing operation room to run at its highest included production and intelligence capacity.",
+      description: "For high-volume marketing operations with the largest included production allowance.",
       audience: "For ambitious, high-volume teams",
-      features: ["Extensive market and audience research", "High-volume creative experimentation", "Largest included video allowance", "More frequent campaign intelligence", "Highest included operating capacity"],
+      features: ["Extensive business, audience and market research", "High-volume creative production and experimentation", "150–200 AI-generated images per month", "20 × 10-second 1080p videos with sound", "Campaign monitoring and optimization"],
     },
   };
 
-  const packageDetails: Record<string, { research: string; strategy: string; creative: string; monitoring: string }> = {
-    campaign_starter_2026: { research: "Essential business research", strategy: "First-campaign direction", creative: "AI-assisted creative preparation", monitoring: "Basic campaign monitoring" },
-    starter_2026: { research: "Business and audience research", strategy: "Structured marketing strategy", creative: "Consistent creative production", monitoring: "Performance monitoring and recommendations" },
-    growth_2026: { research: "Advanced business and audience research", strategy: "Growth-focused marketing strategy", creative: "Creative variations and experimentation", monitoring: "More frequent monitoring and optimization" },
-    business_2026: { research: "Deeper market and audience research", strategy: "Expanded marketing strategy", creative: "Higher-volume creative variations and testing", monitoring: "Frequent monitoring and optimization" },
-    business_plus_2026: { research: "Extensive business, audience and market research", strategy: "Comprehensive marketing strategy", creative: "High-volume creative production and experimentation", monitoring: "More frequent campaign intelligence and optimization" },
+  const packageDetails: Record<string, { research: string; strategy: string; creative: string; monitoring: string; aiCapacity: string }> = {
+    campaign_starter_2026: { research: "Essential business research", strategy: "First-campaign direction", creative: "AI-assisted creative preparation", monitoring: "Basic campaign monitoring", aiCapacity: "Essential" },
+    starter_2026: { research: "Business and audience research", strategy: "Structured marketing strategy", creative: "Consistent creative production", monitoring: "Performance monitoring and recommendations", aiCapacity: "Increased" },
+    growth_2026: { research: "Advanced business and audience research", strategy: "Growth-focused marketing strategy", creative: "Creative variations and experimentation", monitoring: "Campaign monitoring and optimization", aiCapacity: "Greater than Starter" },
+    business_2026: { research: "Deeper market and audience research", strategy: "Expanded marketing strategy", creative: "Higher-volume creative variations and testing", monitoring: "Campaign monitoring and optimization", aiCapacity: "Higher than Growth" },
+    business_plus_2026: { research: "Extensive business, audience and market research", strategy: "Comprehensive marketing strategy", creative: "High-volume creative production and experimentation", monitoring: "Campaign monitoring and optimization", aiCapacity: "Highest package capacity" },
   };
 
   return (
@@ -290,6 +290,10 @@ export function Pricing() {
                   <tr>
                     <th scope="row">Marketing strategy</th>
                     {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.strategy ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI operating capacity</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.aiCapacity ?? "Included"}</td>)}
                   </tr>
                   <tr>
                     <th scope="row">AI agent conversations</th>
