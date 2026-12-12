@@ -30,6 +30,10 @@ import {
   testZernioMetaConfiguration,
   createZernioSystemProfile,
   ensureZernioWebhook,
+  startZernioSystemFacebookConnection,
+  completeZernioSystemFacebookConnection,
+  connectZernioSystemMetaAds,
+  listZernioSystemAccounts,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -603,6 +607,65 @@ function AdminPage() {
       setNotice(null);
       setErrorText(error instanceof Error ? error.message : "Could not provision the Zernio system profile.");
     },
+  });
+
+  const startZernioFacebook = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return startZernioSystemFacebookConnection({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      if (result.authUrl) window.location.assign(result.authUrl);
+      else setNotice("Facebook is already connected to the Kaliza system profile.");
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not start Facebook connection."); },
+  });
+
+  const finishZernioFacebook = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return completeZernioSystemFacebookConnection({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      const firstPage = result.pages[0];
+      if (firstPage?.id) setZernioFacebookPageId(firstPage.id);
+      setNotice(`Facebook connected. ${result.pages.length} Page(s) available.`);
+      setErrorText(null);
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Facebook connection is not complete."); },
+  });
+
+  const connectZernioAds = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return connectZernioSystemMetaAds({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      const firstAccount = result.adAccounts[0];
+      if (firstAccount?.id) setZernioMetaAdAccountId(firstAccount.id);
+      setNotice(`Meta Ads connected. ${result.adAccounts.length} ad account(s) available.`);
+      setErrorText(null);
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not connect Meta Ads."); },
+  });
+
+  const refreshZernioSystemAccounts = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return listZernioSystemAccounts({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      if (result.pages[0]?.id) setZernioFacebookPageId(result.pages[0].id);
+      if (result.adAccounts[0]?.id) setZernioMetaAdAccountId(result.adAccounts[0].id);
+      if (result.phoneNumbers[0]?.id) setZernioSmsAccountId(result.phoneNumbers[0].id);
+      setNotice("Connected Zernio account identifiers refreshed.");
+      setErrorText(null);
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not refresh Zernio accounts."); },
   });
 
   const registerZernioWebhook = useMutation({
@@ -1591,6 +1654,20 @@ function AdminPage() {
             <div>
               <Button type="button" variant="outline" size="sm" disabled={registerZernioWebhook.isPending} onClick={() => registerZernioWebhook.mutate()}>
                 {registerZernioWebhook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Register / verify webhook
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={startZernioFacebook.isPending || !zernioSystemProfileId} onClick={() => startZernioFacebook.mutate()}>
+                {startZernioFacebook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Connect Kaliza Facebook
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={finishZernioFacebook.isPending || !zernioSystemProfileId} onClick={() => finishZernioFacebook.mutate()}>
+                {finishZernioFacebook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Complete Facebook connection
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={connectZernioAds.isPending || !zernioSystemProfileId} onClick={() => connectZernioAds.mutate()}>
+                {connectZernioAds.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Connect Meta Ads
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={refreshZernioSystemAccounts.isPending || !zernioSystemProfileId} onClick={() => refreshZernioSystemAccounts.mutate()}>
+                {refreshZernioSystemAccounts.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Refresh account IDs
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">Connect Kaliza's central Facebook account and SMS number to this Zernio profile first. Copy the resulting account IDs here. Zernio's own workspace API key remains server-side and is never exposed to customers.</p>
