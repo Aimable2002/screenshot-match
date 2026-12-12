@@ -4,8 +4,8 @@ import { getAdminClient } from "../lib/supabase-admin.server";
 import { canAutomaticallyResumeTask, classifyRecoverableAgentError } from "../lib/agent-task-recovery";
 
 /**
- * Protected Netlify background worker for queued business-agent tasks.
- * The public server function validates the user's Supabase token and business ownership again.
+ * Protected background task handler for queued business-agent tasks.
+ * The application server function validates the user's Supabase token and business ownership again.
  */
 export default async function processAgentTask(request: Request) {
   if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
