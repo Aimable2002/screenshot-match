@@ -853,9 +853,9 @@ export async function listZernioSystemAdAccounts() {
 
 export async function sendZernioWhatsAppTemplateMessage(input: {
   businessId: string; accountId: string; to: string; templateName: string;
-  templateLanguage: string; templateParams?: string[]; approved: boolean;
+  templateLanguage: string; templateParams?: string[]; approved: boolean; recipientConsented: boolean;
 }) {
-  if (!input.approved) throw new Error("The business owner must approve this WhatsApp message.");
+  if (!input.approved || !input.recipientConsented) throw new Error("The owner must approve this WhatsApp message and the recipient must have opted in.");
   const { data: account } = await getAdminClient().from("zernio_accounts")
     .select("provider_account_id,platform").eq("business_id", input.businessId)
     .eq("provider_account_id", input.accountId).maybeSingle();
@@ -881,9 +881,9 @@ export async function sendZernioWhatsAppTemplateMessage(input: {
 
 export async function sendZernioMms(input: {
   businessId: string; accountId: string; to: string; message?: string;
-  attachmentUrl: string; approved: boolean;
+  attachmentUrl: string; approved: boolean; recipientConsented: boolean;
 }) {
-  if (!input.approved) throw new Error("The business owner must approve this MMS.");
+  if (!input.approved || !input.recipientConsented) throw new Error("The owner must approve this MMS and the recipient must have opted in.");
   const profile = await getZernioBusinessProfile(input.businessId);
   if (!profile) throw new Error("The business Zernio profile is not configured.");
   const [senders, numbers] = await Promise.all([
