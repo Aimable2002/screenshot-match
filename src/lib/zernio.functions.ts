@@ -335,13 +335,14 @@ export const sendBusinessWhatsAppTemplate = createServerFn({ method: "POST" })
     templateLanguage: z.string().min(2).max(20),
     templateParams: z.array(z.string().max(1000)).max(50).optional(),
     ownerApproved: z.literal(true),
+    recipientConsented: z.literal(true),
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return sendZernioWhatsAppTemplateMessage({
       businessId: data.businessId, accountId: data.accountId, to: data.to,
       templateName: data.templateName, templateLanguage: data.templateLanguage,
-      templateParams: data.templateParams, approved: data.ownerApproved,
+      templateParams: data.templateParams, approved: data.ownerApproved, recipientConsented: data.recipientConsented,
     });
   });
 
@@ -352,12 +353,13 @@ export const sendBusinessMms = createServerFn({ method: "POST" })
     message: z.string().max(1500).optional(),
     attachmentUrl: z.string().url().refine((v) => v.startsWith("https://")),
     ownerApproved: z.literal(true),
+    recipientConsented: z.literal(true),
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return sendZernioMms({
       businessId: data.businessId, accountId: data.accountId, to: data.to,
-      message: data.message, attachmentUrl: data.attachmentUrl, approved: data.ownerApproved,
+      message: data.message, attachmentUrl: data.attachmentUrl, approved: data.ownerApproved, recipientConsented: data.recipientConsented,
     });
   });
 
