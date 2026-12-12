@@ -530,3 +530,25 @@ export async function getZernioConnectionOptions(input: { businessId: string; co
     path: { connectionId: input.connectionId },
   });
 }
+
+export async function ensureZernioSystemProfile() {
+  const admin = getAdminClient();
+  const { data: config, error } = await admin.from("platform_config")
+    .select("zernio_system_profile_id").eq("id", true).single();
+  if (error) throw new Error("Kaliza could not load its Zernio system profile setting.");
+  if (config?.zernio_system_profile_id) return { profileId: config.zernio_system_profile_id, created: false };
+
+  const api = getZernioClient();
+  const listed = await api.v2.profiles.listProfiles({ query: { limit: 100 } });
+  const existing = (listed.data ?? []).find((profile) => profile.externalId === "kaliza-system");
+  const profile = existing ?? await api.v2.profiles.createProfile({
+    body: { name: "Kaliza Operations", externalId: "kaliza-system", contentRetention: "none" },
+  });
+  if (!profile.id) throw new Error("Zernio did not return a system profile identifier.");
+  const { error: saveError } = await admin.from("platform_config").update({
+    zernio_system_profile_id: profile.id,
+    updated_at: new Date().toISOString(),
+  }).eq("id", true);
+  if (saveError) throw new Error("Zernio system profile exists but Kaliza could not save its identifier.");
+  return { profileId: profile.id, created: !existing };
+}
