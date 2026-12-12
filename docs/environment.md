@@ -27,7 +27,6 @@ AI and worker:
 - `OPENROUTER_API_KEY`
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET`
-- `KALIZA_DIAGNOSTICS_SECRET`
 
 Zernio:
 - `ZERNIO_API_KEY` — one Kaliza workspace API key. The official `@zernio/node` SDK reads it directly from the environment; never expose it through a `VITE_*` variable.
