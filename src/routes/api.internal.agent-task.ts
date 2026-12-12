@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import processAgentTask from "../../netlify/functions/kaliza-agent-task.mts";
+import processAgentTask from "../server/agent-task-handler";
 
 export const Route = createFileRoute("/api/internal/agent-task")({
   server: {
