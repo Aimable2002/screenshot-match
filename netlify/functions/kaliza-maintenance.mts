@@ -11,6 +11,7 @@ import { processPendingBusinessArtifacts } from "../../src/lib/artifacts.server"
 import { runCampaignMonitoringCycle } from "../../src/lib/campaign-monitoring.server";
 import { runProactiveBusinessCheckups } from "../../src/lib/proactive-business-checkup.server";
 import { checkAllProviderHealth } from "../../src/lib/provider-health.server";
+import { processZernioWebhookEvents } from "../../src/lib/zernio-webhooks.server";
 
 export const config = { background: true };
 
@@ -21,6 +22,14 @@ export default async function maintenance(request: Request) {
   const admin = getAdminClient();
   const checkedAt = new Date().toISOString();
   const results: Record<string, unknown> = {};
+
+  try {
+    results["zernioWebhooks"] = await processZernioWebhookEvents(30);
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Zernio webhook processing failed.";
+    results["zernioWebhooks"] = { status: "degraded", error: message };
+    console.error("Kaliza Zernio webhook processing failed", error);
+  }
 
   // V4 hosted card checkout is supported. Subscription renewals remain manual until
   // Flutterwave documents a v4 card-tokenization/consent flow for this merchant.
