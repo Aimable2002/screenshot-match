@@ -270,7 +270,7 @@ export function ProductionWorkspace() {
           ]);
           setNotice("");
         } else {
-          setNotice(result.message);
+          setNotice(userFacingErrorMessage(result.message, "The task could not be completed. Please try again."));
         }
         return;
       }
