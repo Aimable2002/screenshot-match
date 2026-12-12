@@ -122,3 +122,6 @@ comment on column public.platform_config.zernio_system_meta_ad_account_id is
   'Admin-selected Zernio Meta ad-account ID for the Kaliza-managed central advertising workflow.';
 comment on column public.platform_config.zernio_system_facebook_page_id is
   'Admin-selected Facebook Page ID used by Kaliza-managed Meta advertising.';
+
+alter table public.zernio_webhook_credentials
+  add column if not exists webhook_url text;
