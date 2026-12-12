@@ -20,16 +20,20 @@ export async function providerJson<T extends object = ProviderJson>(
   try {
     response = await fetch(url, { ...init, signal: init.signal ?? AbortSignal.timeout(30000) });
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Provider network request failed.";
-    throw new ProviderRequestError(message, null, options.outcomeUnknownOnNetwork ?? false);
+    console.error("[provider-network-failed]", error);
+    throw new ProviderRequestError(
+      "A connected service is temporarily unavailable. Please try again.",
+      null,
+      options.outcomeUnknownOnNetwork ?? false,
+    );
   }
   let text: string;
   try {
     text = await response.text();
   } catch (error) {
-    const message = error instanceof Error ? error.message : "Provider response could not be read.";
+    console.error("[provider-response-read-failed]", { status: response.status, error });
     throw new ProviderRequestError(
-      message,
+      "A connected service returned an unreadable response. Please try again.",
       response.status,
       options.outcomeUnknownOnHttpError ?? false,
     );
