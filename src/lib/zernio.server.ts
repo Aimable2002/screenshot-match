@@ -586,15 +586,19 @@ export async function createZernioTrackingSite(input: {
   const row = result as unknown as Record<string, unknown>;
   const siteId = typeof row["id"] === "string" ? row["id"] : typeof row["siteId"] === "string" ? row["siteId"] : null;
   if (!siteId) throw new Error("Zernio created a tracking site without returning its identifier.");
-  const destinationIds = Array.isArray(row["destinations"])
-    ? row["destinations"].map((item) => typeof item === "string" ? item
-      : item && typeof item === "object" && typeof (item as Record<string, unknown>)["id"] === "string"
-        ? (item as Record<string, unknown>)["id"] as string : null).filter((value): value is string => Boolean(value))
+  const destinations = Array.isArray(row["destinations"])
+    ? row["destinations"].map((item) => {
+        if (!item || typeof item !== "object") return null;
+        const destination = item as Record<string, unknown>;
+        return typeof destination["accountId"] === "string" && typeof destination["destinationId"] === "string"
+          ? { accountId: destination["accountId"], destinationId: destination["destinationId"] }
+          : null;
+      }).filter((value): value is { accountId: string; destinationId: string } => Boolean(value))
     : [];
   const { error } = await getAdminClient().from("zernio_tracking_sites").upsert({
     business_id: input.businessId,
     provider_site_id: siteId,
-    destination_ids: destinationIds,
+    destination_ids: destinations,
     metadata: row,
     updated_at: new Date().toISOString(),
   }, { onConflict: "provider_site_id" });
@@ -611,14 +615,22 @@ export async function sendZernioConversionEvents(input: {
   if (input.consent.adUserData !== "GRANTED" || input.consent.adStorage !== "GRANTED")
     throw new Error("Conversion data cannot be transmitted without the required advertising-data consent.");
   if (!input.destinationId) throw new Error("A business-owned Zernio tracking destination is required.");
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account) throw new Error("The conversion destination account does not belong to this business.");
   const { data: site } = await getAdminClient().from("zernio_tracking_sites")
-    .select("destination_ids").eq("business_id", input.businessId).contains("destination_ids", [input.destinationId]).maybeSingle();
+    .select("destination_ids").eq("business_id", input.businessId)
+    .contains("destination_ids", [{ accountId: input.accountId, destinationId: input.destinationId }]).maybeSingle();
   if (!site) throw new Error("The conversion destination does not belong to this business.");
-  return getZernioClient().v2.tracking.createConversions({
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  return getZernioClient().v2.tracking.createTrackingEvents({
     headers: { "idempotency-key": randomUUID() },
     body: {
-      accountId: input.accountId,
-      ...(input.destinationId ? { destinationId: input.destinationId } : {}),
+      profileId: profile.provider_profile_id,
+      destinations: [{ accountId: input.accountId, destinationId: input.destinationId }],
+      consent: input.consent,
       events: input.events.map((event) => ({ ...event, consent: input.consent })) as never,
     },
   });
