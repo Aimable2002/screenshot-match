@@ -240,6 +240,101 @@ export function Pricing() {
           </div>
         )}
 
+        {!!plans.data?.length && (
+          <section className="pricing-comparison" aria-labelledby="pricing-comparison-title">
+            <div className="pricing-comparison-heading">
+              <div>
+                <p className="pricing-eyebrow">Side-by-side details</p>
+                <h2 id="pricing-comparison-title">Compare all package features</h2>
+                <p>See exactly what each package includes before choosing.</p>
+              </div>
+            </div>
+            <div className="pricing-table-scroll">
+              <table className="pricing-feature-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Included features</th>
+                    {plans.data.map((plan) => (
+                      <th scope="col" key={plan.id}>
+                        <span>{packageContent[plan.code]?.name ?? plan.name}</span>
+                        <strong>{money(plan)}</strong>
+                        <small>{plan.billing_period === "yearly" ? "per year" : "per month"}</small>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Creative production</th></tr>
+                  <tr>
+                    <th scope="row">AI-generated images</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.image_commitment_max == null ? "Not specified" : `${plan.image_commitment_min ?? 0}–${plan.image_commitment_max} / month`}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI-generated videos</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? `${plan.video_commitment_max} / month` : "Not included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Video format</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? `${String(plan.entitlements?.["video_duration_seconds"] ?? "10")} sec · ${String(plan.entitlements?.["video_resolution"] ?? "1080p")} · ${plan.entitlements?.["video_sound"] === true ? "with sound" : "without sound"}` : "—"}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing intelligence & AI</th></tr>
+                  <tr>
+                    <th scope="row">Business and market research</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[0] ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Marketing strategy</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[1] ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI agent conversations</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included · usage follows plan AI capacity</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Shared business intelligence</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["shared_intelligence"] === true ? "Included" : "Not included"}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Publishing & campaign management</th></tr>
+                  <tr>
+                    <th scope="row">Social content publishing</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Creative testing and variations</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[2] ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Campaign monitoring</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[4] ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Connected social accounts</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["connected_account_allowance"] == null ? "Not specified in package terms" : String(plan.entitlements["connected_account_allowance"])}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Communications & funding</th></tr>
+                  <tr>
+                    <th scope="row">AI agent messages</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included · no fixed message count</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">In-app notifications</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">SMS notifications</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Optional · no package-specific quota</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Advertising budget</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Funded separately</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="pricing-table-footnote">“Not specified” means the current package catalogue does not define a separate allowance. SMS notifications depend on account preferences, a verified phone number and platform availability. Advertising funds are not part of the subscription price.</p>
+          </section>
+        )}
+
         <div className="pricing-separation-note">
           <CircleAlert size={17} aria-hidden="true" />
           <p><strong>Advertising budget is separate.</strong> Your plan covers Kaliza’s service and included production. Any money allocated to Meta advertising is funded separately.</p>
