@@ -47,7 +47,7 @@ function BillingPage() {
   const [line1, setLine1] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [state, setState] = useState("Kigali");
-  const [paymentMethod, setPaymentMethod] = useState<"card" | "mobile_money">("card");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "mobile_money" | null>(null);
   const [mobileMoneyNetwork, setMobileMoneyNetwork] = useState("");
   const [pendingMobilePaymentId, setPendingMobilePaymentId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -225,9 +225,9 @@ function BillingPage() {
       if (!result.ok) throw new Error("message" in result ? String(result.message) : "Payment could not start.");
       return result;
     },
-    onSuccess: (result) => {
+    onSuccess: (result, variables) => {
       checkoutRequestRef.current = null;
-      if (paymentMethod === "card" && result.checkoutUrl) window.location.assign(result.checkoutUrl);
+      if (variables.paymentMethod === "card" && result.checkoutUrl) window.location.assign(result.checkoutUrl);
       else {
         setPendingMobilePaymentId(result.paymentIntentId);
         const localAmount = "localAmountMinor" in result && "localCurrency" in result && typeof result.localAmountMinor === "number" && typeof result.localCurrency === "string"
@@ -347,7 +347,7 @@ function BillingPage() {
             <div>
               <h2 className="text-xl font-semibold">Your subscription</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Kaliza uses Flutterwave v4 for secure card checkout. Subscription renewals are manual: complete a new card payment before your current billing period ends.
+                Choose card or mobile money for each purchase. Subscription renewals are manual: complete a new payment before your current billing period ends.
               </p>
             </div>
             {subscription ? (
@@ -398,16 +398,34 @@ function BillingPage() {
             )}
           </section>
 
+          <section className="space-y-4 border-t border-border/70 pt-7">
+            <div><h2 className="text-xl font-semibold">Payment method</h2><p className="mt-1 text-sm text-muted-foreground">Catalogue prices stay in USD. Mobile-money checkout converts the USD price to the selected network currency using a recorded exchange quote.</p></div>
+            <div className="flex flex-wrap gap-3">
+              <Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Pay by card (USD)</Button>
+              <Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button>
+            </div>
+            {paymentMethod === "mobile_money" && <div className="max-w-md space-y-2">
+              <Label htmlFor="mobile-network">Mobile-money network</Label>
+              <select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}>
+                <option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>
+                {(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}
+              </select>
+              {mobileNetworks.isError && <p className="text-xs text-destructive">Networks could not be loaded for this country. Check the country code and retry.</p>}
+              {!mobileNetworks.isLoading && !mobileNetworks.isError && mobileNetworks.data?.networks.length === 0 && <p className="text-xs text-muted-foreground">Flutterwave returned no mobile-money networks for this country.</p>}
+            </div>}
+            {pendingMobilePaymentId && <div className="rounded-lg border p-3 space-y-2"><p className="text-sm">Payment request sent. Complete authorization on your phone, then check the payment status.</p><Button type="button" variant="outline" onClick={() => verify.mutate({ paymentId: pendingMobilePaymentId })} disabled={verify.isPending}>Check mobile-money payment</Button></div>}
+          </section>
+
           <section id="subscription-plans" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Subscription plans</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Pay by card through Flutterwave v4. You will renew each billing period manually; credits are added only after payment verification.
+                Choose your preferred payment method above. You will renew each billing period manually; credits are added only after payment verification.
               </p>
             </div>
             {requestedPlanId && billing.data?.plans.some((plan) => plan.id === requestedPlanId) && (
               <p className="text-sm text-primary">
-                Package selected from pricing: <strong>{billing.data.plans.find((plan) => plan.id === requestedPlanId)?.name}</strong>. Complete your cardholder details below, then continue with this package.
+                Package selected from pricing: <strong>{billing.data.plans.find((plan) => plan.id === requestedPlanId)?.name}</strong>. Complete your payment details below, then continue with this package.
               </p>
             )}
             {billing.data?.plans.length ? (
@@ -434,7 +452,7 @@ function BillingPage() {
                     <Button
                       onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id, paymentMethod, ...(paymentMethod === "mobile_money" ? { mobileMoneyNetwork } : {}) })}
                       disabled={
-                        checkout.isPending ||
+                        !paymentMethod || checkout.isPending ||
                         !customerReady ||
                         (paymentMethod === "mobile_money" && !mobileMoneyNetwork) ||
                         (subscription?.status === "active" &&
@@ -447,7 +465,7 @@ function BillingPage() {
                           ? Number(plan.price_minor) > Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0)
                             ? "Upgrade to this plan"
                             : "Current plan or lower tier"
-                          : "Subscribe with card"}
+                          : paymentMethod === "mobile_money" ? "Subscribe with mobile money" : paymentMethod === "card" ? "Subscribe with card" : "Choose payment method"}
                     </Button>
                   </article>
                 ))}
@@ -457,24 +475,6 @@ function BillingPage() {
                 No subscription plans are currently available.
               </p>
             )}
-          </section>
-
-          <section className="space-y-4 border-t border-border/70 pt-7">
-            <div><h2 className="text-xl font-semibold">Payment method</h2><p className="mt-1 text-sm text-muted-foreground">Catalogue prices stay in USD. Mobile-money checkout converts the USD price to the selected network currency using a recorded exchange quote.</p></div>
-            <div className="flex flex-wrap gap-3">
-              <Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Pay by card (USD)</Button>
-              <Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button>
-            </div>
-            {paymentMethod === "mobile_money" && <div className="max-w-md space-y-2">
-              <Label htmlFor="mobile-network">Mobile-money network</Label>
-              <select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}>
-                <option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>
-                {(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}
-              </select>
-              {mobileNetworks.isError && <p className="text-xs text-destructive">Networks could not be loaded for this country. Check the country code and retry.</p>}
-              {!mobileNetworks.isLoading && !mobileNetworks.isError && mobileNetworks.data?.networks.length === 0 && <p className="text-xs text-muted-foreground">Flutterwave returned no mobile-money networks for this country.</p>}
-            </div>}
-            {pendingMobilePaymentId && <div className="rounded-lg border p-3 space-y-2"><p className="text-sm">Payment request sent. Complete authorization on your phone, then check the payment status.</p><Button type="button" variant="outline" onClick={() => verify.mutate({ paymentId: pendingMobilePaymentId })} disabled={verify.isPending}>Check mobile-money payment</Button></div>}
           </section>
 
           <section id="ai-topups" className="space-y-4 border-t border-border/70 pt-7">
@@ -505,9 +505,9 @@ function BillingPage() {
                         size="sm"
                         className="mt-2"
                         onClick={() => checkout.mutate({ purpose: "ai_topup", packageId: pack.id, paymentMethod, ...(paymentMethod === "mobile_money" ? { mobileMoneyNetwork } : {}) })}
-                        disabled={checkout.isPending || !customerReady || (paymentMethod === "mobile_money" && !mobileMoneyNetwork)}
+                        disabled={!paymentMethod || checkout.isPending || !customerReady || (paymentMethod === "mobile_money" && !mobileMoneyNetwork)}
                       >
-                        Buy credits
+                        {paymentMethod === "mobile_money" ? "Buy with mobile money" : paymentMethod === "card" ? "Buy with card" : "Choose payment method"}
                       </Button>
                     </div>
                   </article>
@@ -524,8 +524,7 @@ function BillingPage() {
             <div>
               <h2 className="text-xl font-semibold">Cardholder details</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Flutterwave requires billing details for recurring card subscriptions and top-ups.
-                Card numbers and CVV are entered only on Flutterwave's hosted checkout.
+                Flutterwave uses these details to process your selected payment method. Card numbers and CVV are entered only on Flutterwave's hosted checkout; mobile-money payments are authorized on your phone.
               </p>
             </div>
             <div className="grid gap-4 md:grid-cols-2">
