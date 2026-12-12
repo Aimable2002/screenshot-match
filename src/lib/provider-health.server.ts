@@ -67,7 +67,7 @@ export async function checkOpenRouterHealth(checkedAt = new Date().toISOString()
 }
 
 export async function checkFlutterwaveHealth(checkedAt = new Date().toISOString()): Promise<ProviderHealth> {
-  if (!process.env["FLUTTERWAVE_CLIENT_ID"]?.trim() || !process.env["FLUTTERWAVE_CLIENT_SECRET"]?.trim()) {
+  if (!process.env["FLUTTERWAVE_CLIENT_ID"]?.trim() || !process.env["FLUTTERWAVE_CLIENT_SECRET"]?.trim() || !process.env["FLUTTERWAVE_BASE_URL"]?.trim()) {
     return { provider: "flutterwave", status: "not_configured", checkedAt, lastErrorCode: "credentials_missing", metadata: { authenticated: false } };
   }
   const result = await checkFlutterwaveAuthentication();
