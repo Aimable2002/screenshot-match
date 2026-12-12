@@ -607,7 +607,7 @@ export const verifyMyPayment = createServerFn({ method: "POST" })
     if (intent.payment_method === "mobile_money") {
       if (!intent.provider_charge_id) return { ok: false as const, status: intent.status };
       const charge = await verifyFlutterwaveCharge(intent.provider_charge_id);
-      const currencyCountry: Record<string, string> = { RWF: "RW", KES: "KE", GHS: "GH", UGX: "UG", TZS: "TZ", ZMW: "ZM", XAF: "CM", XOF: "CI", ETB: "ET", MWK: "MW" };
+      const currencyCountry: Record<string, string> = { RWF: "RW", KES: "KE", GHS: "GH", UGX: "UG", TZS: "TZ", ZMW: "ZM", XAF: "CM", XOF: "CI", ETB: "ET", MWK: "MW", EGP: "EG" };
       const local = mobileMoneyCurrencies[currencyCountry[String(intent.local_currency)] ?? ""];
       const expected = Number(intent.local_amount_minor) / Math.pow(10, local?.precision ?? 2);
       if (charge.reference !== intent.reference || charge.currency !== intent.local_currency || Math.abs(Number(charge.amount) - expected) > 0.000001)
