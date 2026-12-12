@@ -138,7 +138,7 @@ function BillingPage() {
   });
   useEffect(() => {
     let cancelled = false;
-    void fetch("/.netlify/functions/kaliza-geo", { headers: { Accept: "application/json" } })
+    void fetch("/api/geo", { headers: { Accept: "application/json" } })
       .then(async (response) => { if (!response.ok) throw new Error("Country detection unavailable"); return await response.json() as { country?: string | null }; })
       .then((result) => {
         const supportedCountries = ["RW","KE","GH","UG","TZ","ZM","CM","CI","SN","CG","GA","TD","ET","MW","EG"];
