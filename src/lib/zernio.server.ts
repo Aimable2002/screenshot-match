@@ -123,10 +123,11 @@ export async function completeZernioAccountConnection(input: {
 }
 
 export async function syncZernioConnection(businessId: string, connectionId: string) {
-  const connection = await getZernioClient().v2.connections.getConnection({
-    path: { connectionId },
-  });
+  const connection = await getZernioClient().v2.connections.getConnection({ path: { connectionId } });
   const admin = getAdminClient();
+  const { data: profile, error: profileError } = await admin.from("zernio_profiles")
+    .select("id,provider_profile_id").eq("business_id", businessId).single();
+  if (profileError || !profile) throw new Error("Kaliza could not resolve the business Zernio profile.");
   const { error: updateError } = await admin.from("zernio_connections").update({
     status: connection.status,
     account_ids: connection.accountIds ?? [],
@@ -134,24 +135,28 @@ export async function syncZernioConnection(businessId: string, connectionId: str
     updated_at: new Date().toISOString(),
   }).eq("business_id", businessId).eq("provider_connection_id", connectionId);
   if (updateError) throw new Error("Kaliza could not update the Zernio connection status.");
-  const accounts = Array.isArray(connection.accounts) ? connection.accounts : [];
-  for (const account of accounts) {
-    if (!account || typeof account !== "object") continue;
-    const row = account as Record<string, unknown>;
-    const accountId = typeof row["id"] === "string" ? row["id"] : typeof row["accountId"] === "string" ? row["accountId"] : null;
-    if (!accountId) continue;
-    const { error } = await admin.from("zernio_accounts").upsert({
-      business_id: businessId,
-      provider_profile_id: connection.profileId,
-      provider_account_id: accountId,
-      platform: String(row["platform"] ?? connection.platform ?? "unknown"),
-      username: typeof row["username"] === "string" ? row["username"] : null,
-      display_name: typeof row["name"] === "string" ? row["name"] : null,
-      status: "connected",
-      metadata: row,
-      updated_at: new Date().toISOString(),
-    }, { onConflict: "provider_account_id" });
-    if (error) throw new Error("Kaliza could not save a connected Zernio account.");
+
+  if (connection.status === "connected") {
+    const listed = await getZernioClient().v2.accounts.listAccounts({
+      query: { profileId: profile.provider_profile_id, limit: 100 },
+    });
+    for (const account of listed.data ?? []) {
+      const row = account as unknown as Record<string, unknown>;
+      const accountId = typeof row["id"] === "string" ? row["id"] : null;
+      if (!accountId) continue;
+      const { error } = await admin.from("zernio_accounts").upsert({
+        business_id: businessId,
+        provider_profile_id: profile.provider_profile_id,
+        provider_account_id: accountId,
+        platform: String(row["platform"] ?? "unknown"),
+        username: typeof row["username"] === "string" ? row["username"] : null,
+        display_name: typeof row["name"] === "string" ? row["name"] : null,
+        status: "connected",
+        metadata: row,
+        updated_at: new Date().toISOString(),
+      }, { onConflict: "provider_account_id" });
+      if (error) throw new Error("Kaliza could not save a connected Zernio account.");
+    }
   }
   return connection;
 }
@@ -195,9 +200,29 @@ export async function publishZernioPost(input: {
 export async function listZernioInbox(businessId: string, limit = 50) {
   const profile = await getZernioBusinessProfile(businessId);
   if (!profile) return { data: [], pagination: null };
-  return getZernioClient().v2.conversations.listConversations({
+  const result = await getZernioClient().v2.conversations.listConversations({
     query: { profileId: profile.provider_profile_id, status: "active", limit: Math.max(1, Math.min(100, limit)) },
   });
+  const admin = getAdminClient();
+  for (const item of result.data ?? []) {
+    const row = item as unknown as Record<string, unknown>;
+    const conversationId = typeof row["id"] === "string" ? row["id"] : null;
+    if (!conversationId) continue;
+    const { error } = await admin.from("zernio_conversations").upsert({
+      business_id: businessId,
+      provider_conversation_id: conversationId,
+      provider_account_id: typeof row["accountId"] === "string" ? row["accountId"] : null,
+      platform: String(row["platform"] ?? "unknown"),
+      participant_name: typeof row["participantName"] === "string" ? row["participantName"] : null,
+      last_message: typeof row["lastMessage"] === "string" ? row["lastMessage"] : null,
+      last_message_at: typeof row["lastMessageAt"] === "string" ? row["lastMessageAt"] : null,
+      status: String(row["status"] ?? "active"),
+      metadata: row,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "provider_conversation_id" });
+    if (error) throw new Error("Kaliza could not synchronize the business inbox.");
+  }
+  return result;
 }
 
 /** Real outbound replies require explicit approval from the business owner at the calling layer. */
