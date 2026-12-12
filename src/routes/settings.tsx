@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, redirect, Link } from "@tanstack/react-router";
 import { ShellPage } from "@/components/app/app-shell";
 import { useEffect, useState } from "react";
@@ -133,7 +134,7 @@ function SettingsPage() {
       setError(null);
     },
     onError: (error) =>
-      setError(error instanceof Error ? error.message : "Verification code could not be sent."),
+      setError(userFacingErrorMessage(error, "Verification code could not be sent.")),
   });
   const verifyPhone = useMutation({
     mutationFn: async () => {
@@ -154,7 +155,7 @@ function SettingsPage() {
       setError(null);
     },
     onError: (error) =>
-      setError(error instanceof Error ? error.message : "Phone verification failed."),
+      setError(userFacingErrorMessage(error, "Phone verification failed.")),
   });
 
   async function save() {
