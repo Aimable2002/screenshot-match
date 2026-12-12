@@ -10,8 +10,7 @@ export class ZernioRunError extends Error {
   kind: string;
   constructor(kind: string, message: string) { super(message); this.name = "ZernioRunError"; this.kind = kind; }
 }
-export { ZernioRunError as SuperclerkRunError };
-export function isSuperclerkOutcomeUnknown(error: unknown) {
+export function isZernioOutcomeUnknown(error: unknown) {
   return error instanceof ZernioRunError && error.kind === "outcome_unknown";
 }
 export function centralMetaAccountId() { return META_ACCOUNT_AUTO; }
