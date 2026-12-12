@@ -21,5 +21,24 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Run tests
         run: bun run test
-      - name: Build application
+      - name: Build Render production server
+        env:
+          NITRO_PRESET: render-com
+          HOST: 0.0.0.0
         run: bun run build
+      - name: Smoke-test Render Node server
+        env:
+          PORT: 10000
+          HOST: 0.0.0.0
+        run: |
+          npm start > /tmp/kaliza-render.log 2>&1 &
+          SERVER_PID=$!
+          trap 'kill $SERVER_PID 2>/dev/null || true' EXIT
+          for attempt in $(seq 1 30); do
+            if curl --fail --silent http://127.0.0.1:10000/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+          cat /tmp/kaliza-render.log
+          exit 1
