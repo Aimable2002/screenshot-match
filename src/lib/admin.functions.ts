@@ -5,7 +5,7 @@ import { requiredEnv } from "./provider-http.server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
 import { runMetaTool, centralMetaAccountId } from "./zernio-meta.server";
-import { getZernioClient } from "./zernio.server";
+import { getZernioClient, ensureZernioSystemProfile as ensureZernioSystemProfileServer } from "./zernio.server";
 
 const tokenSchema = z.object({ accessToken: z.string().min(20) });
 export async function requireAdmin(accessToken: string) {
@@ -326,6 +326,21 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
+
+export const createZernioSystemProfile = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    if (!process.env["ZERNIO_API_KEY"]) throw new Error("Configure ZERNIO_API_KEY before creating the Kaliza system profile.");
+    const result = await ensureZernioSystemProfileServer();
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id,
+      action: "zernio_system_profile_ensured",
+      entity_type: "platform_config",
+      details: { profile_id: result.profileId, created: result.created },
+    });
+    return result;
+  });
 
 export const getAdminPlatformConfig = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
