@@ -2,11 +2,11 @@
 
 ## Runtime flow
 
-The authenticated application creates a business-scoped conversation and queues an agent task. The protected Netlify background function `/.netlify/functions/kaliza-agent-task` verifies `KALIZA_WORKER_SECRET` and invokes the server-side agent processor. The processor revalidates the Supabase access token and selected business ownership, reserves credits, loads only that business's profile and knowledge, uses OpenRouter Auto Router, records tool executions and settles or releases the reservation.
+The authenticated application creates a business-scoped conversation and queues an agent task. The protected Render application endpoint `/api/internal/agent-task` verifies `KALIZA_WORKER_SECRET` and invokes the server-side agent processor. The processor revalidates the Supabase access token and selected business ownership, reserves credits, loads only that business's profile and knowledge, uses OpenRouter Auto Router, records tool executions and settles or releases the reservation.
 
 The browser polls the task status and loads the persisted assistant response after completion. The client never supplies its own credit amount, provider cost or retail price.
 
-The scheduled function `kaliza-maintenance-scheduled` dispatches the longer-running `kaliza-maintenance` background worker every 5 minutes (UTC). It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. Netlify scheduled functions run automatically only on published deploys; use the Netlify Functions UI **Run now** action for a manual check on a deploy preview.
+The Render Cron Job invokes the protected `/api/internal/maintenance` endpoint every five minutes. It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. Render Cron Job executions are visible in the Render Dashboard; use a manual POST to the protected maintenance endpoint for an authenticated operational check.
 
 ## Database
 
@@ -51,7 +51,7 @@ Copy `.environment.example` to `.environment` and populate the project-specific 
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET`
 
-Provider credentials are additionally required for the specific workflow being enabled: Superclerk for Meta, Flutterwave for payments, and Bird for SMS.
+Provider credentials are additionally required for the specific workflow being enabled: Zernio for social and messaging workflows, and Flutterwave for payments.
 
 ## Feature gates
 
@@ -73,4 +73,4 @@ Both the environment gate and the matching `platform_config` switch must be enab
 - Payment allocation occurs only after server-side provider verification.
 - Meta campaign execution requires explicit owner intent and a confirmed wallet reservation.
 - Provider credentials alone do not prove that a provider connection is healthy.
-- A green build does not verify the Supabase schema, Netlify background functions or live provider credentials.
+- A green build does not verify the Supabase schema, Render internal task endpoint and Cron Job or live provider credentials.
