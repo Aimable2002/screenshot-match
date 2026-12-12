@@ -298,12 +298,42 @@ export function Pricing() {
                     {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["shared_intelligence"] === false ? "Not included" : "Included"}</td>)}
                   </tr>
                   <tr>
-                    <th scope="row">Research, strategy and operating capabilities</th>
+                    <th scope="row">Business and audience research</th>
                     {plans.data.map((plan) => {
-                      const features = Array.isArray(plan.entitlements?.["features"])
-                        ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string")
-                        : [];
-                      return <td key={plan.id}>{features.length ? features.join(" · ") : "Included"}</td>;
+                      const features = Array.isArray(plan.entitlements?.["features"]) ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string") : [];
+                      return <td key={plan.id}>{features[0] ?? "Included"}</td>;
+                    })}
+                  </tr>
+                  <tr>
+                    <th scope="row">Campaign strategy and preparation</th>
+                    {plans.data.map((plan) => {
+                      const features = Array.isArray(plan.entitlements?.["features"]) ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string") : [];
+                      const item = features.find((feature) => /campaign preparation|marketing strategy/i.test(feature));
+                      return <td key={plan.id}>{item ?? "Included in the AI marketing workflow"}</td>;
+                    })}
+                  </tr>
+                  <tr>
+                    <th scope="row">Creative variations and experimentation</th>
+                    {plans.data.map((plan) => {
+                      const features = Array.isArray(plan.entitlements?.["features"]) ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string") : [];
+                      const item = features.find((feature) => /creative variations|experimentation|creative production/i.test(feature));
+                      return <td key={plan.id}>{item ?? "Core creative production"}</td>;
+                    })}
+                  </tr>
+                  <tr>
+                    <th scope="row">Campaign monitoring and optimization</th>
+                    {plans.data.map((plan) => {
+                      const features = Array.isArray(plan.entitlements?.["features"]) ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string") : [];
+                      const item = features.find((feature) => /monitor|optimization|recommendation/i.test(feature));
+                      return <td key={plan.id}>{item ?? "Campaign monitoring included"}</td>;
+                    })}
+                  </tr>
+                  <tr>
+                    <th scope="row">Automation and operational capacity</th>
+                    {plans.data.map((plan) => {
+                      const features = Array.isArray(plan.entitlements?.["features"]) ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string") : [];
+                      const item = features.find((feature) => /automation|operational capacity/i.test(feature));
+                      return <td key={plan.id}>{item ?? "Standard package operations"}</td>;
                     })}
                   </tr>
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Creative production</th></tr>
@@ -327,14 +357,6 @@ export function Pricing() {
                   <tr>
                     <th scope="row">Social content publishing</th>
                     {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
-                  </tr>
-                  <tr>
-                    <th scope="row">Creative testing and variations</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[2] ?? "AI-assisted creative production"}</td>)}
-                  </tr>
-                  <tr>
-                    <th scope="row">Campaign monitoring</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[3] ?? "Campaign monitoring"}</td>)}
                   </tr>
                 </tbody>
               </table>
