@@ -12,6 +12,8 @@ describe("customer-facing error messages", () => {
   it("filters raw database and network errors", () => {
     expect(isInternalErrorMessage("permission denied for table payment_intents")).toBe(true);
     expect(isInternalErrorMessage("TypeError: Failed to fetch")).toBe(true);
+    expect(isInternalErrorMessage("Request failed with status code 403")).toBe(true);
+    expect(isInternalErrorMessage("Invalid OAuth access token")).toBe(true);
     expect(userFacingErrorMessage(
       { message: "duplicate key value violates unique constraint payment_intents_request_id_key" },
       "The request could not be completed.",
