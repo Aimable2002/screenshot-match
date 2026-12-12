@@ -186,7 +186,8 @@ export async function publishZernioPost(input: {
   if (input.accountTargets.some((target) => !allowed.has(target.accountId))) {
     throw new Error("One or more selected social accounts do not belong to this business.");
   }
-  return getZernioClient().v2.posts.createPost({
+  const result = await getZernioClient().v2.posts.createPost({
+    headers: { "idempotency-key": randomUUID() },
     body: {
       content: input.content,
       platforms: input.accountTargets,
@@ -195,6 +196,20 @@ export async function publishZernioPost(input: {
       ...(input.mediaItems?.length ? { mediaItems: input.mediaItems as never } : {}),
     },
   });
+  if (!result.id) throw new Error("Zernio did not return a post identifier.");
+  const { error } = await getAdminClient().from("zernio_posts").upsert({
+    business_id: input.businessId,
+    provider_post_id: result.id,
+    content: input.content,
+    platforms: input.accountTargets,
+    status: String(result.status ?? (input.scheduledFor ? "scheduled" : "submitted")),
+    scheduled_at: input.scheduledFor ?? null,
+    published_at: result.publishedAt ?? null,
+    metadata: result,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "provider_post_id" });
+  if (error) throw new Error("Zernio accepted the post but Kaliza could not save its reference. Reconcile before retrying.");
+  return result;
 }
 
 export async function listZernioInbox(businessId: string, limit = 50) {
@@ -561,4 +576,36 @@ export async function ensureZernioSystemProfile() {
   }).eq("id", true);
   if (saveError) throw new Error("Zernio system profile exists but Kaliza could not save its identifier.");
   return { profileId: profile.id, created: !existing };
+}
+
+export async function getZernioCentralMetaAdAccountId() {
+  const { data, error } = await getAdminClient().from("platform_config")
+    .select("zernio_system_meta_ad_account_id").eq("id", true).single();
+  if (error || !data?.zernio_system_meta_ad_account_id)
+    throw new Error("Configure Kaliza's central Zernio Meta ad account in Admin before boosting posts.");
+  return data.zernio_system_meta_ad_account_id;
+}
+
+export async function createZernioPostBoost(input: {
+  adAccountId: string; postId: string; name: string; budgetAmount: number; currency: string;
+  destinationUrl: string; startDate: string; endDate: string;
+  callToAction: string; countries: string[];
+}) {
+  return getZernioClient().v2.ads.createAdAccountBoost({
+    path: { adAccountId: input.adAccountId },
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      postId: input.postId,
+      name: input.name,
+      goal: "traffic",
+      budgetAmount: input.budgetAmount,
+      budgetType: "lifetime",
+      currency: input.currency,
+      linkUrl: input.destinationUrl,
+      callToAction: input.callToAction,
+      startDate: input.startDate,
+      endDate: input.endDate,
+      targeting: { countries: input.countries, placements: { publisherPlatforms: ["facebook", "instagram"] } },
+    },
+  });
 }
