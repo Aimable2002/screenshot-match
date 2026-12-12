@@ -7,7 +7,7 @@ import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder,
   verifyFlutterwaveOrder,
-  createFlutterwaveMobileMoneyCharge,
+  createFlutterwaveMobileMoneyPayment,
   getFlutterwaveMobileNetworks,
   verifyFlutterwaveCharge,
 } from "./flutterwave.server";
@@ -15,14 +15,14 @@ import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider
 import { notifyKalizaUser } from "./notifications.server";
 
 const customerSchema = z.object({
-  fullName: z.string().trim().min(2).max(100),
+  fullName: z.string().trim().min(2).max(100).optional(),
   phoneCountryCode: z.string().regex(/^\d{1,3}$/),
   phoneNumber: z.string().regex(/^\d{7,10}$/),
-  city: z.string().trim().min(2).max(80),
+  city: z.string().trim().min(2).max(80).optional(),
   country: z.string().regex(/^[A-Z]{2}$/),
-  line1: z.string().trim().min(3).max(120),
-  postalCode: z.string().trim().min(2).max(20),
-  state: z.string().trim().min(2).max(80),
+  line1: z.string().trim().min(3).max(120).optional(),
+  postalCode: z.string().trim().min(2).max(20).optional(),
+  state: z.string().trim().min(2).max(80).optional(),
 });
 const paymentSchema = z.object({
   accessToken: z.string().min(20),
@@ -91,6 +91,34 @@ async function getUsdRate(currency: string) {
     throw new Error("The exchange-rate provider returned an outdated quote. Please retry later.");
   return { rate, date: payload.date, source: "CurrencyFreaks Open Rates" };
 }
+export const getMobileMoneyQuote = createServerFn({ method: "GET" })
+  .inputValidator((v) => z.object({
+    accessToken: z.string().min(20),
+    country: z.string().regex(/^[A-Z]{2}$/),
+    planId: z.string().uuid().optional(),
+    packageId: z.string().uuid().optional(),
+  }).refine((v) => Boolean(v.planId) !== Boolean(v.packageId), "Choose exactly one package").parse(v))
+  .handler(async ({ data }) => {
+    await userFromToken(data.accessToken);
+    const local = mobileMoneyCurrencies[data.country];
+    if (!local) throw new Error("Flutterwave mobile money is not available in this country.");
+    const admin = getAdminClient();
+    const item = data.planId
+      ? await admin.from("subscription_plans").select("id,name,price_minor,currency,currency_precision,active").eq("id", data.planId).eq("active", true).maybeSingle()
+      : await admin.from("ai_credit_packages").select("id,name,price_minor,currency,currency_precision,active").eq("id", data.packageId!).eq("active", true).maybeSingle();
+    if (item.error || !item.data) throw new Error("The selected package is no longer available.");
+    const price = item.data;
+    const quote = await getUsdRate(local.currency);
+    const usdAmount = Number(price.price_minor) / Math.pow(10, Number(price.currency_precision ?? 2));
+    const localAmountMinor = Math.round(usdAmount * quote.rate * Math.pow(10, local.precision));
+    if (!Number.isSafeInteger(localAmountMinor) || localAmountMinor <= 0) throw new Error("The converted payment amount is invalid.");
+    return {
+      country: data.country, currency: local.currency, precision: local.precision,
+      localAmountMinor, usdAmount, rate: quote.rate, rateDate: quote.date, rateSource: quote.source,
+      packageName: price.name,
+    };
+  });
+
 export const getMobileMoneyNetworks = createServerFn({ method: "GET" })
   .inputValidator((v) => z.object({ accessToken: z.string().min(20), country: z.string().regex(/^[A-Z]{2}$/) }).parse(v))
   .handler(async ({ data }) => {
@@ -317,6 +345,14 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       localAmountMinor = Math.round(amountDecimal(amountMinor, currencyPrecision) * quote.rate * Math.pow(10, local.precision));
       if (localAmountMinor <= 0) throw new Error("The converted payment amount is invalid.");
     }
+    if (data.paymentMethod === "card") {
+      const customer = data.customer;
+      if (!customer.fullName || !customer.city || !customer.line1 || !customer.postalCode || !customer.state)
+        throw new Error("Complete the card billing details before continuing.");
+    } else {
+      if (!data.customer.phoneNumber || !data.customer.phoneCountryCode)
+        throw new Error("Enter the mobile-money phone number and country code.");
+    }
     const reference = `KZ-${data.requestId.replace(/-/g, "")}`;
     const { data: existing } = await admin
       .from("payment_intents")
@@ -340,7 +376,11 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           email: customer.email,
           redirectUrl,
           paymentMethod: "card",
-          customer: data.customer,
+          customer: {
+          fullName: data.customer.fullName!, phoneCountryCode: data.customer.phoneCountryCode,
+          phoneNumber: data.customer.phoneNumber, city: data.customer.city!, country: data.customer.country,
+          line1: data.customer.line1!, postalCode: data.customer.postalCode!, state: data.customer.state!,
+        },
         });
       } catch (error) {
         const unknown = error instanceof ProviderRequestError && error.outcomeUnknown;
@@ -512,10 +552,10 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         const local = mobileMoneyCurrencies[data.customer.country];
         if (!local || !data.mobileMoneyNetwork || localCurrency !== local.currency || localAmountMinor == null || fxRate == null || !fxSource || !fxQuotedAt)
           throw new Error("Mobile-money country, network or exchange quote is invalid.");
-        const charge = await createFlutterwaveMobileMoneyCharge({
+        const charge = await createFlutterwaveMobileMoneyPayment({
           amount: localAmountMinor / Math.pow(10, local.precision), currency: local.currency, reference,
           email: customer.email, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
-          phoneNumber: data.customer.phoneNumber, fullName: data.customer.fullName, address: { city: data.customer.city, country: data.customer.country, line1: data.customer.line1, postalCode: data.customer.postalCode, state: data.customer.state },
+          phoneNumber: data.customer.phoneNumber,
         });
         const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
         const { error: saveError } = await admin.from("payment_intents").update({
