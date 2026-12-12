@@ -3,7 +3,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
-import { runMetaTool, centralMetaAccountId } from "./superclerk.server";
+import { runMetaTool, centralMetaAccountId } from "./zernio-meta.server";
 import {
   executeMetaTrafficCampaign,
   syncMetaCampaignInsightsForBusiness,
