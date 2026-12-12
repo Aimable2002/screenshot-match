@@ -785,6 +785,17 @@ export const adminReconcilePaymentIntent = createServerFn({ method: "POST" })
       .maybeSingle();
     if (error || !intent) throw new Error("Payment intent not found.");
     if (intent.status === "succeeded") return { ok: true as const, status: "succeeded" };
+    if (intent.payment_method === "mobile_money") {
+      if (!intent.provider_charge_id) return { ok: false as const, status: intent.status, message: "No Flutterwave charge ID is recorded yet; retry only after provider status is checked." };
+      const charge = await verifyFlutterwaveCharge(intent.provider_charge_id);
+      const currencyCountry: Record<string, string> = { RWF: "RW", KES: "KE", GHS: "GH", UGX: "UG", TZS: "TZ", ZMW: "ZM", XAF: "CM", XOF: "CI", ETB: "ET", MWK: "MW", EGP: "EG" };
+      const local = mobileMoneyCurrencies[currencyCountry[String(intent.local_currency)] ?? ""];
+      const expected = Number(intent.local_amount_minor) / Math.pow(10, local?.precision ?? 2);
+      if (charge.reference !== intent.reference || charge.currency !== intent.local_currency || Math.abs(Number(charge.amount) - expected) > 0.000001 || !["completed", "succeeded"].includes(String(charge.status).toLowerCase()))
+        return { ok: false as const, status: intent.status, message: "Flutterwave has not confirmed a matching completed mobile-money charge." };
+      await completeVerifiedIntent(admin, intent as Record<string, unknown>, String(charge.id ?? intent.provider_charge_id), charge);
+      return { ok: true as const, status: "succeeded" };
+    }
     if (intent.provider_version === "v4") {
       if (!intent.provider_order_id)
         return {
