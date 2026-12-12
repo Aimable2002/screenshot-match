@@ -776,10 +776,17 @@ export async function sendZernioMms(input: {
   attachmentUrl: string; approved: boolean;
 }) {
   if (!input.approved) throw new Error("The business owner must approve this MMS.");
-  const { data: account } = await getAdminClient().from("zernio_accounts")
-    .select("provider_account_id,platform").eq("business_id", input.businessId)
-    .eq("provider_account_id", input.accountId).maybeSingle();
-  if (!account) throw new Error("The selected sender does not belong to this business.");
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const [senders, numbers] = await Promise.all([
+    getZernioClient().v2.sms.listSmsSenderIds({ query: { profileId: profile.provider_profile_id, limit: 100 } }),
+    getZernioClient().v2.phoneNumbers.listPhoneNumbers({ query: { profileId: profile.provider_profile_id, limit: 100 } }),
+  ]);
+  const allowed = new Set([
+    ...(senders.data ?? []).map((item) => item.id),
+    ...(numbers.data ?? []).map((item) => item.accountId ?? item.id),
+  ].filter((value): value is string => typeof value === "string"));
+  if (!allowed.has(input.accountId)) throw new Error("The selected SMS/MMS sender does not belong to this business.");
   return getZernioClient().v2.conversations.sendMessage({
     headers: { "idempotency-key": randomUUID() },
     body: {
