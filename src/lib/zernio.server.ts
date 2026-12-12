@@ -180,9 +180,12 @@ export async function publishZernioPost(input: {
   if (!profile) throw new Error("Connect a social account before publishing.");
   if (!input.accountTargets.length) throw new Error("Choose at least one connected social account.");
   const validAccounts = await listZernioBusinessAccounts(input.businessId);
-  const allowed = new Set(validAccounts.map((account) => String((account as Record<string, unknown>)["id"])));
-  if (input.accountTargets.some((target) => !allowed.has(target.accountId))) {
-    throw new Error("One or more selected social accounts do not belong to this business.");
+  const allowed = new Map(validAccounts.map((account) => {
+    const row = account as Record<string, unknown>;
+    return [String(row["id"]), String(row["platform"] ?? "")] as const;
+  }));
+  if (input.accountTargets.some((target) => allowed.get(target.accountId) !== target.platform)) {
+    throw new Error("One or more selected social accounts do not belong to this business or do not match their platform.");
   }
   const result = await getZernioClient().v2.posts.createPost({
     headers: { "idempotency-key": randomUUID() },
@@ -255,6 +258,7 @@ export async function sendZernioInboxReply(input: {
     .maybeSingle();
   if (!conversation) throw new Error("This conversation has not been synchronized to this business.");
   return getZernioClient().v2.conversations.sendMessage({
+    headers: { "idempotency-key": randomUUID() },
     body: { conversationId: input.conversationId, message: input.message },
   });
 }
