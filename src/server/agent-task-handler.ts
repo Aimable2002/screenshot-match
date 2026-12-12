@@ -1,7 +1,7 @@
-import { constantTimeEqual, requiredEnv } from "../../src/lib/provider-http.server";
-import { processBusinessAgentRequest, type AgentRequest } from "../../src/lib/agent.functions";
-import { getAdminClient } from "../../src/lib/supabase-admin.server";
-import { canAutomaticallyResumeTask, classifyRecoverableAgentError } from "../../src/lib/agent-task-recovery";
+import { constantTimeEqual, requiredEnv } from "../lib/provider-http.server";
+import { processBusinessAgentRequest, type AgentRequest } from "../lib/agent.functions";
+import { getAdminClient } from "../lib/supabase-admin.server";
+import { canAutomaticallyResumeTask, classifyRecoverableAgentError } from "../lib/agent-task-recovery";
 
 /**
  * Protected Netlify background worker for queued business-agent tasks.
