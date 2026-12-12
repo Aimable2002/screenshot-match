@@ -119,39 +119,47 @@ export function Pricing() {
     campaign_starter_2026: {
       name: "Campaign Starter",
       eyebrow: "Your first step",
-      description: "Get your marketing moving with the essentials to prepare and publish your first campaign.",
+      description: "For a first campaign with essential research, creative preparation and publishing.",
       audience: "For a focused first campaign",
-      features: ["Essential business research", "A clear campaign direction", "AI-assisted creative preparation", "Publishing to one connected platform", "Basic campaign monitoring"],
+      features: ["Essential business research", "First-campaign strategy and preparation", "5–10 AI-generated images per month", "Publishing to one connected social account", "Basic campaign monitoring"],
     },
     starter_2026: {
       name: "Starter",
       eyebrow: "Build consistency",
-      description: "Create a dependable marketing rhythm with regular content and practical campaign guidance.",
+      description: "For regular content production and ongoing campaign support.",
       audience: "For growing businesses",
-      features: ["Deeper business and audience research", "A structured marketing strategy", "Consistent creative production", "Campaign publishing and monitoring", "Actionable performance recommendations"],
+      features: ["Business and audience research", "Structured marketing strategy", "30–50 AI-generated images per month", "Social content publishing", "Campaign monitoring and recommendations"],
     },
     growth_2026: {
       name: "Growth",
       eyebrow: "Most popular",
-      description: "Move beyond consistency with video, creative experimentation and more active optimization.",
+      description: "For businesses that need more creative volume, video production and campaign optimization.",
       audience: "For businesses ready to scale",
-      features: ["Advanced market and audience research", "Creative variations for testing", "Video production with sound", "More frequent campaign monitoring", "Ongoing optimization recommendations"],
+      features: ["Advanced business and audience research", "Creative variations for testing", "50–75 AI-generated images per month", "5 × 10-second 1080p videos with sound", "Campaign monitoring and optimization"],
       featured: true,
     },
     business_2026: {
       name: "Business",
       eyebrow: "More operating room",
-      description: "Run a fuller marketing operation with greater creative volume and more active campaign management.",
+      description: "For businesses managing a larger volume of creative and active campaigns.",
       audience: "For established marketing needs",
-      features: ["Deeper marketing intelligence", "Higher-volume creative production", "More video for campaign variety", "Frequent monitoring and optimization", "Expanded operational capacity"],
+      features: ["Deeper market and audience research", "Creative variations and testing", "75–100 AI-generated images per month", "10 × 10-second 1080p videos with sound", "Campaign monitoring and optimization"],
     },
     business_plus_2026: {
       name: "Business Plus",
       eyebrow: "Maximum capacity",
-      description: "Give your marketing operation room to run at its highest included production and intelligence capacity.",
+      description: "For high-volume marketing operations with the largest included production allowance.",
       audience: "For ambitious, high-volume teams",
-      features: ["Extensive market and audience research", "High-volume creative experimentation", "Largest included video allowance", "More frequent campaign intelligence", "Highest included operating capacity"],
+      features: ["Extensive business, audience and market research", "High-volume creative production and experimentation", "150–200 AI-generated images per month", "20 × 10-second 1080p videos with sound", "Campaign monitoring and optimization"],
     },
+  };
+
+  const packageDetails: Record<string, { research: string; strategy: string; creative: string; monitoring: string; aiCapacity: string }> = {
+    campaign_starter_2026: { research: "Essential business research", strategy: "First-campaign direction", creative: "AI-assisted creative preparation", monitoring: "Basic campaign monitoring", aiCapacity: "Essential" },
+    starter_2026: { research: "Business and audience research", strategy: "Structured marketing strategy", creative: "Consistent creative production", monitoring: "Performance monitoring and recommendations", aiCapacity: "Increased" },
+    growth_2026: { research: "Advanced business and audience research", strategy: "Growth-focused marketing strategy", creative: "Creative variations and experimentation", monitoring: "Campaign monitoring and optimization", aiCapacity: "Greater than Starter" },
+    business_2026: { research: "Deeper market and audience research", strategy: "Expanded marketing strategy", creative: "Higher-volume creative variations and testing", monitoring: "Campaign monitoring and optimization", aiCapacity: "Higher than Growth" },
+    business_plus_2026: { research: "Extensive business, audience and market research", strategy: "Comprehensive marketing strategy", creative: "High-volume creative production and experimentation", monitoring: "Campaign monitoring and optimization", aiCapacity: "Highest package capacity" },
   };
 
   return (
@@ -175,7 +183,7 @@ export function Pricing() {
           <div className="pricing-packages">
             {plans.data.map((plan) => {
               const content = packageContent[plan.code] ?? {
-                name: "Kaliza package",
+                name: "Custom package",
                 eyebrow: "Monthly plan",
                 description: "A tailored level of AI-powered marketing support for your business.",
                 audience: "For your next stage",
@@ -185,26 +193,22 @@ export function Pricing() {
                 ? null
                 : { min: plan.image_commitment_min ?? 0, max: plan.image_commitment_max };
               const videos = Number(plan.video_commitment_max ?? 0);
-              const videoDuration = plan.entitlements?.["video_duration_seconds"];
-              const videoResolution = plan.entitlements?.["video_resolution"];
-
+              
               return (
                 <article className={`pricing-card pricing-tier-card ${content.featured ? "is-featured" : ""}`} key={plan.id}>
                   <header className="pricing-tier-header">
                     <div>
-                      <p className="pricing-tier-eyebrow">{content.eyebrow}</p>
                       <h2>{content.name}</h2>
                     </div>
                     {content.featured && <span className="pricing-popular">Popular</span>}
                   </header>
 
-                  <p className="pricing-tier-description">{content.description}</p>
-                  <p className="pricing-audience">{content.audience}</p>
-
                   <div className="pricing-tier-price">
                     <strong>{money(plan)}</strong>
-                    <span>/ month</span>
+                    <span>{plan.billing_period === "yearly" ? "/ year" : "/ month"}</span>
                   </div>
+
+                  <p className="pricing-tier-description">{content.description}</p>
 
                   <div className="pricing-allowances" aria-label="Monthly creative production">
                     <div className="pricing-allowance">
@@ -218,13 +222,7 @@ export function Pricing() {
                       <small>{videos ? "per month" : "not included"}</small>
                     </div>
                   </div>
-                  {videos > 0 && videoDuration && (
-                    <p className="pricing-video-note">{String(videoDuration)} sec · {String(videoResolution ?? "HD")} · with sound</p>
-                  )}
-
-                  <a className="pricing-tier-cta" href={`/register?plan=${encodeURIComponent(plan.id)}`}>
-                    Choose {content.name}<ArrowRight size={16} />
-                  </a>
+                  {videos > 0 && <p className="pricing-video-note">10-second · 1080p · with sound</p>}
 
                   <div className="pricing-tier-includes">
                     <p>Included in this plan</p>
@@ -234,10 +232,112 @@ export function Pricing() {
                       ))}
                     </ul>
                   </div>
+                  <a className="pricing-tier-cta" href={`/register?plan=${encodeURIComponent(plan.id)}`}>
+                    Choose {content.name}<ArrowRight size={16} />
+                  </a>
                 </article>
               );
             })}
           </div>
+        )}
+
+        {!!plans.data?.length && (
+          <section className="pricing-comparison" aria-labelledby="pricing-comparison-title">
+            <div className="pricing-comparison-heading">
+              <div>
+                <p className="pricing-eyebrow">Side-by-side details</p>
+                <h2 id="pricing-comparison-title">Compare all package features</h2>
+                <p>See exactly what each package includes before choosing.</p>
+              </div>
+            </div>
+            <div className="pricing-table-scroll">
+              <table className="pricing-feature-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Included features</th>
+                    {plans.data.map((plan) => (
+                      <th scope="col" key={plan.id}>
+                        <span>{packageContent[plan.code]?.name ?? "Custom package"}</span>
+                        <strong>{money(plan)}</strong>
+                        <small>{plan.billing_period === "yearly" ? "per year" : "per month"}</small>
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Creative production</th></tr>
+                  <tr>
+                    <th scope="row">AI-generated images</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.image_commitment_max == null ? "Not specified" : `${plan.image_commitment_min ?? 0}–${plan.image_commitment_max} / month`}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI-generated videos</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? `${plan.video_commitment_max} / month` : "Not included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Video format</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? "10-second · 1080p · with sound" : "—"}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing intelligence & AI</th></tr>
+                  <tr>
+                    <th scope="row">Business and market research</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.research ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Marketing strategy</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.strategy ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI operating capacity</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.aiCapacity ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI agent conversations</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included · AI usage allowance applies</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Shared business intelligence</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Publishing & campaign management</th></tr>
+                  <tr>
+                    <th scope="row">Social content publishing</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Creative testing and variations</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.creative ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Campaign monitoring</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.monitoring ?? "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Connected social accounts</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["connected_account_allowance"] == null ? "Not specified in package terms" : String(plan.entitlements["connected_account_allowance"])}</td>)}
+                  </tr>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Communications & funding</th></tr>
+                  <tr>
+                    <th scope="row">AI agent messages</th>
+                    {plans.data.map((plan) => <td key={plan.id}>No fixed message quota; AI usage allowance applies</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">In-app notifications</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">SMS notifications</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Optional · no package-specific quota</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Advertising budget</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Funded separately</td>)}
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+            <p className="pricing-table-footnote">“Not specified” means the current package catalogue does not define a separate allowance. SMS notifications depend on account preferences, a verified phone number and platform availability. Advertising funds are not part of the subscription price.</p>
+          </section>
         )}
 
         <div className="pricing-separation-note">
