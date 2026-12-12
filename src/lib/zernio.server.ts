@@ -330,6 +330,7 @@ export async function createZernioWebhook(input: { url: string }) {
         "account.connected", "account.disconnected", "message.received",
         "message.sent", "message.delivered", "message.failed", "comment.received",
         "analytics.synced", "campaign.status_changed", "ad.status_changed",
+        "ad_change.staged", "ad_change.confirmed", "ad_change.failed",
         "call.received", "call.ended", "call.failed", "whatsapp.number.activated",
         "whatsapp.number.suspended", "creator_campaign.closed",
         "campaign_participant.joined", "campaign_submission.received",
