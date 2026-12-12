@@ -1522,9 +1522,9 @@ async function executeAgentTool(input: {
 }
 
 async function dispatchAgentTask(payload: AgentRequest) {
-  const appUrl = (process.env["KALIZA_APP_URL"] ?? process.env["URL"] ?? "").replace(/\/+$/, "");
-  if (!appUrl) throw new Error("KALIZA_APP_URL is required to dispatch the agent background task.");
-  const response = await fetch(appUrl + "/.netlify/functions/kaliza-agent-task", {
+  const appUrl = (process.env["KALIZA_APP_URL"] ?? process.env["RENDER_EXTERNAL_URL"] ?? process.env["URL"] ?? "").replace(/\/+$/, "");
+  if (!appUrl) throw new Error("The application URL is unavailable for agent task dispatch.");
+  const response = await fetch(appUrl + "/api/internal/agent-task", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
