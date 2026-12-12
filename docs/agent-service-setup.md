@@ -6,7 +6,7 @@ The authenticated application creates a business-scoped conversation and queues 
 
 The browser polls the task status and loads the persisted assistant response after completion. The client never supplies its own credit amount, provider cost or retail price.
 
-The Render Cron Job invokes the protected `/api/internal/maintenance` endpoint every five minutes. It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. Render Cron Job executions are visible in the Render Dashboard; use a manual POST to the protected maintenance endpoint for an authenticated operational check.
+The optional external scheduler (not included in Render Free) invokes the protected `/api/internal/maintenance` endpoint every five minutes. It synchronizes Meta campaign performance, applies eligible optimization policies, processes pending creative/artifact jobs, updates integration health and performs retention/stale-task maintenance. optional external scheduler (not included in Render Free) executions are visible in the Render Dashboard; use a manual POST to the protected maintenance endpoint for an authenticated operational check.
 
 ## Database
 
