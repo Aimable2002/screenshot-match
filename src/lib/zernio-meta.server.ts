@@ -87,7 +87,7 @@ export async function runMetaTool(
       case "meta_ads_get_account": {
         const result = await api.ads.getAdAccount({ path: { adAccountId: accountId } });
         const row = result as unknown as Record<string, unknown>;
-        return { ...row, account_status: row["status"] === "active" ? 1 : row["account_status"] };
+        return { ...row, account_status: row["status"] === "active" ? 1 : row["status"] === "paused" ? 2 : row["account_status"] };
       }
       case "meta_ads_create_campaign": {
         const budgetMinor = Number(input["lifetimeBudgetMinorUnits"] ?? 0);
@@ -104,7 +104,7 @@ export async function runMetaTool(
             status: "PAUSED",
           },
         });
-        return result as unknown as Record<string, unknown>;
+        return { ...(result as unknown as Record<string, unknown>), id: result.campaignId, campaignId: result.campaignId };
       }
       case "meta_ads_create_ad_set": {
         const targeting = nested(input, "targeting");
@@ -126,7 +126,7 @@ export async function runMetaTool(
             },
           },
         });
-        return result as unknown as Record<string, unknown>;
+        return { ...(result as unknown as Record<string, unknown>), id: result.adSetId, adSetId: result.adSetId };
       }
       case "meta_ads_create_ad_creative": {
         const content = nested(input, "content");
@@ -143,7 +143,7 @@ export async function runMetaTool(
             multiAdvertiser: "OPT_OUT",
           },
         });
-        return result as unknown as Record<string, unknown>;
+        return { ...(result as unknown as Record<string, unknown>), id: result.creativeId, creativeId: result.creativeId };
       }
       case "meta_ads_create_ad": {
         if (!pageId) throw new Error("Configure Kaliza's central Facebook Page in Admin before campaign execution.");
@@ -163,7 +163,7 @@ export async function runMetaTool(
             callToAction: valueString(input, "callToAction") || "LEARN_MORE",
           },
         });
-        return result as unknown as Record<string, unknown>;
+        return { ...(result as unknown as Record<string, unknown>), id: result.adId, adId: result.adId };
       }
       case "meta_ads_set_ad_status": {
         const result = await api.ads.updateAd({
@@ -188,14 +188,15 @@ export async function runMetaTool(
       }
       case "meta_ads_get_campaign": {
         const result = await api.ads.getCampaign({ path: { campaignId: valueString(input, "campaignId") } });
-        return result as unknown as Record<string, unknown>;
+        return { ...(result as unknown as Record<string, unknown>), id: result.campaignId, campaignId: result.campaignId };
       }
       case "meta_ads_list_campaigns": {
         const result = await api.ads.listAdAccountCampaigns({
           path: { adAccountId: accountId },
           query: { limit: Math.max(1, Math.min(100, Number(input["limit"] ?? 100))) },
         });
-        return { ...(result as unknown as Record<string, unknown>), campaigns: result.data ?? [] };
+        const campaigns = (result.data ?? []).map((item) => ({ ...item, id: item.campaignId, campaign_id: item.campaignId }));
+        return { ...(result as unknown as Record<string, unknown>), campaigns };
       }
       case "meta_ads_get_insights": {
         const query = nested(input, "query");
