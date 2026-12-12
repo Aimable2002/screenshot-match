@@ -188,7 +188,7 @@ export const adminWithdrawalAction = createServerFn({ method: "POST" })
       p_admin_note: data.note ?? null,
       p_payout_reference: data.payoutReference ?? null,
     });
-    if (error) throw new Error(error.message);
+    if (error) { console.error("Admin withdrawal action failed", error); throw new Error("The withdrawal action could not be completed. Please try again."); }
     const { data: withdrawal } = await admin
       .from("withdrawal_requests")
       .select("user_id,business_id,requested_minor,currency,status")
