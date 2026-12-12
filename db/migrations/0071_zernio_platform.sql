@@ -98,3 +98,13 @@ create policy "business owners read zernio conversations" on public.zernio_conve
 
 grant select on public.zernio_profiles, public.zernio_connections, public.zernio_accounts, public.zernio_conversations to authenticated;
 grant all on public.zernio_profiles, public.zernio_connections, public.zernio_accounts, public.zernio_conversations, public.zernio_webhook_events to service_role;
+
+-- API v2 generates its own Standard Webhooks signing secret. Store it encrypted,
+-- accessible only to the server role, instead of requiring a user-supplied secret.
+create table if not exists public.zernio_webhook_credentials (
+  webhook_id text primary key,
+  encrypted_secret text not null,
+  updated_at timestamptz not null default now()
+);
+alter table public.zernio_webhook_credentials enable row level security;
+grant all on public.zernio_webhook_credentials to service_role;
