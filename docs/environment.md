@@ -8,9 +8,9 @@
 
 Vite loads `.environment` from the repository root. The real file is ignored by Git. Never commit it or put server secrets in browser-prefixed variables.
 
-## Production (Netlify)
+## Production (Render)
 
-Netlify does not upload local files. Add the required credential and deployment-secret variables to **Site configuration → Environment variables** for production and each deploy context. Do not add service enablement switches, feature flags, operational limits, pricing, or other admin-configurable values to Netlify.
+Render does not upload local files. Add the required credential and deployment-secret variables to the Render Dashboard for the web service and maintenance Cron Job. Do not add service enablement switches, feature flags, operational limits, pricing, or other admin-configurable values to Render.
 
 ## Variable scope
 
