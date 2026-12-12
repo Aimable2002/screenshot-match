@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -69,7 +70,7 @@ export function AdminPackagesPanel() {
       }});
     },
     onSuccess: async () => { setEditor(null); setNotice("Service package updated. New checkouts use the new version; existing paid periods remain unchanged."); setErrorText(null); await refresh(); },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Plan update failed."),
+    onError: (error) => setErrorText(userFacingErrorMessage(error, "Plan update failed.")),
   });
   const updatePackage = useMutation({
     mutationFn: async (form: Editor) => {
@@ -84,7 +85,7 @@ export function AdminPackagesPanel() {
       }});
     },
     onSuccess: async () => { setEditor(null); setNotice("AI top-up package updated. Existing payment checkouts retain their saved amount and credit allocation."); setErrorText(null); await refresh(); },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Top-up package update failed."),
+    onError: (error) => setErrorText(userFacingErrorMessage(error, "Top-up package update failed.")),
   });
   const toggleActive = useMutation({
     mutationFn: async (input: { id: string; kind: "plan" | "package"; active: boolean }) => {
@@ -93,7 +94,7 @@ export function AdminPackagesPanel() {
       return setBillingItemActive({ data: { accessToken: session.data.session.access_token, ...input } });
     },
     onSuccess: async () => { setNotice("Catalogue availability updated."); await refresh(); },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Availability update failed."),
+    onError: (error) => setErrorText(userFacingErrorMessage(error, "Availability update failed.")),
   });
   const createPackage = useMutation({
     mutationFn: async () => {
@@ -106,7 +107,7 @@ export function AdminPackagesPanel() {
       return createAiCreditPackage({ data: { accessToken: session.data.session.access_token, code: newPackage.code.trim().toLowerCase(), name: newPackage.name.trim(), description: newPackage.description, priceMinor: Math.round(price * 100), currency: "USD", currencyPrecision: 2, credits } });
     },
     onSuccess: async () => { setNewPackage({ code: "", name: "", description: "", price: "", credits: "100" }); setNotice("AI top-up package created."); setErrorText(null); await refresh(); },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Package creation failed."),
+    onError: (error) => setErrorText(userFacingErrorMessage(error, "Package creation failed.")),
   });
 
   function editPlan(plan: Plan) {
