@@ -189,7 +189,6 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
   currency: string;
   reference: string;
   email: string;
-  redirectUrl: string;
   phoneCountryCode: string;
   network: string;
   phoneNumber: string;
@@ -217,7 +216,6 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
           phone_number: input.phoneNumber,
         },
       },
-      redirect_url: input.redirectUrl,
       meta: { kaliza_reference: input.reference, payment_method: "mobile_money" },
     },
   });
@@ -231,12 +229,13 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
       true,
     );
   const action = data.next_action;
-  const redirect = action?.redirect_url;
   return {
     chargeId: data.id,
     status: data.status ?? "pending",
     paymentInstruction: action?.payment_instruction?.note ?? null,
-    checkoutUrl: (typeof redirect === "string" ? redirect : redirect?.url) ?? data.redirect_url ?? null,
+    // V4 mobile-money direct charges are authorized through the provider instruction/callback flow.
+    // Do not turn an optional redirect action into browser navigation from Kaliza.
+    checkoutUrl: null,
     raw: result,
   };
 }
