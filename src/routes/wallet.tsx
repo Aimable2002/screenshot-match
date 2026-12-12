@@ -16,7 +16,7 @@ import { Label } from "@/components/ui/label";
 import { useActiveBusiness, walletQuery } from "@/lib/business";
 import { formatMoney, type WalletSummary } from "@/lib/finance";
 import { supabase } from "@/lib/supabase";
-import { createPaymentIntent, verifyMyPayment } from "@/lib/payments.functions";
+import { createPaymentIntent, getMobileMoneyNetworks, verifyMyPayment } from "@/lib/payments.functions";
 import { requestBusinessWithdrawal } from "@/lib/withdrawals.functions";
 
 export const Route = createFileRoute("/wallet")({
@@ -96,6 +96,9 @@ function WalletPage() {
   const [line1, setLine1] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [state, setState] = useState("Kigali");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "mobile_money" | null>(null);
+  const [mobileMoneyNetwork, setMobileMoneyNetwork] = useState("");
+  const [pendingMobilePaymentId, setPendingMobilePaymentId] = useState<string | null>(null);
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentNotice, setPaymentNotice] = useState<string | null>(null);
   const [withdrawError, setWithdrawError] = useState<string | null>(null);
@@ -118,6 +121,17 @@ function WalletPage() {
       return data;
     },
   });
+  const mobileNetworks = useQuery({
+    queryKey: ["flutterwave-mobile-networks", country],
+    enabled: paymentMethod === "mobile_money" && /^[A-Z]{2}$/.test(country),
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return getMobileMoneyNetworks({ data: { accessToken: session.session.access_token, country: country.toUpperCase() } });
+    },
+  });
+  useEffect(() => { setMobileMoneyNetwork(""); }, [country]);
+
   const activity = useQuery({
     queryKey: ["wallet-activity", active?.id],
     enabled: !!active,
@@ -203,7 +217,7 @@ function WalletPage() {
   }, [active?.id, qc]);
 
   const fund = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (method: "card" | "mobile_money") => {
       if (!active || !config.data)
         throw new Error("Select a business and wait for wallet settings to load.");
       const numeric = Number(amount);
@@ -215,6 +229,8 @@ function WalletPage() {
         businessId: active.id,
         amount: numeric,
         currency: config.data.currency,
+        paymentMethod: method,
+        mobileMoneyNetwork: method === "mobile_money" ? mobileMoneyNetwork : null,
         customer: {
           fullName,
           phoneCountryCode,
@@ -235,7 +251,8 @@ function WalletPage() {
           requestId,
           businessId: active.id,
           purpose: "ad_deposit",
-          paymentMethod: "card",
+          paymentMethod: method,
+          ...(method === "mobile_money" ? { mobileMoneyNetwork } : {}),
           amountMinor: Math.round(numeric * Math.pow(10, config.data.currency_precision)),
           currency: config.data.currency,
           customer: {
@@ -251,13 +268,17 @@ function WalletPage() {
         },
       });
       if (!result.ok) throw new Error("message" in result ? String(result.message) : "Payment could not start.");
-      if (!result.checkoutUrl) throw new Error("Flutterwave did not return a checkout link.");
+      if (method === "card" && !result.checkoutUrl) throw new Error("Flutterwave did not return a checkout link.");
       return result;
     },
-    onSuccess: (result) => {
+    onSuccess: (result, method) => {
       fundRequestRef.current = null;
       setPaymentError(null);
-      window.location.assign(result.checkoutUrl);
+      if (method === "card" && result.checkoutUrl) window.location.assign(result.checkoutUrl);
+      else {
+        setPendingMobilePaymentId(result.paymentIntentId);
+        setPaymentNotice("Mobile-money payment request sent. Approve it on your phone, then check its status below.");
+      }
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : "Could not start payment.";
@@ -382,7 +403,7 @@ function WalletPage() {
               <div>
                 <h2 className="text-base font-bold tracking-tight">Add advertising funds</h2>
                 <p className="mt-1 text-sm text-muted-foreground">
-                  Pay Kaliza by card. The configured marketing fee is deducted from your gross
+                  Choose card or mobile money. The configured marketing fee is deducted from your gross
                   payment; the remainder becomes your Meta advertising allocation.
                 </p>
               </div>
@@ -393,9 +414,27 @@ function WalletPage() {
                     e.preventDefault();
                     setPaymentError(null);
                     setPaymentNotice(null);
-                    fund.mutate();
+                    if (!paymentMethod) { setPaymentError("Choose card or mobile money before continuing."); return; }
+                    if (paymentMethod === "mobile_money" && !mobileMoneyNetwork) { setPaymentError("Choose your mobile-money network."); return; }
+                    fund.mutate(paymentMethod);
                   }}
                 >
+                  <div className="space-y-2">
+                    <Label>How would you like to pay?</Label>
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Pay by card</Button>
+                      <Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button>
+                    </div>
+                    {paymentMethod === "mobile_money" && <div className="space-y-2">
+                      <Label htmlFor="wallet-mobile-network">Mobile-money network</Label>
+                      <select id="wallet-mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}>
+                        <option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>
+                        {(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}
+                      </select>
+                      {mobileNetworks.isError && <p className="text-xs text-destructive">Mobile-money networks could not be loaded for this country.</p>}
+                      {!mobileNetworks.isLoading && !mobileNetworks.isError && mobileNetworks.data?.networks.length === 0 && <p className="text-xs text-muted-foreground">No mobile-money networks are available for this country.</p>}
+                    </div>}
+                  </div>
                   <div className="space-y-2">
                     <Label htmlFor="deposit-amount">Deposit amount ({currency})</Label>
                     <Input
@@ -409,7 +448,7 @@ function WalletPage() {
                     />
                   </div>
                   <div className="space-y-2">
-                    <Label htmlFor="payer-name">Cardholder full name</Label>
+                    <Label htmlFor="payer-name">Payer full name</Label>
                     <Input
                       id="payer-name"
                       value={fullName}
@@ -494,16 +533,15 @@ function WalletPage() {
                   <Button
                     type="submit"
                     className="w-full"
-                    disabled={fund.isPending || !config.data}
+                    disabled={fund.isPending || !config.data || !paymentMethod || (paymentMethod === "mobile_money" && (!mobileMoneyNetwork || mobileNetworks.isLoading || mobileNetworks.isError))}
                   >
                     <CreditCard className="mr-2 h-4 w-4" />
                     {fund.isPending
                       ? "Preparing secure checkout…"
-                      : "Continue to secure card checkout"}
+                      : "{paymentMethod === "mobile_money" ? "Send mobile-money payment request" : paymentMethod === "card" ? "Continue to secure card checkout" : "Choose a payment method"}"}
                   </Button>
                   <p className="text-xs leading-5 text-muted-foreground">
-                    Kaliza does not store card numbers or CVV. Flutterwave hosts the card checkout.
-                    Funds are not allocated until server-side verification succeeds.
+                    Card details are entered only on Flutterwave hosted checkout. Mobile-money requests are authorized on your phone. Funds are allocated only after server-side verification.
                   </p>
                 </form>
               ) : (
@@ -512,6 +550,10 @@ function WalletPage() {
                   verify the webhook before accepting deposits.
                 </p>
               )}
+              {pendingMobilePaymentId && <div className="space-y-2 rounded-lg border p-3">
+                <p className="text-sm">Mobile-money request sent. Complete authorization on your phone.</p>
+                <Button type="button" variant="outline" onClick={() => verify.mutate(pendingMobilePaymentId)} disabled={verify.isPending}>Check mobile-money payment</Button>
+              </div>}
               {paymentError && (
                 <p role="alert" className="text-sm text-destructive">
                   {paymentError}
