@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "./user-facing-errors";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
 import { createOpenRouterEmbedding, getOpenRouterEmbeddingModel, vectorLiteral } from "./embeddings.server";
@@ -404,9 +405,8 @@ export async function processPendingBusinessArtifacts(admin: ReturnType<typeof g
           ? "Business document needs administrator review"
           : "Business document could not be processed",
         body: requiresReview
-          ? "AI processing may have incurred provider cost. Any uncertain credit reservation remains held, or confirmed usage remains charged, until the document record is reconciled. " +
-            message
-          : message,
+          ? "AI processing may have incurred provider cost. Any uncertain credit reservation remains held, or confirmed usage remains charged, until the document record is reconciled. Kaliza will update you when the review is complete."
+          : "Kaliza could not process this document. Please try again with a supported file, or contact support if the issue continues.",
         idempotencyKey: "artifact:" + artifact.id + ":failed",
       });
       if (requiresReview) attention++;
