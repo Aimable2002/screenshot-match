@@ -1618,7 +1618,7 @@ function AdminPage() {
                       ? "Checked " + new Date(item.last_checked_at).toLocaleString()
                       : "No check recorded"}
                     {item.last_error_code ? " · " + item.last_error_code : ""}
-                    {item.metadata?.message ? " · " + item.metadata.message : ""}
+                    {item.metadata?.message ? " · " + userFacingErrorMessage(item.metadata.message, "The connected service reported an issue.") : ""}
                   </p>
                 </div>
                 <StatusBadge
