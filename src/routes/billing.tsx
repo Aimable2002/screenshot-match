@@ -221,7 +221,6 @@ function BillingPage() {
         },
       });
       if (!result.ok) throw new Error("message" in result ? String(result.message) : "Payment could not start.");
-      if (!result.checkoutUrl) throw new Error("Flutterwave did not return a checkout URL.");
       return result;
     },
     onSuccess: (result) => {
@@ -229,7 +228,10 @@ function BillingPage() {
       if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
       else {
         setPendingMobilePaymentId(result.paymentIntentId);
-        setNotice(result.paymentInstruction ?? "Approve the payment request on your mobile phone. Kaliza will allocate your purchase only after Flutterwave confirms it.");
+        const localAmount = typeof result.localAmountMinor === "number" && result.localCurrency
+          ? new Intl.NumberFormat(undefined, { style: "currency", currency: result.localCurrency }).format(result.localAmountMinor / Math.pow(10, result.localPrecision ?? 2))
+          : null;
+        setNotice([localAmount ? `Authorize ${localAmount} on your phone.` : null, result.paymentInstruction ?? "Approve the payment request on your mobile phone. Kaliza will allocate your purchase only after Flutterwave confirms it."].filter(Boolean).join(" "));
         setErrorText(null);
       }
     },
@@ -449,6 +451,7 @@ function BillingPage() {
                       disabled={
                         checkout.isPending ||
                         !customerReady ||
+                        (paymentMethod === "mobile_money" && !mobileMoneyNetwork) ||
                         (subscription?.status === "active" &&
                           Number(plan.price_minor) <= Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0))
                       }
@@ -499,7 +502,7 @@ function BillingPage() {
                         size="sm"
                         className="mt-2"
                         onClick={() => checkout.mutate({ purpose: "ai_topup", packageId: pack.id, paymentMethod, ...(paymentMethod === "mobile_money" ? { mobileMoneyNetwork } : {}) })}
-                        disabled={checkout.isPending || !customerReady}
+                        disabled={checkout.isPending || !customerReady || (paymentMethod === "mobile_money" && !mobileMoneyNetwork)}
                       >
                         Buy credits
                       </Button>
