@@ -690,6 +690,24 @@ export async function handleFlutterwaveWebhook(request: Request) {
   const { data: intent } = reference
     ? await admin.from("payment_intents").select("*").eq("reference", reference).maybeSingle()
     : { data: null };
+  if (intent?.payment_method === "mobile_money") {
+    const chargeId = String(intent.provider_charge_id ?? "");
+    if (!chargeId) return new Response("Mobile-money charge is still being recorded", { status: 503 });
+    const charge = await verifyFlutterwaveCharge(chargeId);
+    const currencyCountry: Record<string, string> = { RWF: "RW", KES: "KE", GHS: "GH", UGX: "UG", TZS: "TZ", ZMW: "ZM", XAF: "CM", XOF: "CI", ETB: "ET", MWK: "MW" };
+    const local = mobileMoneyCurrencies[currencyCountry[String(intent.local_currency)] ?? ""];
+    const expected = Number(intent.local_amount_minor) / Math.pow(10, local?.precision ?? 2);
+    if (charge.reference !== intent.reference || charge.currency !== intent.local_currency || Math.abs(Number(charge.amount) - expected) > 0.000001)
+      return new Response("Mobile-money payment mismatch", { status: 200 });
+    if (["failed", "cancelled", "voided"].includes(String(charge.status).toLowerCase())) {
+      await admin.from("payment_intents").update({ status: "failed", provider_status: String(charge.status), provider_payload: charge }).eq("id", intent.id);
+      return new Response("OK", { status: 200 });
+    }
+    if (["completed", "succeeded"].includes(String(charge.status).toLowerCase())) {
+      await completeVerifiedIntent(admin, intent as Record<string, unknown>, String(charge.id ?? chargeId), charge);
+    }
+    return new Response("OK", { status: 200 });
+  }
   if (intent && (event === "charge.failed" || event === "order.failed")) {
     const orderId = String(intent.provider_order_id ?? "");
     if (orderId) {
