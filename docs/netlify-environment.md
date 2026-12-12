@@ -1,8 +1,8 @@
-# Netlify environment configuration
+# Render environment configuration
 
-The repository reads local variables from `.environment` during local development/builds. Netlify does not upload that file; add credential and deployment-secret variables under **Site configuration → Environment variables** for production and each deploy context.
+Kaliza runs as a Node.js web service on Render. The repository's `render.yaml` defines the web service and five-minute maintenance Cron Job. Add the credentials requested by the Blueprint in the Render Dashboard.
 
-Do not configure feature switches, service enable/disable booleans, pricing, operational limits, or other business settings in Netlify. Those values belong in the admin-managed Supabase `platform_config` record or their corresponding admin-managed tables.
+Do not configure feature switches, service enable/disable booleans, pricing, operational limits, or business settings as environment variables. Those values belong in the Admin-managed Supabase `platform_config` record or their corresponding Admin-managed tables.
 
 ## Supabase
 
@@ -12,11 +12,13 @@ Do not configure feature switches, service enable/disable booleans, pricing, ope
 - `KALIZA_SUPABASE_PUBLISHABLE_KEY` — server-side access-token verification
 - `KALIZA_SUPABASE_SERVICE_ROLE_KEY` — server-only privileged database access
 
-## AI and background workers
+## AI and internal operations
 
 - `OPENROUTER_API_KEY` — server-only OpenRouter key
-- `KALIZA_APP_URL` — canonical deployed application URL
-- `KALIZA_WORKER_SECRET` — long random secret protecting the agent and maintenance background functions
+- `KALIZA_APP_URL` — canonical deployed application URL, used by internal task dispatch and provider callback URLs
+- `KALIZA_WORKER_SECRET` — long random secret protecting internal agent-task and maintenance endpoints and encrypting stored Zernio webhook credentials
+
+Set the same `KALIZA_WORKER_SECRET` on the Render web service and the Render maintenance Cron Job. The application URL must point to the deployed web service.
 
 ## Flutterwave
 
@@ -33,8 +35,9 @@ Subscriptions renew manually through a new v4 payment. Kaliza does not use the v
 
 ## Important
 
-- Copy `.environment.example` to `.environment` locally. The actual `.environment` file is ignored by Git.
+- Copy `.environment.example` to `.environment` for local development. The actual `.environment` file is ignored by Git.
 - Never prefix secrets with `VITE_`; Vite variables are exposed to browser bundles.
 - Service-role, OpenRouter, Flutterwave, Zernio and worker secrets must remain server-only.
-- Netlify configuration cannot be verified from the Git repository. Confirm credential values and deploy contexts in the Netlify UI; never paste secret values into chat.
-- Supabase Auth must allow the production domain and any deploy-preview URLs used for signup testing.
+- Set the production webhook URLs to `/api/webhooks/flutterwave` and `/api/webhooks/zernio` on the production domain.
+- Supabase Auth must allow the production domain and any preview URLs used for signup testing.
+- Check `/health` after deployment. The maintenance Cron Job runs every five minutes and reports non-2xx responses as failed runs.
