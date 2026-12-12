@@ -2,6 +2,13 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
+
+async function assertCreatorCampaignsEnabled() {
+  const { data, error } = await getAdminClient().from("platform_config")
+    .select("creator_campaigns_enabled").eq("id", true).single();
+  if (error || !data?.creator_campaigns_enabled)
+    throw new Error("Creator campaigns are disabled by an administrator.");
+}
 import { requiredEnv } from "./provider-http.server";
 import {
   startZernioAccountConnection,
@@ -306,8 +313,7 @@ export const createBusinessCreatorCampaign = createServerFn({ method: "POST" })
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
-    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true")
-      throw new Error("Creator campaign execution is not enabled for Kaliza yet.");
+    await assertCreatorCampaignsEnabled();
     return createZernioCreatorCampaign({
       businessId: data.businessId, name: data.name, brandName: data.brandName,
       economics: data.economics, platforms: data.platforms, budgetApproved: data.budgetApproved,
@@ -393,7 +399,7 @@ export const reviewBusinessCreatorParticipant = createServerFn({ method: "POST" 
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
-    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true") throw new Error("Creator campaign operations are disabled.");
+    await assertCreatorCampaignsEnabled();
     return reviewZernioCreatorParticipant({
       businessId: data.businessId, campaignId: data.campaignId, participantId: data.participantId,
       approve: data.action === "approve", ownerApproved: data.ownerApproved,
@@ -418,7 +424,7 @@ export const reviewBusinessCreatorSubmission = createServerFn({ method: "POST" }
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
-    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true") throw new Error("Creator campaign operations are disabled.");
+    await assertCreatorCampaignsEnabled();
     return reviewZernioCreatorSubmission({
       businessId: data.businessId, campaignId: data.campaignId, submissionId: data.submissionId,
       approve: data.action === "approve", reason: data.reason, ownerApproved: data.ownerApproved,
@@ -444,7 +450,7 @@ export const reviewBusinessCreatorDraft = createServerFn({ method: "POST" })
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
-    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true") throw new Error("Creator campaign operations are disabled.");
+    await assertCreatorCampaignsEnabled();
     return reviewZernioCreatorDraft({
       businessId: data.businessId, campaignId: data.campaignId, draftId: data.draftId,
       action: data.action, reason: data.reason, note: data.note, ownerApproved: data.ownerApproved,
