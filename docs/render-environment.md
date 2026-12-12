@@ -40,4 +40,4 @@ Subscriptions renew manually through a new v4 payment. Kaliza does not use the v
 - Service-role, OpenRouter, Flutterwave, Zernio and worker secrets must remain server-only.
 - Set the production webhook URLs to `/api/webhooks/flutterwave` and `/api/webhooks/zernio` on the production domain.
 - Supabase Auth must allow the production domain and any preview URLs used for signup testing.
-- Check `/health` after deployment. The external maintenance scheduler runs every five minutes and reports non-2xx responses as failed runs.
+- Check `/health` after deployment. Render Free does not run an external maintenance scheduler or background worker.
