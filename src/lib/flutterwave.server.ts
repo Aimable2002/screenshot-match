@@ -222,6 +222,9 @@ export async function createFlutterwaveMobileMoneyPayment(input: {
   const names = (input.fullName ?? "").trim().split(/\s+/).filter(Boolean);
   const first = names[0];
   const last = names.length > 1 ? names.slice(1).join(" ") : undefined;
+  const validName = first && /^[A-Za-z ,.'-]{2,50}$/.test(first)
+    ? { first, ...(last && /^[A-Za-z ,.'-]{2,50}$/.test(last) ? { last } : {}) }
+    : undefined;
   const chargeResult = await flutterwaveRequest<FlutterwaveCharge>("/orchestration/direct-charges", {
     method: "POST",
     idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
@@ -239,7 +242,7 @@ export async function createFlutterwaveMobileMoneyPayment(input: {
           postal_code: input.postalCode,
           state: input.state,
         },
-        ...(first ? { name: { first, ...(last ? { last } : {}) } } : {}),
+        ...(validName ? { name: validName } : {}),
       },
       payment_method: {
         type: "mobile_money",
