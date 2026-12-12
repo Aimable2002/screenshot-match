@@ -1,0 +1,30 @@
+const INTERNAL_ERROR_PATTERNS = [
+  /forbidden\s*\[\s*\d+\s*\]/i,
+  /\b(?:GET|POST|PUT|PATCH|DELETE)\s+\/(?:[\w.-]+\/?)+/i,
+  /\b(?:PGRST\d+|SQLSTATE|23505|23503|42P01|42501)\b/i,
+  /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_[A-Z_]+)\b/i,
+  /\b(?:HTTP|status)\s*[:=]?\s*[45]\d\d\b/i,
+  /\b(?:flutterwave|openrouter|zernio|supabase)\b.*\b(?:error|failed|forbidden|unauthorized|rejected|exception)\b/i,
+  /\b(?:permission denied for (?:table|relation|schema)|duplicate key value|violates .*constraint|relation .* does not exist)\b/i,
+  /\b(?:TypeError|ReferenceError|SyntaxError|RangeError):/i,
+  /^\s*at\s+.+\(.+\)$/m,
+  /\b(?:stack trace|internal server error|unhandled exception)\b/i,
+  /\b(?:fetch failed|failed to fetch|networkerror)\b/i,
+];
+
+export function isInternalErrorMessage(message: string): boolean {
+  return INTERNAL_ERROR_PATTERNS.some((pattern) => pattern.test(message));
+}
+
+/** Return a useful product message without ever echoing provider/database diagnostics. */
+export function userFacingErrorMessage(error: unknown, fallback: string): string {
+  let message: string | null = null;
+  if (error instanceof Error) message = error.message;
+  else if (typeof error === "string") message = error;
+  else if (error && typeof error === "object" && "message" in error) {
+    const candidate = (error as { message?: unknown }).message;
+    if (typeof candidate === "string") message = candidate;
+  }
+  if (!message?.trim() || isInternalErrorMessage(message)) return fallback;
+  return message.trim().slice(0, 240);
+}
