@@ -24,7 +24,6 @@ The browser publishable key is not a secret. The service-role key must only be a
 The repository Blueprint `render.yaml` defines:
 
 - `kaliza-web`: Node.js web service running the TanStack Start/Nitro application.
-- `kaliza-maintenance`: optional external scheduler (not included in Render Free) running every five minutes.
 
 Build command: `npm install && npm run build`
 
@@ -34,7 +33,7 @@ Health check: `/health`
 
 The Render Nitro preset is `render-com`. The app binds to `0.0.0.0` and uses Render's `PORT`.
 
-Set the same long random `KALIZA_WORKER_SECRET` on the web service and external maintenance scheduler. Set `KALIZA_APP_URL` to the public application URL on the web service. Do not commit secret values.
+Set a long random `KALIZA_WORKER_SECRET` on the web service. The app uses Render's `RENDER_EXTERNAL_URL` for its own public URL. Do not commit secret values.
 
 The web service dispatches queued agent tasks to the protected `/api/internal/agent-task` endpoint. The external maintenance scheduler calls the protected `/api/internal/maintenance` endpoint. These endpoints reject requests without the shared secret.
 
@@ -82,7 +81,7 @@ Set the Zernio production webhook destination to `https://YOUR-DOMAIN/api/webhoo
 
 ## Scheduled maintenance
 
-The optional external scheduler (not included in Render Free) invokes the protected maintenance endpoint every five minutes. Maintenance includes Zernio webhook processing and reconciliation, subscription expiry handling, provider health checks, Meta campaign insight synchronization and optimization policies, low advertising balance enforcement, campaign monitoring, proactive business checkups, stale task/artifact reconciliation and cleanup.
+Render Free does not schedule this maintenance automatically. The protected maintenance endpoint can be invoked manually or by a separately selected external scheduler. Maintenance includes Zernio webhook processing and reconciliation, subscription expiry handling, provider health checks, Meta campaign insight synchronization and optimization policies, low advertising balance enforcement, campaign monitoring, proactive business checkups, stale task/artifact reconciliation and cleanup.
 
 The scheduled job does not bypass Admin-managed operational permissions. Campaign execution and other actions remain governed by the corresponding database policies and owner approvals.
 
