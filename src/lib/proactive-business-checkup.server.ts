@@ -524,10 +524,11 @@ async function processBusiness(admin: SupabaseClient, business: { id: string; ow
     return { status: "completed" as const, findings: saved.length, credits: actualCredits };
   } catch (error) {
     const message = error instanceof Error ? error.message : "The proactive checkup failed.";
+    console.error("Daily proactive business checkup failed", error);
     await admin.from("agent_tasks").update({
       status: "needs_attention",
       error_code: "proactive_checkup_failed",
-      result_text: message.slice(0, 1200),
+      result_text: "Kaliza could not safely finish this business checkup. No external action was taken. Please try again later or contact support if this continues.",
       completed_at: new Date().toISOString(),
       updated_at: new Date().toISOString(),
     }).eq("id", requestId);
