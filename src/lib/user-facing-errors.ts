@@ -6,7 +6,7 @@ const INTERNAL_ERROR_PATTERNS = [
   /\b(?:row-level security|invalid JWT|expired JWT|JWT validation failed)\b/i,
   /\b(?:ECONNRESET|ECONNREFUSED|ETIMEDOUT|ENOTFOUND|EAI_AGAIN|ERR_[A-Z_]+)\b/i,
   /\b(?:HTTP|status|status code)\s*[:=]?\s*[45]\d\d\b/i,
-  /\b[45]\d\d\b.*\b(?:error|failed|forbidden|unauthorized|denied|unavailable)\b/i,
+  /\b[45]\d\d\b/i,
   /\b(?:error|code)\s*[:#]?\s*\d{4,6}\b/i,
   /\b(?:flutterwave|openrouter|zernio|supabase)\b.*\b(?:error|failed|forbidden|unauthorized|rejected|exception)\b/i,
   /\b(?:api key|access token|client secret|bearer token|oauth|upstream|webhook signature|authorization header)\b/i,
