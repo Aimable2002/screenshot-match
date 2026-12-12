@@ -29,8 +29,6 @@ export const startPhoneVerification = createServerFn({ method: "POST" })
     phone: z.string().regex(/^\+[1-9]\d{7,14}$/),
   }).parse(value))
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_NOTIFICATIONS_ENABLED"] !== "true")
-      throw new Error("Phone verification messaging is disabled by deployment configuration.");
     const user = await getUser(data.accessToken);
     const admin = getAdminClient();
     const { data: config } = await admin.from("platform_config")
