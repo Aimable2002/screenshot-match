@@ -14,7 +14,7 @@ type FlutterwaveOrder = {
   };
   redirect_url?: string;
   customer_id?: string;
-  payment_method_details?: { id?: string; customer_id?: string; card?: { cof?: { enabled?: boolean; agreement_id?: string } } };\n  next_action?: { type?: string; payment_instruction?: { note?: string; name?: string; account_number?: string }; redirect_url?: { url?: string } };
+  payment_method_details?: { id?: string; customer_id?: string; card?: { cof?: { enabled?: boolean; agreement_id?: string } } };
 };
 
 function baseUrl() {
