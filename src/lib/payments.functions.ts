@@ -96,7 +96,7 @@ export const getMobileMoneyNetworks = createServerFn({ method: "GET" })
     await userFromToken(data.accessToken);
     if (!mobileMoneyCurrencies[data.country]) throw new Error("Mobile money is not available for this country.");
     const networks = await getFlutterwaveMobileNetworks(data.country);
-    return { networks: networks.map((item) => ({ id: item.id, name: item.name ?? item.network ?? item.id })) };
+    return { networks: networks.map((item) => ({ id: item.id, code: item.network ?? item.name ?? item.id, name: item.name ?? item.network ?? item.id })) };
   });
 
 async function notifyPayment(
@@ -515,8 +515,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           throw new Error("Mobile-money country, network or exchange quote is invalid.");
         const charge = await createFlutterwaveMobileMoneyCharge({
           amount: localAmountMinor / Math.pow(10, local.precision), currency: local.currency, reference,
-          email: customer.email, redirectUrl, countryCode: data.customer.country, network: data.mobileMoneyNetwork,
-          phoneNumber: data.customer.phoneNumber, fullName: data.customer.fullName,
+          email: customer.email, redirectUrl, countryCode: data.customer.country, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
+          phoneNumber: data.customer.phoneNumber, fullName: data.customer.fullName, address: { city: data.customer.city, country: data.customer.country, line1: data.customer.line1, postalCode: data.customer.postalCode, state: data.customer.state },
         });
         const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
         const { error: saveError } = await admin.from("payment_intents").update({
