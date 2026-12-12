@@ -661,7 +661,7 @@ function AdminPage() {
     onSuccess: (result) => {
       if (result.pages[0]?.id) setZernioFacebookPageId(result.pages[0].id);
       if (result.adAccounts[0]?.id) setZernioMetaAdAccountId(result.adAccounts[0].id);
-      if (result.phoneNumbers[0]?.id) setZernioSmsAccountId(result.phoneNumbers[0].id);
+      if (result.smsSenders[0]?.id) setZernioSmsAccountId(result.smsSenders[0].id);
       setNotice("Connected Zernio account identifiers refreshed.");
       setErrorText(null);
     },
