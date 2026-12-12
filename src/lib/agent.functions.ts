@@ -195,8 +195,8 @@ const zernioAgentActionSchema = z.object({
   postId: z.string().min(8).optional(),
   commentId: z.string().min(1).max(1000).optional(),
   text: z.string().trim().min(1).max(4000).optional(),
-  fromDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
-  toDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   ownerApproved: z.boolean().optional(),
 }).strict();
 const externalResearchSchema = z.object({
@@ -809,7 +809,7 @@ async function executeAgentTool(input: {
       if (!parsed.platform) throw new Error("Choose the social platform to connect.");
       const { data: business, error } = await admin.from("businesses").select("name").eq("id", businessId).eq("owner_id", userId).single();
       if (error || !business?.name) throw new Error("The business name could not be verified.");
-      const base = (process.env["KALIZA_APP_URL"] ?? process.env["URL"] ?? "").replace(/\\/+$/, "");
+      const base = (process.env["KALIZA_APP_URL"] ?? process.env["URL"] ?? "").replace(/\/+$/, "");
       if (!base.startsWith("https://") && !base.startsWith("http://localhost")) throw new Error("Configure a secure KALIZA_APP_URL before starting a social account connection.");
       return await startZernioAccountConnection({
         businessId, businessName: business.name, platform: parsed.platform,
