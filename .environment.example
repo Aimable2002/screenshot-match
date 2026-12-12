@@ -13,22 +13,16 @@ KALIZA_SUPABASE_SERVICE_ROLE_KEY=
 OPENROUTER_API_KEY=
 KALIZA_APP_URL=
 KALIZA_WORKER_SECRET=
-# Separate secret for authenticated, read-only provider diagnostics.
 KALIZA_DIAGNOSTICS_SECRET=
+
+# Zernio API v2 (server-side only)
+ZERNIO_API_KEY=
+ZERNIO_WEBHOOK_SECRET=
 
 # Flutterwave v4 OAuth (server-side only)
 FLUTTERWAVE_CLIENT_ID=
 FLUTTERWAVE_CLIENT_SECRET=
-# Flutterwave v4 only (hosted card checkout; subscription renewals use a fresh card checkout)
 FLUTTERWAVE_BASE_URL=https://developersandbox-api.flutterwave.com
 FLUTTERWAVE_WEBHOOK_SECRET=
-
-# Superclerk (API key identifies the workspace; needs connections:read and Meta Ads tool execution; connection/assets are discovered through the API)
-SUPERCLERK_API_KEY=
-
-# Bird (region is derived from the bk_{region}_ API key)
-BIRD_API_KEY=
-# Optional: sender override for SMS; otherwise Kaliza discovers a messaging profile from the API key.
-BIRD_SMS_ORIGINATOR=
 
 # Operational enablement is managed in the Admin console and stored in platform_config.
