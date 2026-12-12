@@ -518,3 +518,15 @@ export async function inviteZernioCreator(input: {
     body: { displayName: input.displayName, ...(input.email ? { email: input.email } : {}) },
   });
 }
+
+export async function getZernioConnectionOptions(input: { businessId: string; connectionId: string }) {
+  const { data: connection, error } = await getAdminClient().from("zernio_connections")
+    .select("provider_connection_id,status")
+    .eq("business_id", input.businessId)
+    .eq("provider_connection_id", input.connectionId)
+    .maybeSingle();
+  if (error || !connection) throw new Error("This connection does not belong to the selected business.");
+  return getZernioClient().v2.connections.getConnection({
+    path: { connectionId: input.connectionId },
+  });
+}
