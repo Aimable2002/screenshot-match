@@ -226,7 +226,7 @@ export const createBusinessTrackingSite = createServerFn({ method: "POST" })
     url: z.string().url().refine((v) => v.startsWith("https://")),
     adAccounts: z.array(z.object({
       accountId: z.string().min(8), adAccountId: z.string().nullable(), destinationId: z.string().optional(),
-    })).max(10).default([]),
+    })).min(1).max(10),
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
