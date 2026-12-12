@@ -491,6 +491,10 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       providerCheckoutUrl: string | null = null,
       providerPayload: unknown = null;
     try {
+      const origin = process.env["KALIZA_APP_URL"] || "";
+      if (!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
+      const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
+      const customer = { ...data.customer, email: user.email ?? "" };
       if (data.paymentMethod === "mobile_money") {
         const local = mobileMoneyCurrencies[data.customer.country];
         if (!local || !data.mobileMoneyNetwork || localCurrency !== local.currency || localAmountMinor == null || fxRate == null || !fxSource || !fxQuotedAt)
@@ -510,10 +514,6 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         return { ok: true as const, paymentIntentId: intent.id, checkoutUrl: charge.checkoutUrl, paymentInstruction: instruction,
           localAmountMinor, localCurrency: local.currency, localPrecision: local.precision, fxRate, fxSource, fxQuotedAt, providerVersion };
       }
-            const origin = process.env["KALIZA_APP_URL"] || "";
-      if (!origin) throw new Error("KALIZA_APP_URL is required for payment redirects.");
-      const redirectUrl = `${origin.replace(/\/$/, "")}/app/${data.purpose === "ad_deposit" ? "wallet" : "billing"}?payment=${intent.id}`;
-      const customer = { ...data.customer, email: user.email ?? "" };
       const order = await createFlutterwaveOrder({
         amount: amountDecimal(amountMinor, currencyPrecision),
         currency,
