@@ -7,9 +7,9 @@ import { requireAdmin } from "./admin.functions";
 import {
   centralMetaAccountId,
   centralMetaPageId,
-  isSuperclerkOutcomeUnknown,
+  isZernioOutcomeUnknown,
   runMetaTool,
-  SuperclerkRunError,
+  ZernioRunError,
 } from "./zernio-meta.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
@@ -282,7 +282,7 @@ export async function executeMetaTrafficCampaign(
     );
     created.campaignId = resourceId(campaignOutput) ?? undefined;
     if (!created.campaignId)
-      throw new SuperclerkRunError(
+      throw new ZernioRunError(
         "outcome_unknown",
         "Meta accepted the campaign creation request but did not return its ID. The reservation remains held for reconciliation.",
       );
@@ -417,7 +417,7 @@ export async function executeMetaTrafficCampaign(
       status: "active",
     };
   } catch (error) {
-    if (isSuperclerkOutcomeUnknown(error) && !created.campaignId) {
+    if (isZernioOutcomeUnknown(error) && !created.campaignId) {
       const reconciliationData = {
         ...created,
         providerOutcomeUnknown: true,
