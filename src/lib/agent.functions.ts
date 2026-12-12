@@ -1309,7 +1309,7 @@ async function executeAgentTool(input: {
       p_new_status: parsed.status,
       p_note: parsed.note ?? null,
     });
-    if (error) throw new Error(error.message || "Business knowledge review could not be saved.");
+    if (error) { console.error("Agent business knowledge review failed", error); throw new Error("Business knowledge review could not be saved. Please try again."); }
     return { reviewed: true, knowledgeId: parsed.knowledgeId, status: parsed.status };
   }
   if (name === "save_business_knowledge") {
@@ -1931,8 +1931,10 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
       p_task_id: task.id,
       p_user_id: user.id,
     });
-    if (queueError)
-      return { ok: false as const, code: "resume_failed" as const, message: queueError.message };
+    if (queueError) {
+      console.error("Agent task resume queue failed", queueError);
+      return { ok: false as const, code: "resume_failed" as const, message: "The task could not be resumed right now. Please try again." };
+    }
     const restorePaused = async () => {
       await admin.from("agent_tasks").update({
         status: "paused",
