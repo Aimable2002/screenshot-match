@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -183,7 +184,7 @@ function BillingPage() {
       await qc.invalidateQueries({ queryKey: ["billing-catalogue"] });
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Payment verification failed."),
+      setErrorText(userFacingErrorMessage(error, "Payment verification failed.")),
   });
 
   useEffect(() => {
@@ -258,7 +259,7 @@ function BillingPage() {
       }
     },
     onError: (error) => {
-      const message = error instanceof Error ? error.message : "Checkout could not be started.";
+      const message = userFacingErrorMessage(error, "Checkout could not be started.");
       if (
         !/may have accepted|may have created|outcome.*unknown|reconciliation|same checkout request/i.test(
           message,
@@ -281,7 +282,7 @@ function BillingPage() {
       await qc.invalidateQueries({ queryKey: ["billing-catalogue"] });
     },
     onError: (error) =>
-      setErrorText(error instanceof Error ? error.message : "Subscription cancellation failed."),
+      setErrorText(userFacingErrorMessage(error, "Subscription cancellation failed.")),
   });
 
   const cardCustomerReady =
@@ -569,7 +570,7 @@ function BillingPage() {
                     <div className="space-y-1"><Label htmlFor="mobile-postal">Postal code</Label><Input id="mobile-postal" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} autoComplete="postal-code" /></div>
                   </div>
                   <div className="rounded-lg border border-border/70 p-4 space-y-2">
-                    {mobileQuote.isLoading ? <p className="text-sm text-muted-foreground">Calculating local payment amount…</p> : mobileQuote.isError ? <p role="alert" className="text-sm text-destructive">{mobileQuote.error instanceof Error ? mobileQuote.error.message : "Local currency quote unavailable."}</p> : mobileQuote.data ? <>
+                    {mobileQuote.isLoading ? <p className="text-sm text-muted-foreground">Calculating local payment amount…</p> : mobileQuote.isError ? <p role="alert" className="text-sm text-destructive">{userFacingErrorMessage(mobileQuote.error, "Local currency quote unavailable. Please try again.")}</p> : mobileQuote.data ? <>
                       <div className="flex items-center justify-between gap-3"><span className="text-sm text-muted-foreground">Package price (USD)</span><strong>{new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(mobileQuote.data.usdAmount)}</strong></div>
                       <div className="flex items-center justify-between gap-3"><span className="text-sm text-muted-foreground">Amount to pay</span><strong className="text-xl">{new Intl.NumberFormat("en-US",{style:"currency",currency:mobileQuote.data.currency,maximumFractionDigits:mobileQuote.data.precision}).format(mobileQuote.data.localAmountMinor/Math.pow(10,mobileQuote.data.precision))}</strong></div>
                       <p className="text-xs text-muted-foreground">1 USD = {mobileQuote.data.rate} {mobileQuote.data.currency} · {mobileQuote.data.rateSource} · {mobileQuote.data.rateDate}</p>
