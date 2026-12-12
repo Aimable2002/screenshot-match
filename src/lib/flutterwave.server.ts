@@ -14,7 +14,7 @@ type FlutterwaveOrder = {
   };
   redirect_url?: string;
   customer_id?: string;
-  payment_method_details?: { id?: string; customer_id?: string; card?: { cof?: { enabled?: boolean; agreement_id?: string } } };
+  payment_method_details?: { id?: string; customer_id?: string; card?: { cof?: { enabled?: boolean; agreement_id?: string } } };\n  next_action?: { type?: string; payment_instruction?: { note?: string; name?: string; account_number?: string }; redirect_url?: { url?: string } };
 };
 
 function baseUrl() {
@@ -172,4 +172,69 @@ export async function verifyFlutterwaveCharge(chargeId: string) {
   );
   if (!result.data) throw new Error("Flutterwave charge verification returned no charge");
   return result.data;
+}
+
+
+export type FlutterwaveMobileNetwork = { id: string; network?: string; name?: string };
+
+export async function getFlutterwaveMobileNetworks(countryCode: string) {
+  const result = await flutterwaveRequest<FlutterwaveMobileNetwork[]>(
+    `/mobile-networks?country=${encodeURIComponent(countryCode.toUpperCase())}`,
+  );
+  return (result.data ?? []).filter((item) => typeof item.id === "string" && item.id.length > 0);
+}
+
+export async function createFlutterwaveMobileMoneyCharge(input: {
+  amount: number;
+  currency: string;
+  reference: string;
+  email: string;
+  redirectUrl: string;
+  countryCode: string;
+  network: string;
+  phoneNumber: string;
+  fullName: string;
+}) {
+  const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-charges", {
+    method: "POST",
+    idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
+    body: {
+      amount: input.amount,
+      currency: input.currency,
+      reference: input.reference,
+      customer: {
+        email: input.email,
+        name: input.fullName,
+        phone: input.phoneNumber,
+      },
+      payment_method: {
+        type: "mobile_money",
+        mobile_money: {
+          country_code: input.countryCode.toUpperCase(),
+          network: input.network,
+          phone_number: input.phoneNumber,
+        },
+      },
+      redirect_url: input.redirectUrl,
+      meta: { kaliza_reference: input.reference, payment_method: "mobile_money" },
+    },
+  });
+  if (result.status === "failed" || result.status === "error")
+    throw new Error(result.message || "Flutterwave rejected the mobile-money charge.");
+  const data = result.data;
+  if (!data || typeof data.id !== "string" || !data.id)
+    throw new ProviderRequestError(
+      "Flutterwave may have accepted the mobile-money charge but did not return a charge ID.",
+      201,
+      true,
+    );
+  const action = data.next_action;
+  const redirect = action?.redirect_url;
+  return {
+    chargeId: data.id,
+    status: data.status ?? "pending",
+    paymentInstruction: action?.payment_instruction?.note ?? null,
+    checkoutUrl: (typeof redirect === "string" ? redirect : redirect?.url) ?? data.redirect_url ?? null,
+    raw: result,
+  };
 }
