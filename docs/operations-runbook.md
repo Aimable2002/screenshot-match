@@ -25,7 +25,7 @@ The repository Blueprint `render.yaml` defines:
 
 - `kaliza-web`: Node.js web service running the TanStack Start/Nitro application.
 
-Build command: `npm install && npm run build`
+Build command: `npm install --include=dev && npm run build`
 
 Start command: `npm start`
 
