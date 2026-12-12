@@ -714,3 +714,43 @@ export async function listZernioSystemAdAccounts() {
   ]);
   return { adAccounts: ads.data ?? [], pages: pages.data ?? [], phoneNumbers: phones.data ?? [], smsSenders: smsSenders.data ?? [] };
 }
+
+export async function sendZernioWhatsAppTemplateMessage(input: {
+  businessId: string; accountId: string; to: string; templateName: string;
+  templateLanguage: string; templateParams?: string[]; approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve this WhatsApp message.");
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id,platform").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account || account.platform !== "whatsapp") throw new Error("The selected WhatsApp sender does not belong to this business.");
+  return getZernioClient().messages.createInboxConversation({
+    body: {
+      accountId: input.accountId,
+      participantId: input.to,
+      templateName: input.templateName,
+      templateLanguage: input.templateLanguage,
+      ...(input.templateParams?.length ? { templateParams: input.templateParams } : {}),
+    },
+  });
+}
+
+export async function sendZernioMms(input: {
+  businessId: string; accountId: string; to: string; message?: string;
+  attachmentUrl: string; approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve this MMS.");
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id,platform").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account) throw new Error("The selected sender does not belong to this business.");
+  return getZernioClient().v2.conversations.sendMessage({
+    headers: { "idempotency-key": randomUUID() },
+    body: {
+      accountId: input.accountId,
+      to: input.to,
+      ...(input.message ? { message: input.message } : {}),
+      attachmentUrl: input.attachmentUrl,
+    },
+  });
+}
