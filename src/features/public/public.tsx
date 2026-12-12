@@ -94,29 +94,98 @@ export function Pricing() {
     staleTime: 0,
     refetchInterval: 30_000,
   });
+
+  const money = (plan: NonNullable<typeof plans.data>[number]) =>
+    new Intl.NumberFormat(undefined, {
+      style: "currency",
+      currency: plan.currency,
+      maximumFractionDigits: plan.currency_precision,
+    }).format(Number(plan.price_minor) / Math.pow(10, plan.currency_precision));
+
   return (
     <PublicLayout>
-      <section className="public-section">
-        <h1>AI marketing packages.</h1>
-        <p className="section-intro">From your first campaign to an active AI-operated marketing operation. Choose the monthly creative production and support your business needs.</p>
-        {plans.isLoading && <p className="response-meta">Loading available plans…</p>}
-        {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
-        {!plans.isLoading && !plans.error && !plans.data?.length && <p className="response-meta">No subscription plans are currently available. Please check back soon.</p>}
-        <div className="public-grid pricing-packages">
-          {(plans.data ?? []).map((p) => (
-            <article className="pricing-card" key={p.id}>
-              <h3>{p.name}</h3>
-              <p className="response-meta mt-2">{p.description}</p>
-              <div className="price">{new Intl.NumberFormat(undefined,{style:"currency",currency:p.currency,maximumFractionDigits:p.currency_precision}).format(Number(p.price_minor)/Math.pow(10,p.currency_precision))}<span> / {p.billing_period}</span></div>
-              
-              <Button className="w-full" asChild><Link to="/register">Choose {p.name}</Link></Button>
-              <ul>
-                {productionFeatures(p).map(feature => <li key={feature}><Check size={16} className="shrink-0 text-primary" /><span>{feature}</span></li>)}
-              </ul>
-            </article>
-          ))}
+      <section className="public-section pricing-page">
+        <div className="pricing-heading">
+          <p className="pricing-eyebrow">Straightforward monthly packages</p>
+          <h1>More than content. A marketing operation that grows with you.</h1>
+          <p className="section-intro">
+            Every package combines AI-powered research, strategy and marketing execution with a clear monthly creative-production commitment. Choose the operating capacity that matches your ambition.
+          </p>
         </div>
-        <div className="notice max-w-xl">Advertising allocations and campaign expenditure are separate from subscription charges.</div>
+
+        {plans.isLoading && <p className="response-meta" role="status">Loading available packages…</p>}
+        {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
+        {!plans.isLoading && !plans.error && !plans.data?.length && (
+          <p className="response-meta">No subscription packages are currently available. Please check back soon.</p>
+        )}
+
+        <div className="public-grid pricing-packages">
+          {(plans.data ?? []).map((plan) => {
+            const features = productionFeatures(plan).filter((feature) =>
+              !feature.includes("AI-generated images per month")
+              && !feature.includes("AI-generated videos per month")
+              && feature !== "No included video production"
+              && !/^\\d+-second videos/.test(feature),
+            );
+            const imageRange = plan.image_commitment_max == null
+              ? "Configured per package"
+              : `${plan.image_commitment_min ?? 0}–${plan.image_commitment_max}`;
+            const videoCount = Number(plan.video_commitment_max ?? 0);
+            const videoSpec = videoCount > 0 && plan.entitlements?.["video_duration_seconds"]
+              ? `${plan.entitlements["video_duration_seconds"]}s · ${plan.entitlements["video_resolution"] ?? "HD"} · ${plan.entitlements["video_sound"] === true ? "with sound" : "without sound"}`
+              : null;
+
+            return (
+              <article className="pricing-card pricing-tier-card" key={plan.id}>
+                <div className="pricing-tier-heading">
+                  <div>
+                    <p className="pricing-plan-kicker">Monthly package</p>
+                    <h2>{plan.name}</h2>
+                  </div>
+                  {plan.code === "business_plus_2026" && <span className="pricing-capacity-label">Highest capacity</span>}
+                </div>
+                <p className="pricing-description">{plan.description}</p>
+
+                <div className="pricing-price">
+                  <strong>{money(plan)}</strong>
+                  <span>/ month</span>
+                </div>
+
+                <div className="pricing-production">
+                  <div>
+                    <span>AI images</span>
+                    <strong>{imageRange}</strong>
+                    <small>per month</small>
+                  </div>
+                  <div>
+                    <span>AI videos</span>
+                    <strong>{videoCount > 0 ? videoCount : "—"}</strong>
+                    <small>{videoCount > 0 ? "per month" : "not included"}</small>
+                  </div>
+                </div>
+                {videoSpec && <p className="pricing-video-spec">Video commitment: {videoSpec}</p>}
+
+                <Button className="w-full pricing-choose-button" asChild>
+                  <Link to="/register">Get started <ArrowRight /></Link>
+                </Button>
+
+                <div className="pricing-includes">
+                  <p>Included with this package</p>
+                  <ul>
+                    {features.map((feature) => (
+                      <li key={feature}><Check size={16} aria-hidden="true" /><span>{feature}</span></li>
+                    ))}
+                  </ul>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        <div className="pricing-separation-note">
+          <CircleAlert size={17} aria-hidden="true" />
+          <p><strong>Advertising budget is separate.</strong> Your package pays for Kaliza’s service and included production. Money allocated to Meta advertising is funded separately and is not part of the subscription price.</p>
+        </div>
       </section>
     </PublicLayout>
   );
