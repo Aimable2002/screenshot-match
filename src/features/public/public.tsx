@@ -210,8 +210,13 @@ export function Pricing() {
                 ? null
                 : { min: plan.image_commitment_min ?? 0, max: plan.image_commitment_max };
               const videos = Number(plan.video_commitment_max ?? 0);
+              const planFeatures = Array.isArray(plan.entitlements?.["features"])
+                ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string")
+                : content.features;
               const checklist = [
-                ...content.features,
+                `${Number(plan.included_credits ?? 0).toLocaleString()} AI credits per month`,
+                "Credits shared across research, strategy, agent chat and image/video generation",
+                ...planFeatures,
                 ...(images ? [`${images.min}–${images.max} AI-generated images per month`] : []),
                 ...(videos > 0 ? [`${videos} AI-generated videos per month`, "10-second · 1080p · with sound"] : ["No video production included"]),
               ];
@@ -275,6 +280,32 @@ export function Pricing() {
                   </tr>
                 </thead>
                 <tbody>
+                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>AI agent & intelligence</th></tr>
+                  <tr>
+                    <th scope="row">Included AI credits</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.included_credits ?? 0).toLocaleString()} per month</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">What AI credits cover</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Research, strategy, agent chat, image and video generation</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">AI marketing agent</th>
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Shared business intelligence</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["shared_intelligence"] === false ? "Not included" : "Included"}</td>)}
+                  </tr>
+                  <tr>
+                    <th scope="row">Research, strategy and operating capabilities</th>
+                    {plans.data.map((plan) => {
+                      const features = Array.isArray(plan.entitlements?.["features"])
+                        ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string")
+                        : [];
+                      return <td key={plan.id}>{features.length ? features.join(" · ") : "Included"}</td>;
+                    })}
+                  </tr>
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Creative production</th></tr>
                   <tr>
                     <th scope="row">AI-generated images</th>
@@ -288,22 +319,9 @@ export function Pricing() {
                     <th scope="row">Video format</th>
                     {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? "10 seconds · 1080p · with sound" : "—"}</td>)}
                   </tr>
-                  <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing intelligence & strategy</th></tr>
-                  <tr>
-                    <th scope="row">Business and market research</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[0] ?? "Business research"}</td>)}
-                  </tr>
-                  <tr>
-                    <th scope="row">Marketing strategy</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[1] ?? "Marketing strategy"}</td>)}
-                  </tr>
                   <tr>
                     <th scope="row">AI operating capacity</th>
                     {plans.data.map((plan) => <td key={plan.id}>{typeof plan.entitlements?.["ai_operating_capacity"] === "string" ? String(plan.entitlements["ai_operating_capacity"]) : "Included"}</td>)}
-                  </tr>
-                  <tr>
-                    <th scope="row">Shared business intelligence</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["shared_intelligence"] === false ? "Not included" : "Included"}</td>)}
                   </tr>
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Publishing & campaign management</th></tr>
                   <tr>
