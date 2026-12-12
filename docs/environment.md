@@ -3,14 +3,14 @@
 ## Local development
 
 1. Copy `.environment.example` to `.environment`.
-2. Fill in credentials issued for the Kaliza Supabase project and enabled providers.
+2. Fill in provider credentials and deployment secrets only.
 3. Run the project scripts.
 
 Vite loads `.environment` from the repository root. The real file is ignored by Git. Never commit it or put server secrets in browser-prefixed variables.
 
 ## Production (Netlify)
 
-Netlify does not upload local files. Add the required variables to **Site configuration → Environment variables** for production and each deploy context. Configure the variables from `.environment.example` according to the workflows being enabled.
+Netlify does not upload local files. Add the required credential and deployment-secret variables to **Site configuration → Environment variables** for production and each deploy context. Do not add service enablement switches, feature flags, operational limits, pricing, or other admin-configurable values to Netlify.
 
 ## Variable scope
 
@@ -27,6 +27,7 @@ AI and worker:
 - `OPENROUTER_API_KEY`
 - `KALIZA_APP_URL`
 - `KALIZA_WORKER_SECRET`
+- `KALIZA_DIAGNOSTICS_SECRET`
 
 Zernio:
 - `ZERNIO_API_KEY` — one Kaliza workspace API key. The official `@zernio/node` SDK reads it directly from the environment; never expose it through a `VITE_*` variable.
@@ -40,13 +41,11 @@ Flutterwave:
 - `FLUTTERWAVE_BASE_URL` — v4 sandbox or production API host
 - `FLUTTERWAVE_WEBHOOK_SECRET`
 
-## Feature gates
+## Operational configuration
 
-- Set `KALIZA_NOTIFICATIONS_ENABLED=true` only after an active Zernio SMS sender is configured and phone verification is tested.
-- Set `KALIZA_META_EXECUTION_ENABLED=true` only after the central Facebook connection, `metaads` connection, ad account, Page, wallet reservation and staged-boost confirmation have been verified.
-- Set `KALIZA_CREATOR_CAMPAIGNS_ENABLED=true` only after creator-campaign economics and workspace funding are explicitly configured.
+All service switches (enabled/disabled), feature availability, operational limits, pricing and business rules must be read from the admin-managed `platform_config` database record or their corresponding admin-managed database tables. Admins change these values in the Kaliza Admin console. Runtime code must not use environment variables as a second source of truth or override for these settings.
 
-Keep operational gates disabled until credentials, Zernio profile creation, account authorization, webhook verification, credit settlement and end-to-end workflows have been verified. Creating a paused ad campaign is non-spending; activating ads, creating budgets or boosting posts must require explicit customer approval and a funded Kaliza advertising allocation.
+Environment variables are reserved for credentials, signing secrets, provider endpoints and deployment-specific infrastructure values.
 
 ## Security
 
