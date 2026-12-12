@@ -206,7 +206,7 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
       customer: {
         address: { city: input.address.city, country: input.address.country, line1: input.address.line1, postal_code: input.address.postalCode, state: input.address.state },
         email: input.email,
-        name: { first: input.fullName.trim().split(/\\s+/)[0] || "Kaliza", last: input.fullName.trim().split(/\\s+/).slice(1).join(" ") || input.fullName.trim() },
+        name: { first: input.fullName.trim().split(/\s+/)[0] || "Kaliza", last: input.fullName.trim().split(/\s+/).slice(1).join(" ") || input.fullName.trim() },
         phone: { country_code: input.phoneCountryCode, number: input.phoneNumber },
       },
       payment_method: {
