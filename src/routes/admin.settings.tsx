@@ -585,6 +585,22 @@ function AdminPage() {
     },
   });
 
+  const testZernio = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return testZernioMetaConfiguration({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      setNotice(`Zernio Meta configuration test: ${result.status}.`);
+      setErrorText(result.status === "healthy" ? null : result.stages.filter((stage) => stage.status === "failed").map((stage) => stage.name + ": " + stage.error).join("; "));
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Zernio configuration test failed.");
+    },
+  });
+
   const save = useMutation({
     mutationFn: async () => {
       const c = config.data;
@@ -1532,6 +1548,12 @@ function AdminPage() {
               </div>
             </div>
             <p className="text-xs text-muted-foreground">Connect Kaliza's central Facebook account and SMS number to this Zernio profile first. Copy the resulting account IDs here. Zernio's own workspace API key remains server-side and is never exposed to customers.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="outline" size="sm" disabled={testZernio.isPending || !zernioSystemProfileId || !zernioMetaAdAccountId || !zernioFacebookPageId} onClick={() => testZernio.mutate()}>
+                {testZernio.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Test Zernio Meta configuration
+              </Button>
+              <span className="text-xs text-muted-foreground">Read-only checks; does not create or activate ads.</span>
+            </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
                 ["agent", "Kaliza AI agent", agentEnabled, setAgentEnabled],
