@@ -15,7 +15,7 @@ export const getPublicSubscriptionPlans = createServerFn({ method: "GET" }).hand
     } },
   });
   const { data, error } = await client.from('subscription_plans')
-    .select('id,name,description,price_minor,currency,currency_precision,billing_period,entitlements,image_commitment_min,image_commitment_max,video_commitment_max')
+    .select('id,code,name,description,price_minor,currency,currency_precision,billing_period,entitlements,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max')
     .eq('active', true).order('sort_order').limit(100);
   if (error) throw new Error("Plans are temporarily unavailable.");
   return (data ?? []).filter(plan => plan.entitlements?.['public_visible'] !== false);
