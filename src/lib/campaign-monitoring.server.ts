@@ -1,6 +1,6 @@
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { centralMetaAccountId, runMetaTool } from "./zernio-meta.server";
 import { notifyKalizaUser } from "./notifications.server";
 
 type AdminClient = ReturnType<typeof getAdminClient>;
