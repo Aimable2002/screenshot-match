@@ -3,6 +3,7 @@ import { providerJson } from "./provider-http.server";
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe("provider error boundary", () => {
@@ -20,7 +21,7 @@ describe("provider error boundary", () => {
       status: 403,
     });
 
-    expect(log).toHaveBeenCalledWith("[provider-request-failed}", expect.anything());
+    expect(log).toHaveBeenCalledWith("[provider-request-failed]", expect.anything());
     const diagnostics = JSON.stringify(log.mock.calls);
     expect(diagnostics).toContain("10403");
     expect(diagnostics).toContain("POST /customers");
