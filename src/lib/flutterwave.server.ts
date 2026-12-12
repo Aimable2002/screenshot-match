@@ -243,17 +243,7 @@ export async function createFlutterwaveMobileMoneyPayment(input: {
   };
 }
 
-export async function createFlutterwaveMobileMoneyCharge(input: {
-  amount: number;
-  currency: string;
-  reference: string;
-  email: string;
-  phoneCountryCode: string;
-  network: string;
-  phoneNumber: string;
-  fullName: string;
-  address: { city: string; country: string; line1: string; postalCode: string; state: string };
-}) {
+) {
   const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-charges", {
     method: "POST",
     idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
