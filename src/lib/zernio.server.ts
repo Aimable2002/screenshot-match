@@ -331,3 +331,18 @@ export async function createZernioWebhook(input: { url: string; profileIds?: str
   if (error) throw new Error("Zernio webhook was created but Kaliza could not securely store its signing secret.");
   return { webhook: created, credentialsStored: true };
 }
+
+export async function sendZernioSystemSms(input: { to: string; message: string }) {
+  const { data: config, error } = await getAdminClient().from("platform_config")
+    .select("zernio_system_sms_account_id").eq("id", true).single();
+  if (error || !config?.zernio_system_sms_account_id) {
+    throw new Error("Configure an active Kaliza-owned Zernio SMS sender in Admin before sending account verification messages.");
+  }
+  return getZernioClient().v2.conversations.sendMessage({
+    body: {
+      accountId: config.zernio_system_sms_account_id,
+      to: input.to,
+      message: input.message,
+    },
+  });
+}
