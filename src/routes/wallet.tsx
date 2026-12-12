@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, Link, redirect } from "@tanstack/react-router";
 import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -178,7 +179,7 @@ function WalletPage() {
       await qc.invalidateQueries({ queryKey: ["wallet-activity", active?.id] });
     },
     onError: (error) =>
-      setPaymentError(error instanceof Error ? error.message : "Payment verification failed."),
+      setPaymentError(userFacingErrorMessage(error, "Payment verification failed.")),
   });
 
   useEffect(() => {
@@ -207,7 +208,7 @@ function WalletPage() {
           );
       } catch (error) {
         if (!cancelled)
-          setPaymentError(error instanceof Error ? error.message : "Payment verification failed.");
+          setPaymentError(userFacingErrorMessage(error, "Payment verification failed."));
       }
     };
     void check();
@@ -281,7 +282,7 @@ function WalletPage() {
       }
     },
     onError: (error) => {
-      const message = error instanceof Error ? error.message : "Could not start payment.";
+      const message = userFacingErrorMessage(error, "Could not start payment.");
       if (!/may have accepted|outcome.*unknown|reconciliation|same checkout request/i.test(message))
         fundRequestRef.current = null;
       setPaymentError(message);
@@ -324,7 +325,7 @@ function WalletPage() {
       await qc.invalidateQueries({ queryKey: ["wallet-activity", active?.id] });
     },
     onError: (error) =>
-      setWithdrawError(error instanceof Error ? error.message : "Withdrawal request failed."),
+      setWithdrawError(userFacingErrorMessage(error, "Withdrawal request failed.")),
   });
 
   const fmt = (key: keyof WalletSummary) =>
