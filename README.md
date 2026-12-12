@@ -7,9 +7,9 @@ Kaliza is a business intelligence platform. It connects business-specific contex
 - React 19, TypeScript, TanStack Start/Router, Vite and Tailwind
 - Supabase Auth, Postgres, Storage and Row Level Security
 - OpenRouter for agent inference, embeddings and creative generation
-- Superclerk for Meta Ads execution
+- Zernio API v2 for social publishing, inbox, messaging, ads, analytics, phone and tracking
 - Flutterwave v4 for payments and webhook reconciliation
-- Bird for phone verification and notifications
+- Zernio API v2 for SMS, WhatsApp and telephony
 - Netlify background functions for queued agent tasks and scheduled maintenance
 
 ## Local development
