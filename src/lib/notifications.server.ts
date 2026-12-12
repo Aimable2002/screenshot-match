@@ -68,6 +68,7 @@ async function notifyKalizaUserInternal(input: {
       provider_message_id: messageId,
     }, { onConflict: "idempotency_key", ignoreDuplicates: true });
   } catch (error) {
+    console.error("Zernio SMS notification delivery failed", error);
     const message = error instanceof Error ? error.message : "Zernio SMS failed.";
     await admin.from("integration_health").upsert({
       provider: "zernio", status: "degraded", last_checked_at: new Date().toISOString(),
