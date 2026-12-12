@@ -29,6 +29,7 @@ import {
   refreshIntelligencePatterns,
   testZernioMetaConfiguration,
   createZernioSystemProfile,
+  ensureZernioWebhook,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -601,6 +602,22 @@ function AdminPage() {
     onError: (error) => {
       setNotice(null);
       setErrorText(error instanceof Error ? error.message : "Could not provision the Zernio system profile.");
+    },
+  });
+
+  const registerZernioWebhook = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return ensureZernioWebhook({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      setNotice(result.reused ? "Zernio webhook is already configured." : "Zernio webhook registered and signing secret stored securely.");
+      setErrorText(null);
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Could not register the Zernio webhook.");
     },
   });
 
@@ -1569,6 +1586,11 @@ function AdminPage() {
             <div>
               <Button type="button" variant="outline" size="sm" disabled={provisionZernioProfile.isPending} onClick={() => provisionZernioProfile.mutate()}>
                 {provisionZernioProfile.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Create / verify system profile
+              </Button>
+            </div>
+            <div>
+              <Button type="button" variant="outline" size="sm" disabled={registerZernioWebhook.isPending} onClick={() => registerZernioWebhook.mutate()}>
+                {registerZernioWebhook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Register / verify webhook
               </Button>
             </div>
             <p className="text-xs text-muted-foreground">Connect Kaliza's central Facebook account and SMS number to this Zernio profile first. Copy the resulting account IDs here. Zernio's own workspace API key remains server-side and is never exposed to customers.</p>
