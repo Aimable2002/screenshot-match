@@ -50,12 +50,22 @@ export async function providerJson<T extends object = ProviderJson>(
     );
   }
   if (!response.ok) {
-    const message =
-      typeof payload === "object" && payload && "message" in payload
-        ? String((payload as { message?: unknown }).message)
-        : `Provider request failed (${response.status})`;
+    const body = payload && typeof payload === "object" ? payload as Record<string, unknown> : {};
+    const nestedError = body["error"] && typeof body["error"] === "object"
+      ? body["error"] as Record<string, unknown>
+      : {};
+    const providerMessage = body["message"] ?? nestedError["message"];
+    const providerCode = nestedError["code"] ?? body["code"];
+    const endpoint = (() => {
+      try { return `${init.method ?? "GET"} ${new URL(url).pathname}`; }
+      catch { return init.method ?? "GET"; }
+    })();
+    const detail = typeof providerMessage === "string" && providerMessage.trim()
+      ? providerMessage.trim()
+      : `Provider request failed (${response.status})`;
+    const code = typeof providerCode === "string" && providerCode.trim() ? ` [${providerCode.trim()}]` : "";
     const outcomeUnknown = response.status >= 500 && (options.outcomeUnknownOnHttpError ?? false);
-    throw new ProviderRequestError(message.slice(0, 500), response.status, outcomeUnknown);
+    throw new ProviderRequestError(`${detail}${code} — ${endpoint}`.slice(0, 500), response.status, outcomeUnknown);
   }
   return payload as T;
 }
