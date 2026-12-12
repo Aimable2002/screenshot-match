@@ -228,10 +228,11 @@ function BillingPage() {
       if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
       else {
         setPendingMobilePaymentId(result.paymentIntentId);
-        const localAmount = typeof result.localAmountMinor === "number" && result.localCurrency
-          ? new Intl.NumberFormat(undefined, { style: "currency", currency: result.localCurrency }).format(result.localAmountMinor / Math.pow(10, result.localPrecision ?? 2))
+        const localAmount = "localAmountMinor" in result && "localCurrency" in result && typeof result.localAmountMinor === "number" && typeof result.localCurrency === "string"
+          ? new Intl.NumberFormat(undefined, { style: "currency", currency: result.localCurrency }).format(result.localAmountMinor / Math.pow(10, "localPrecision" in result && typeof result.localPrecision === "number" ? result.localPrecision : 2))
           : null;
-        setNotice([localAmount ? `Authorize ${localAmount} on your phone.` : null, result.paymentInstruction ?? "Approve the payment request on your mobile phone. Kaliza will allocate your purchase only after Flutterwave confirms it."].filter(Boolean).join(" "));
+        const instruction = "paymentInstruction" in result ? result.paymentInstruction : null;
+        setNotice([localAmount ? `Authorize ${localAmount} on your phone.` : null, instruction ?? "Approve the payment request on your mobile phone. Kaliza will allocate your purchase only after Flutterwave confirms it."].filter(Boolean).join(" "));
         setErrorText(null);
       }
     },
