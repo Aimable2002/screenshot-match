@@ -14,6 +14,7 @@ import { getPublicSubscriptionPlans } from "@/lib/public-pricing.functions";
 import {
   createPaymentIntent,
   getMobileMoneyNetworks,
+  getMobileMoneyQuote,
   verifyMyPayment,
   cancelMySubscription,
 } from "@/lib/payments.functions";
@@ -44,6 +45,7 @@ function BillingPage() {
   const [phoneNumber, setPhoneNumber] = useState("");
   const [city, setCity] = useState("Kigali");
   const [country, setCountry] = useState("RW");
+  const [countryDetected, setCountryDetected] = useState(false);
   const [line1, setLine1] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [state, setState] = useState("Kigali");
@@ -134,8 +136,30 @@ function BillingPage() {
       return getMobileMoneyNetworks({ data: { accessToken: session.session.access_token, country: country.toUpperCase() } });
     },
   });
+  useEffect(() => {
+    let cancelled = false;
+    void fetch("/.netlify/functions/kaliza-geo", { headers: { Accept: "application/json" } })
+      .then(async (response) => { if (!response.ok) throw new Error("Country detection unavailable"); return await response.json() as { country?: string | null }; })
+      .then((result) => {
+        if (cancelled || !result.country || !/^[A-Z]{2}$/.test(result.country)) return;
+        setCountry(result.country);
+        const dialCodes: Record<string,string> = { RW:"250",KE:"254",GH:"233",UG:"256",TZ:"255",ZM:"260",CM:"237",CI:"225",SN:"221",CG:"242",GA:"241",TD:"235",ET:"251",MW:"265",EG:"20" };
+        if (dialCodes[result.country]) setPhoneCountryCode(dialCodes[result.country]);
+        setCountryDetected(true);
+      }).catch(() => { if (!cancelled) setCountryDetected(false); });
+    return () => { cancelled = true; };
+  }, []);
   useEffect(() => { setMobileMoneyNetwork(""); }, [country]);
 
+  const mobileQuote = useQuery({
+    queryKey: ["mobile-money-quote", selectedPurchase?.purpose, selectedPurchase?.planId, selectedPurchase?.packageId, country],
+    enabled: Boolean(selectedPurchase && paymentMethod === "mobile_money" && /^[A-Z]{2}$/.test(country)),
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session || !selectedPurchase) throw new Error("Sign in again.");
+      return getMobileMoneyQuote({ data: { accessToken: session.session.access_token, country, ...(selectedPurchase.planId ? { planId: selectedPurchase.planId } : {}), ...(selectedPurchase.packageId ? { packageId: selectedPurchase.packageId } : {}) } });
+    },
+  });
   const verify = useMutation({
     mutationFn: async (input: { paymentId: string; transactionId?: string }) => {
       const { data: session } = await supabase.auth.getSession();
@@ -190,16 +214,9 @@ function BillingPage() {
     }) => {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session) throw new Error("Sign in again.");
-      const customer = {
-        fullName,
-        phoneCountryCode,
-        phoneNumber,
-        city,
-        country: country.toUpperCase(),
-        line1,
-        postalCode,
-        state,
-      };
+      const customer = input.paymentMethod === "mobile_money"
+        ? { phoneCountryCode, phoneNumber, country: country.toUpperCase() }
+        : { fullName, phoneCountryCode, phoneNumber, city, country: country.toUpperCase(), line1, postalCode, state };
       const requestKey = JSON.stringify({
         purpose: input.purpose,
         planId: input.planId ?? null,
@@ -266,15 +283,14 @@ function BillingPage() {
       setErrorText(error instanceof Error ? error.message : "Subscription cancellation failed."),
   });
 
-  const customerReady =
-    fullName.trim().length >= 2 &&
-    phoneCountryCode.length >= 1 &&
-    phoneNumber.length >= 7 &&
-    city.trim().length >= 2 &&
-    country.length === 2 &&
-    line1.trim().length >= 3 &&
-    postalCode.trim().length >= 2 &&
-    state.trim().length >= 2;
+  const cardCustomerReady =
+    fullName.trim().length >= 2 && phoneCountryCode.length >= 1 &&
+    phoneNumber.length >= 7 && city.trim().length >= 2 &&
+    country.length === 2 && line1.trim().length >= 3 &&
+    postalCode.trim().length >= 2 && state.trim().length >= 2;
+  const mobileMoneyReady =
+    /^[A-Z]{2}$/.test(country) && phoneCountryCode.length >= 1 &&
+    phoneNumber.length >= 7 && Boolean(mobileMoneyNetwork) && Boolean(mobileQuote.data);
   const beginCheckout = (input: { purpose: "subscription" | "ai_topup"; planId?: string; packageId?: string }) => {
     setErrorText(null);
     if (!paymentMethod) {
@@ -287,9 +303,14 @@ function BillingPage() {
       document.getElementById("payment-method")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
-    if (!customerReady) {
-      setNotice("Complete the billing details to continue securely.");
-      document.getElementById("billing-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (paymentMethod === "card" && !cardCustomerReady) {
+      setNotice("Complete the card billing details to continue securely.");
+      document.getElementById("card-billing-details")?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+    if (paymentMethod === "mobile_money" && !mobileMoneyReady) {
+      setNotice("Complete the mobile-money details and wait for the local currency quote.");
+      document.getElementById("mobile-money-details")?.scrollIntoView({ behavior: "smooth", block: "center" });
       return;
     }
     setNotice(null);
