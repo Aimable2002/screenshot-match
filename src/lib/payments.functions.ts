@@ -397,6 +397,10 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       )
         throw new Error("Payment request id was already used for a different purchase.");
       if (existing.status === "processing" && existing.payment_method === "mobile_money") throw new Error("This mobile-money charge is awaiting reconciliation. Check its status before retrying.");
+      if (existing.status === "processing" && existing.payment_method === "mobile_money" && existing.provider_charge_id)
+        return { ok: true as const, paymentIntentId: existing.id, checkoutUrl: existing.checkout_url, paymentInstruction: existing.payment_instruction, localAmountMinor: existing.local_amount_minor, localCurrency: existing.local_currency, localPrecision: mobileMoneyCurrencies[data.customer.country]?.precision ?? 2, fxRate: existing.fx_rate, fxSource: existing.fx_source, fxQuotedAt: existing.fx_quoted_at, providerVersion: existing.provider_version };
+      if (existing.status === "processing" && existing.payment_method === "mobile_money")
+        throw new Error("This mobile-money request is awaiting provider reconciliation. Do not create another payment until its status is confirmed.");
       if (existing.status === "processing" && existing.checkout_url)
         return {
           ok: true as const,
