@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "./user-facing-errors";
 import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
@@ -1633,7 +1634,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
           ok: false as const,
           code: "dispatch" as const,
           conversationId: existingTask.conversation_id,
-          message: error instanceof Error ? error.message : "The agent could not be started.",
+          message: userFacingErrorMessage(error, "The agent could not be started. Please try again."),
         };
       }
     }
@@ -1778,7 +1779,7 @@ export const runBusinessAgent = createServerFn({ method: "POST" })
           ok: false as const,
           code: "dispatch" as const,
           conversationId,
-          message: error instanceof Error ? error.message : "The agent could not be started.",
+          message: userFacingErrorMessage(error, "The agent could not be started. Please try again."),
         };
       }
       // A timeout can occur after Netlify has already accepted the background task.
@@ -2002,7 +2003,7 @@ export const resumeBusinessAgentTask = createServerFn({ method: "POST" })
         return {
           ok: false as const,
           code: "dispatch" as const,
-          message: error instanceof Error ? error.message : "The task could not be dispatched. It remains paused and can be resumed again.",
+          message: userFacingErrorMessage(error, "The task could not be dispatched. It remains paused and can be resumed again."),
         };
       }
       // Netlify may have accepted the task even though the dispatch response timed out.
@@ -2980,10 +2981,14 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
               })
               .eq("idempotency_key", eventKey);
             if (classifyRecoverableAgentError(message)) throw error;
-            const output = { error: message };
+            const customerMessage = userFacingErrorMessage(
+              error,
+              "This action could not be completed right now. Please try again.",
+            );
+            const output = { error: customerMessage };
             toolResults.push(toJsonObject({ tool: call.function.name, output }));
             toolCallsLog.push(
-              toJsonObject({ tool: call.function.name, status: "failed", error: message }),
+              toJsonObject({ tool: call.function.name, status: "failed", error: customerMessage }),
             );
             messages.push({
               role: "tool",
