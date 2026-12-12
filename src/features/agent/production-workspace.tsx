@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ArrowUp, Bot, LoaderCircle, Mic, Plus, Square, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -185,7 +186,7 @@ export function ProductionWorkspace() {
       setPendingTaskId(taskId);
       await qc.invalidateQueries({ queryKey: ["kaliza-paused-agent-task", active?.id, conversationId] });
     },
-    onError: (error) => setNotice(error instanceof Error ? error.message : "The task could not be resumed."),
+    onError: (error) => setNotice(userFacingErrorMessage(error, "The task could not be resumed.")),
   });
   useEffect(() => {
     setMessages(conversationId ? storedMessages.data ?? [] : []);
@@ -281,7 +282,7 @@ export function ProductionWorkspace() {
       await qc.invalidateQueries({ queryKey: ["kaliza-conversations", active?.id] });
       await qc.invalidateQueries({ queryKey: businessesQuery.queryKey });
     },
-    onError: (error) => setNotice(error instanceof Error ? error.message : "Your message could not be sent."),
+    onError: (error) => setNotice(userFacingErrorMessage(error, "Your message could not be sent.")),
   });
   const submit = (event: FormEvent) => {
     event.preventDefault();
@@ -368,7 +369,7 @@ export function ProductionWorkspace() {
           setVoiceNotice("Transcript ready. Review or edit it before sending.");
           composerRef.current?.focus();
         } catch (error) {
-          const message = error instanceof Error ? error.message : "Voice transcription failed. Please try again.";
+          const message = userFacingErrorMessage(error, "Voice transcription failed. Please try again.");
           if (/available AI credits|AI credits could not be reserved|insufficient AI credits/i.test(message)) {
             const card = {
               type: "topup",
@@ -448,7 +449,7 @@ export function ProductionWorkspace() {
       setAttachmentNotice(file.name + " uploaded. Kaliza is processing it for business knowledge.");
       await qc.invalidateQueries({ queryKey: ["business-artifacts", active.id] });
     } catch (error) {
-      setAttachmentNotice(error instanceof Error ? error.message : "The document could not be uploaded.");
+      setAttachmentNotice(userFacingErrorMessage(error, "The document could not be uploaded."));
     } finally {
       setUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = "";
