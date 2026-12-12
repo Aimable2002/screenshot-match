@@ -32,10 +32,7 @@ npm test
 
 ## Render deployment
 
-The repository includes `render.yaml`. In Render, choose **New → Blueprint** and connect this repository on the `main` branch. Render provisions:
-
-- `kaliza-web`: Node.js web service, health check at `/health`
-- `kaliza-maintenance`: scheduled job every five minutes
+The repository includes `render.yaml`. In Render, choose **New → Blueprint** and connect this repository on the `main` branch. Render provisions one Free Node.js web service with a health check at `/health`.
 
 The Blueprint uses:
 
