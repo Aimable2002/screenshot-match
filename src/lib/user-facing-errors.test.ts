@@ -14,6 +14,8 @@ describe("customer-facing error messages", () => {
     expect(isInternalErrorMessage("TypeError: Failed to fetch")).toBe(true);
     expect(isInternalErrorMessage("Request failed with status code 403")).toBe(true);
     expect(isInternalErrorMessage("Invalid OAuth access token")).toBe(true);
+    expect(isInternalErrorMessage("AI provider is temporarily unavailable (503).")).toBe(true);
+    expect(isInternalErrorMessage("Missing server environment variable: FLUTTERWAVE_CLIENT_SECRET")).toBe(true);
     expect(userFacingErrorMessage(
       { message: "duplicate key value violates unique constraint payment_intents_request_id_key" },
       "The request could not be completed.",
