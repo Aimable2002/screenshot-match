@@ -2,7 +2,7 @@ import { createFileRoute, redirect } from "@tanstack/react-router";
 import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
-import { AlertTriangle, Building2, Check, LoaderCircle, Save, ShieldCheck, Link2, RefreshCw } from "lucide-react";
+import { AlertTriangle, Building2, Check, LoaderCircle, Save, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -29,13 +29,6 @@ import {
   updateAdminUserRole,
   savePlatformConfig,
   refreshIntelligencePatterns,
-  listSuperclerkMetaConnections,
-  createSuperclerkMetaConnectLink,
-  createSuperclerkFacebookPageConnectLink,
-  listSuperclerkFacebookPageConnections,
-  saveSuperclerkFacebookPageConnection,
-  saveSuperclerkMetaConnection,
-  testSuperclerkMetaConnection,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -99,8 +92,10 @@ type Config = {
   agent_enabled: boolean;
   payments_enabled: boolean;
   meta_execution_enabled: boolean;
-  superclerk_meta_connection_id: string | null;
-  superclerk_facebook_page_connection_id: string | null;
+  zernio_system_profile_id: string | null;
+  zernio_system_sms_account_id: string | null;
+  zernio_system_meta_ad_account_id: string | null;
+  zernio_system_facebook_page_id: string | null;
   notifications_enabled: boolean;
   intelligence_enabled: boolean;
   intelligence_min_businesses: number;
@@ -212,30 +207,6 @@ function AdminPage() {
       })) as Config;
     },
   });
-  const metaConnections = useQuery({
-    queryKey: ["admin-superclerk-meta-connections"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return listSuperclerkMetaConnections({ data: { accessToken: session.session.access_token } });
-    },
-    staleTime: 30_000,
-  });
-  const facebookPageConnections = useQuery({
-    queryKey: ["admin-superclerk-facebook-page-connections"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return listSuperclerkFacebookPageConnections({ data: { accessToken: session.session.access_token } });
-    },
-    staleTime: 30_000,
-  });
-  useEffect(() => {
-    const saved = config.data?.superclerk_facebook_page_connection_id;
-    if (typeof saved === "string") setSelectedFacebookPageConnectionId(saved);
-  }, [config.data?.superclerk_facebook_page_connection_id]);
   const imageModels = useQuery({
     queryKey: ["openrouter-image-models"],
     enabled: access.data === true,
@@ -545,10 +516,6 @@ function AdminPage() {
   const [agentEnabled, setAgentEnabled] = useState(false);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
-  const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
-  const [metaConnectUrl, setMetaConnectUrl] = useState<string | null>(null);
-  const [facebookPageConnectUrl, setFacebookPageConnectUrl] = useState<string | null>(null);
-  const [selectedFacebookPageConnectionId, setSelectedFacebookPageConnectionId] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -604,7 +571,6 @@ function AdminPage() {
     setAgentEnabled(c.agent_enabled);
     setPaymentsEnabled(c.payments_enabled);
     setMetaEnabled(c.meta_execution_enabled);
-    setSelectedMetaConnectionId(c.superclerk_meta_connection_id ?? "");
     setNotificationsEnabled(c.notifications_enabled);
     setIntelligenceEnabled(c.intelligence_enabled);
     setIntelligenceMinBusinesses(String(c.intelligence_min_businesses));
@@ -630,75 +596,6 @@ function AdminPage() {
     onError: (error) => {
       setNotice(null);
       setErrorText(error instanceof Error ? error.message : "Intelligence refresh failed.");
-    },
-  });
-
-  const connectMetaMutation = useMutation({
-    mutationFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return createSuperclerkMetaConnectLink({ data: { accessToken: session.session.access_token } });
-    },
-    onSuccess: ({ url }) => setMetaConnectUrl(url),
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Meta connection."),
-  });
-  const connectFacebookPageMutation = useMutation({
-    mutationFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return createSuperclerkFacebookPageConnectLink({ data: { accessToken: session.session.access_token } });
-    },
-    onSuccess: ({ url }) => setFacebookPageConnectUrl(url),
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not start Facebook Page connection."),
-  });
-  const saveFacebookPageConnectionMutation = useMutation({
-    mutationFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return saveSuperclerkFacebookPageConnection({ data: { accessToken: session.session.access_token, connectionId: selectedFacebookPageConnectionId } });
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
-      setNotice("Facebook Page connection saved.");
-      setErrorText(null);
-    },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not save Facebook Page connection."),
-  });
-  const saveMetaConnectionMutation = useMutation({
-    mutationFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return saveSuperclerkMetaConnection({
-        data: {
-          accessToken: session.session.access_token,
-          connectionId: selectedMetaConnectionId.trim() || null,
-        },
-      });
-    },
-    onSuccess: async () => {
-      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
-      setNotice("Central Meta connection saved.");
-      setErrorText(null);
-    },
-    onError: (error) => setErrorText(error instanceof Error ? error.message : "Could not save Meta connection."),
-  });
-
-  const testMetaConnectionMutation = useMutation({
-    mutationFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return testSuperclerkMetaConnection({ data: { accessToken: session.session.access_token } });
-    },
-    onSuccess: (result) => {
-      setNotice(result.status === "healthy"
-        ? "Superclerk Meta connection passed all live read-only checks."
-        : `Superclerk Meta connection test: ${result.status}.`);
-      setErrorText(null);
-      void qc.invalidateQueries({ queryKey: ["admin-operations"] });
-    },
-    onError: (error) => {
-      setNotice(null);
-      setErrorText(error instanceof Error ? error.message : "Superclerk Meta connection test failed.");
     },
   });
 
@@ -923,7 +820,10 @@ function AdminPage() {
           agent_enabled: agentEnabled,
           payments_enabled: paymentsEnabled,
           meta_execution_enabled: metaEnabled,
-          superclerk_meta_connection_id: selectedMetaConnectionId.trim() || null,
+          zernio_system_profile_id: c.zernio_system_profile_id ?? null,
+          zernio_system_sms_account_id: c.zernio_system_sms_account_id ?? null,
+          zernio_system_meta_ad_account_id: c.zernio_system_meta_ad_account_id ?? null,
+          zernio_system_facebook_page_id: c.zernio_system_facebook_page_id ?? null,
           notifications_enabled: notificationsEnabled,
           intelligence_enabled: intelligenceEnabled,
           intelligence_min_businesses: intelligenceBusinesses,
@@ -1015,120 +915,18 @@ function AdminPage() {
         </p>
       ) : (
         <>
-          <section hidden={activeSection !== "settings"} id="admin-superclerk-meta-connections" className="mb-7 rounded-xl border border-primary/30 bg-card p-5 shadow-sm">
-            <div className="flex flex-wrap items-start justify-between gap-3">
+          <section hidden={activeSection !== "settings"} id="admin-zernio-platform" className="mb-7 rounded-xl border border-primary/30 bg-card p-5 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <h2 className="text-xl font-semibold">Superclerk · Meta Ads connections</h2>
+                <h2 className="text-xl font-semibold">Zernio API v2</h2>
                 <p className="mt-1 max-w-2xl text-sm text-muted-foreground">
-                  Connect Kaliza's central Facebook and Instagram Ads account, view existing connections, and choose the one Kaliza should use.
+                  Manage Kaliza's Zernio workspace profile, central Facebook and Meta Ads connection, SMS sender and signed webhook setup in the dedicated integration settings.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-2">
-                <Button onClick={() => connectMetaMutation.mutate()} disabled={connectMetaMutation.isPending}>
-                  {connectMetaMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
-                  Reconnect Meta permissions
-                </Button>
-                <Button variant="outline" onClick={() => connectFacebookPageMutation.mutate()} disabled={connectFacebookPageMutation.isPending}>
-                  {connectFacebookPageMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />}
-                  Connect Facebook Page
-                </Button>
-                <Button variant="outline" onClick={() => void metaConnections.refetch()} disabled={metaConnections.isFetching}>
-                  <RefreshCw className={`mr-2 h-4 w-4 ${metaConnections.isFetching ? "animate-spin" : ""}`} />
-                  Refresh connections
-                </Button>
-              </div>
+              <a href="/admin/settings" className="inline-flex h-9 items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground">
+                Open Zernio settings
+              </a>
             </div>
-            <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-              <div className="space-y-2">
-                <Label htmlFor="superclerk-facebook-page-connection">Facebook Page connection</Label>
-                <select id="superclerk-facebook-page-connection" value={selectedFacebookPageConnectionId}
-                  onChange={(event) => setSelectedFacebookPageConnectionId(event.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  disabled={facebookPageConnections.isLoading || facebookPageConnections.isError}>
-                  <option value="">Select a Facebook Page connection</option>
-                  {(facebookPageConnections.data ?? []).map((connection) => (
-                    <option key={connection.id} value={connection.id} disabled={connection.status !== "ready"}>
-                      {connection.label} · {connection.id} · {connection.status}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-muted-foreground">
-                  {facebookPageConnections.isLoading ? "Loading Facebook Page connections…" :
-                    facebookPageConnections.isError ? "Could not load Facebook Page connections. Refresh the list." :
-                    (facebookPageConnections.data ?? []).length === 0 ? "No Facebook Page connection found. Connect one first." :
-                    "Select the exact Facebook Page connection Kaliza should use. This is separate from Meta Ads."}
-                </p>
-              </div>
-              <Button variant="outline" onClick={() => saveFacebookPageConnectionMutation.mutate()}
-                disabled={!selectedFacebookPageConnectionId || saveFacebookPageConnectionMutation.isPending}>
-                {saveFacebookPageConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                Save Page connection
-              </Button>
-            </div>
-            {facebookPageConnectUrl && (
-              <div className="mt-3 rounded-md border p-3 text-sm">
-                <p className="font-medium">Facebook Page authorization link</p>
-                <a className="break-all text-primary underline" href={facebookPageConnectUrl} target="_blank" rel="noreferrer">Open Facebook Page authorization</a>
-              </div>
-            )}
-            <div className="mt-5 grid gap-3 md:grid-cols-[minmax(0,1fr)_auto] md:items-end">
-              <div className="space-y-2">
-                <Label htmlFor="superclerk-meta-connection">Central Meta Ads connection</Label>
-                <select
-                  id="superclerk-meta-connection"
-                  value={selectedMetaConnectionId}
-                  onChange={(event) => setSelectedMetaConnectionId(event.target.value)}
-                  className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                  disabled={metaConnections.isLoading || metaConnections.isError}
-                >
-                  <option value="">Automatic (only when exactly one connection is ready)</option>
-                  {(metaConnections.data ?? []).map((connection) => (
-                    <option key={connection.id} value={connection.id} disabled={connection.status !== "ready"}>
-                      {connection.label} · {connection.id} · {connection.status}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-xs text-muted-foreground">
-                  {metaConnections.isLoading ? "Loading connections from Superclerk…" : metaConnections.isError
-                    ? "Could not load connections. Check the Superclerk API key and refresh."
-                    : (metaConnections.data ?? []).length === 0
-                      ? "No Meta Ads connections found. Use Connect Meta account to add one."
-                      : "Choose the central Kaliza connection. Only ready connections can be selected."}
-                </p>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                <Button onClick={() => saveMetaConnectionMutation.mutate()} disabled={saveMetaConnectionMutation.isPending || metaConnections.isLoading || metaConnections.isError}>
-                  {saveMetaConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}
-                  Save connection
-                </Button>
-                <Button variant="outline" onClick={() => testMetaConnectionMutation.mutate()} disabled={testMetaConnectionMutation.isPending || !config.data.superclerk_meta_connection_id}>
-                  {testMetaConnectionMutation.isPending ? <LoaderCircle className="mr-2 h-4 w-4 animate-spin" /> : <ShieldCheck className="mr-2 h-4 w-4" />}
-                  {testMetaConnectionMutation.isPending ? "Testing live access…" : "Test selected connection"}
-                </Button>
-              </div>
-            </div>
-            {connectMetaMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{connectMetaMutation.error instanceof Error ? connectMetaMutation.error.message : "Could not start Meta connection."}</p>}
-            {saveMetaConnectionMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{saveMetaConnectionMutation.error instanceof Error ? saveMetaConnectionMutation.error.message : "Could not save connection."}</p>}
-            {testMetaConnectionMutation.isError && <p role="alert" className="mt-3 text-sm text-destructive">{testMetaConnectionMutation.error instanceof Error ? testMetaConnectionMutation.error.message : "Connection test failed."}</p>}
-            {testMetaConnectionMutation.data && (
-              <div className="mt-4 space-y-3 rounded-lg border border-border/70 p-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="font-medium">Live connection test · {testMetaConnectionMutation.data.status}</p>
-                  <span className="text-xs text-muted-foreground">{new Date(testMetaConnectionMutation.data.testedAt).toLocaleString()}</span>
-                </div>
-                {testMetaConnectionMutation.data.stages.map((stage) => (
-                  <div key={stage.name} className="border-t border-border/60 pt-2">
-                    <p className={stage.status === "passed" ? "text-sm text-success" : "text-sm text-destructive"}>
-                      {stage.status === "passed" ? "✓" : "✕"} {stage.name}
-                    </p>
-                    {stage.error && <p className="mt-1 text-xs text-destructive">{stage.error}</p>}
-                    {stage.result !== undefined && <pre className="mt-1 max-h-36 overflow-auto whitespace-pre-wrap break-all text-xs text-muted-foreground">{JSON.stringify(stage.result, null, 2).slice(0, 2400)}</pre>}
-                  </div>
-                ))}
-                <p className="text-xs text-muted-foreground">Read-only checks only. No campaigns, ads, budgets, or spending are created or changed.</p>
-              </div>
-            )}
-            {metaConnectUrl && <p className="mt-3 text-sm"><a href={metaConnectUrl} target="_blank" rel="noreferrer" className="font-medium text-primary underline underline-offset-4">Open secure Meta connection</a><span className="ml-2 text-muted-foreground">Complete authorization in Meta, then refresh the connections list.</span></p>}
           </section>
           <section hidden={activeSection !== "settings"} id="admin-advertising-wallet-policy" className="space-y-5 border-t border-border/70 pt-7">
             <div>
@@ -1698,7 +1496,7 @@ function AdminPage() {
             <label className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
               <span>
                 <span className="block font-medium">Enable aggregate intelligence publishing</span>
-                <span className="text-xs text-muted-foreground">Requires the Superclerk API key and a successful provider health check. Businesses remain excluded until they individually opt in.</span>
+                <span className="text-xs text-muted-foreground">Requires an authenticated Zernio data connection and the configured data-sharing policy. Businesses remain excluded until they individually opt in.</span>
               </span>
               <input type="checkbox" checked={intelligenceEnabled} onChange={(e) => setIntelligenceEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
             </label>
@@ -1738,36 +1536,8 @@ function AdminPage() {
             <div>
               <h2 className="text-xl font-semibold">Service switches</h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                These switches and the central Meta connection are stored in Supabase Admin settings.
+                These switches and provider settings are stored in Supabase Admin settings. Provider credentials remain server-side.
                 Provider credentials remain server-side.
-              </p>
-            </div>
-            <div className="max-w-2xl space-y-2">
-              <Label htmlFor="superclerk-meta-connection">Central Superclerk Meta Ads connection</Label>
-              <select
-                id="superclerk-meta-connection"
-                value={selectedMetaConnectionId}
-                onChange={(event) => setSelectedMetaConnectionId(event.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                disabled={metaConnections.isLoading || metaConnections.isError}
-              >
-                <option value="">Automatic (only when exactly one connection is ready)</option>
-                {(metaConnections.data ?? []).map((connection) => (
-                  <option
-                    key={connection.id}
-                    value={connection.id}
-                    disabled={connection.status !== "ready"}
-                  >
-                    {connection.label} · {connection.id} · {connection.status}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                {metaConnections.isLoading
-                  ? "Loading connections from Superclerk…"
-                  : metaConnections.isError
-                    ? "Superclerk connections could not be loaded. Check the API key and refresh Admin."
-                    : "Choose the single central Kaliza connection. Disconnected connections cannot be selected. If left automatic, Kaliza proceeds only when one ready Meta connection exists."}
               </p>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1778,7 +1548,7 @@ function AdminPage() {
                 ["intelligence", "Shared business intelligence", intelligenceEnabled, setIntelligenceEnabled],
                 [
                   "notifications",
-                  "Bird SMS notifications",
+                  "Zernio SMS notifications",
                   notificationsEnabled,
                   setNotificationsEnabled,
                 ],

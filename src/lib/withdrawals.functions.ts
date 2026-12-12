@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { centralMetaAccountId, runMetaTool } from "./superclerk.server";
+import { centralMetaAccountId, runMetaTool } from "./zernio-meta.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
 

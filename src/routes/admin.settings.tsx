@@ -1,5 +1,4 @@
 import { createFileRoute, redirect } from "@tanstack/react-router";
-import { ShellPage } from "@/components/app/app-shell";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { AlertTriangle, Building2, Check, LoaderCircle, Save, ShieldCheck } from "lucide-react";
@@ -27,7 +26,13 @@ import {
   updateAdminUserRole,
   savePlatformConfig,
   refreshIntelligencePatterns,
-  listSuperclerkMetaConnections,
+  testZernioMetaConfiguration,
+  createZernioSystemProfile,
+  ensureZernioWebhook,
+  startZernioSystemFacebookConnection,
+  completeZernioSystemFacebookConnection,
+  connectZernioSystemMetaAds,
+  listZernioSystemAccounts,
 } from "@/lib/admin.functions";
 
 type ProviderUsageComponent = {
@@ -91,7 +96,10 @@ type Config = {
   agent_enabled: boolean;
   payments_enabled: boolean;
   meta_execution_enabled: boolean;
-  superclerk_meta_connection_id: string | null;
+  zernio_system_profile_id: string | null;
+  zernio_system_sms_account_id: string | null;
+  zernio_system_meta_ad_account_id: string | null;
+  zernio_system_facebook_page_id: string | null;
   notifications_enabled: boolean;
   intelligence_enabled: boolean;
   intelligence_min_businesses: number;
@@ -181,16 +189,6 @@ function AdminPage() {
         data: { accessToken: session.session.access_token },
       })) as Config;
     },
-  });
-  const metaConnections = useQuery({
-    queryKey: ["admin-superclerk-meta-connections"],
-    enabled: access.data === true,
-    queryFn: async () => {
-      const { data: session } = await supabase.auth.getSession();
-      if (!session.session) throw new Error("Sign in again.");
-      return listSuperclerkMetaConnections({ data: { accessToken: session.session.access_token } });
-    },
-    staleTime: 30_000,
   });
   const imageModels = useQuery({
     queryKey: ["openrouter-image-models"],
@@ -501,7 +499,10 @@ function AdminPage() {
   const [agentEnabled, setAgentEnabled] = useState(false);
   const [paymentsEnabled, setPaymentsEnabled] = useState(false);
   const [metaEnabled, setMetaEnabled] = useState(false);
-  const [selectedMetaConnectionId, setSelectedMetaConnectionId] = useState("");
+  const [zernioSystemProfileId, setZernioSystemProfileId] = useState("");
+  const [zernioSmsAccountId, setZernioSmsAccountId] = useState("");
+  const [zernioMetaAdAccountId, setZernioMetaAdAccountId] = useState("");
+  const [zernioFacebookPageId, setZernioFacebookPageId] = useState("");
   const [notificationsEnabled, setNotificationsEnabled] = useState(false);
   const [intelligenceEnabled, setIntelligenceEnabled] = useState(false);
   const [intelligenceMinBusinesses, setIntelligenceMinBusinesses] = useState("5");
@@ -557,7 +558,10 @@ function AdminPage() {
     setAgentEnabled(c.agent_enabled);
     setPaymentsEnabled(c.payments_enabled);
     setMetaEnabled(c.meta_execution_enabled);
-    setSelectedMetaConnectionId(c.superclerk_meta_connection_id ?? "");
+    setZernioSystemProfileId(c.zernio_system_profile_id ?? "");
+    setZernioSmsAccountId(c.zernio_system_sms_account_id ?? "");
+    setZernioMetaAdAccountId(c.zernio_system_meta_ad_account_id ?? "");
+    setZernioFacebookPageId(c.zernio_system_facebook_page_id ?? "");
     setNotificationsEnabled(c.notifications_enabled);
     setIntelligenceEnabled(c.intelligence_enabled);
     setIntelligenceMinBusinesses(String(c.intelligence_min_businesses));
@@ -583,6 +587,115 @@ function AdminPage() {
     onError: (error) => {
       setNotice(null);
       setErrorText(error instanceof Error ? error.message : "Intelligence refresh failed.");
+    },
+  });
+
+  const provisionZernioProfile = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return createZernioSystemProfile({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: async (result) => {
+      setZernioSystemProfileId(result.profileId);
+      setNotice(result.created ? "Kaliza Zernio system profile created." : "Kaliza Zernio system profile is ready.");
+      setErrorText(null);
+      await qc.invalidateQueries({ queryKey: ["admin-platform-config"] });
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Could not provision the Zernio system profile.");
+    },
+  });
+
+  const startZernioFacebook = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return startZernioSystemFacebookConnection({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      if (result.authUrl) window.location.assign(result.authUrl);
+      else setNotice("Facebook is already connected to the Kaliza system profile.");
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not start Facebook connection."); },
+  });
+
+  const finishZernioFacebook = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return completeZernioSystemFacebookConnection({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      const firstPage = result.pages[0];
+      if (firstPage?.id) setZernioFacebookPageId(firstPage.id);
+      setNotice(`Facebook connected. ${result.pages.length} Page(s) available.`);
+      setErrorText(null);
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Facebook connection is not complete."); },
+  });
+
+  const connectZernioAds = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return connectZernioSystemMetaAds({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      const firstAccount = result.adAccounts[0];
+      if (firstAccount?.id) setZernioMetaAdAccountId(firstAccount.id);
+      setNotice(`Meta Ads connected. ${result.adAccounts.length} ad account(s) available.`);
+      setErrorText(null);
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not connect Meta Ads."); },
+  });
+
+  const refreshZernioSystemAccounts = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return listZernioSystemAccounts({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      if (result.pages[0]?.id) setZernioFacebookPageId(result.pages[0].id);
+      if (result.adAccounts[0]?.id) setZernioMetaAdAccountId(result.adAccounts[0].id);
+      if (result.smsSenders[0]?.id) setZernioSmsAccountId(result.smsSenders[0].id);
+      setNotice("Connected Zernio account identifiers refreshed.");
+      setErrorText(null);
+    },
+    onError: (error) => { setNotice(null); setErrorText(error instanceof Error ? error.message : "Could not refresh Zernio accounts."); },
+  });
+
+  const registerZernioWebhook = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return ensureZernioWebhook({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      setNotice(result.reused ? "Zernio webhook is already configured." : "Zernio webhook registered and signing secret stored securely.");
+      setErrorText(null);
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Could not register the Zernio webhook.");
+    },
+  });
+
+  const testZernio = useMutation({
+    mutationFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return testZernioMetaConfiguration({ data: { accessToken: session.session.access_token } });
+    },
+    onSuccess: (result) => {
+      setNotice(`Zernio Meta configuration test: ${result.status}.`);
+      setErrorText(result.status === "healthy" ? null : result.stages.filter((stage) => stage.status === "failed").map((stage) => stage.name + ": " + stage.error).join("; "));
+    },
+    onError: (error) => {
+      setNotice(null);
+      setErrorText(error instanceof Error ? error.message : "Zernio configuration test failed.");
     },
   });
 
@@ -807,7 +920,10 @@ function AdminPage() {
           agent_enabled: agentEnabled,
           payments_enabled: paymentsEnabled,
           meta_execution_enabled: metaEnabled,
-          superclerk_meta_connection_id: selectedMetaConnectionId.trim() || null,
+          zernio_system_profile_id: zernioSystemProfileId.trim() || null,
+          zernio_system_sms_account_id: zernioSmsAccountId.trim() || null,
+          zernio_system_meta_ad_account_id: zernioMetaAdAccountId.trim() || null,
+          zernio_system_facebook_page_id: zernioFacebookPageId.trim() || null,
           notifications_enabled: notificationsEnabled,
           intelligence_enabled: intelligenceEnabled,
           intelligence_min_businesses: intelligenceBusinesses,
@@ -1465,7 +1581,7 @@ function AdminPage() {
             <label className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
               <span>
                 <span className="block font-medium">Enable aggregate intelligence publishing</span>
-                <span className="text-xs text-muted-foreground">Requires the Superclerk environment gate and API key. Businesses remain excluded until they individually opt in.</span>
+                <span className="text-xs text-muted-foreground">Requires an authenticated Zernio connection and the configured data-sharing policy. Published insights remain aggregate-only.</span>
               </span>
               <input type="checkbox" checked={intelligenceEnabled} onChange={(e) => setIntelligenceEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
             </label>
@@ -1509,33 +1625,56 @@ function AdminPage() {
                 Provider credentials remain server-side.
               </p>
             </div>
-            <div className="max-w-2xl space-y-2">
-              <Label htmlFor="superclerk-meta-connection">Central Superclerk Meta Ads connection</Label>
-              <select
-                id="superclerk-meta-connection"
-                value={selectedMetaConnectionId}
-                onChange={(event) => setSelectedMetaConnectionId(event.target.value)}
-                className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm"
-                disabled={metaConnections.isLoading || metaConnections.isError}
-              >
-                <option value="">Automatic (only when exactly one connection is ready)</option>
-                {(metaConnections.data ?? []).map((connection) => (
-                  <option
-                    key={connection.id}
-                    value={connection.id}
-                    disabled={connection.status !== "ready"}
-                  >
-                    {connection.label} · {connection.id} · {connection.status}
-                  </option>
-                ))}
-              </select>
-              <p className="text-xs text-muted-foreground">
-                {metaConnections.isLoading
-                  ? "Loading connections from Superclerk…"
-                  : metaConnections.isError
-                    ? "Superclerk connections could not be loaded. Check the API key and refresh Admin."
-                    : "Choose the single central Kaliza connection. Disconnected connections cannot be selected. If left automatic, Kaliza proceeds only when one ready Meta connection exists."}
-              </p>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="space-y-2">
+                <Label htmlFor="zernio-system-profile">Kaliza system Zernio profile ID</Label>
+                <Input id="zernio-system-profile" value={zernioSystemProfileId} onChange={(e) => setZernioSystemProfileId(e.target.value)} placeholder="prof_..." />
+                <p className="text-xs text-muted-foreground">The Kaliza-owned profile for central Meta Ads and system-level SMS. Customer social profiles are created separately per business.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="zernio-system-sms">Kaliza system SMS sender account ID</Label>
+                <Input id="zernio-system-sms" value={zernioSmsAccountId} onChange={(e) => setZernioSmsAccountId(e.target.value)} placeholder="acc_..." />
+                <p className="text-xs text-muted-foreground">An active Zernio phone number or SMS sender connected to the system profile. Required for phone verification and system SMS notifications.</p>
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="zernio-meta-ad-account">Central Meta ad account ID</Label>
+                <Input id="zernio-meta-ad-account" value={zernioMetaAdAccountId} onChange={(e) => setZernioMetaAdAccountId(e.target.value)} placeholder="act_..." />
+              </div>
+              <div className="space-y-2">
+                <Label htmlFor="zernio-facebook-page">Central Facebook Page ID</Label>
+                <Input id="zernio-facebook-page" value={zernioFacebookPageId} onChange={(e) => setZernioFacebookPageId(e.target.value)} placeholder="Page ID" />
+              </div>
+            </div>
+            <div>
+              <Button type="button" variant="outline" size="sm" disabled={provisionZernioProfile.isPending} onClick={() => provisionZernioProfile.mutate()}>
+                {provisionZernioProfile.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Create / verify system profile
+              </Button>
+            </div>
+            <div>
+              <Button type="button" variant="outline" size="sm" disabled={registerZernioWebhook.isPending} onClick={() => registerZernioWebhook.mutate()}>
+                {registerZernioWebhook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Register / verify webhook
+              </Button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button type="button" variant="outline" size="sm" disabled={startZernioFacebook.isPending || !zernioSystemProfileId} onClick={() => startZernioFacebook.mutate()}>
+                {startZernioFacebook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Connect Kaliza Facebook
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={finishZernioFacebook.isPending || !zernioSystemProfileId} onClick={() => finishZernioFacebook.mutate()}>
+                {finishZernioFacebook.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Complete Facebook connection
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={connectZernioAds.isPending || !zernioSystemProfileId} onClick={() => connectZernioAds.mutate()}>
+                {connectZernioAds.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Connect Meta Ads
+              </Button>
+              <Button type="button" variant="outline" size="sm" disabled={refreshZernioSystemAccounts.isPending || !zernioSystemProfileId} onClick={() => refreshZernioSystemAccounts.mutate()}>
+                {refreshZernioSystemAccounts.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : null} Refresh account IDs
+              </Button>
+            </div>
+            <p className="text-xs text-muted-foreground">Connect Kaliza's central Facebook account and SMS number to this Zernio profile first. Copy the resulting account IDs here. Zernio's own workspace API key remains server-side and is never exposed to customers.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Button type="button" variant="outline" size="sm" disabled={testZernio.isPending || !zernioSystemProfileId || !zernioMetaAdAccountId || !zernioFacebookPageId} onClick={() => testZernio.mutate()}>
+                {testZernio.isPending ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <ShieldCheck className="h-4 w-4" />} Test Zernio Meta configuration
+              </Button>
+              <span className="text-xs text-muted-foreground">Read-only checks; does not create or activate ads.</span>
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               {[
@@ -1544,7 +1683,7 @@ function AdminPage() {
                 ["meta", "Meta campaign execution", metaEnabled, setMetaEnabled],
                 [
                   "notifications",
-                  "Bird SMS notifications",
+                  "Zernio SMS notifications",
                   notificationsEnabled,
                   setNotificationsEnabled,
                 ],
