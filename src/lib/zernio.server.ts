@@ -706,10 +706,11 @@ export async function listZernioSystemAdAccounts() {
   const { data: config, error } = await getAdminClient().from("platform_config")
     .select("zernio_system_profile_id").eq("id", true).single();
   if (error || !config?.zernio_system_profile_id) throw new Error("Create the Kaliza system Zernio profile first.");
-  const [ads, pages, phones] = await Promise.all([
+  const [ads, pages, phones, smsSenders] = await Promise.all([
     getZernioClient().v2.ads.listAdAccounts({ query: { profileId: config.zernio_system_profile_id, platform: "facebook" } }),
     getZernioClient().v2.accounts.listAccounts({ query: { profileId: config.zernio_system_profile_id, platform: "facebook", limit: 100 } }),
     getZernioClient().v2.phoneNumbers.listPhoneNumbers({ query: { profileId: config.zernio_system_profile_id, limit: 100 } }),
+    getZernioClient().v2.sms.listSmsSenderIds({ query: { profileId: config.zernio_system_profile_id, limit: 100 } }),
   ]);
-  return { adAccounts: ads.data ?? [], pages: pages.data ?? [], phoneNumbers: phones.data ?? [] };
+  return { adAccounts: ads.data ?? [], pages: pages.data ?? [], phoneNumbers: phones.data ?? [], smsSenders: smsSenders.data ?? [] };
 }
