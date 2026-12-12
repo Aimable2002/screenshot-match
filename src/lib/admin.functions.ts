@@ -1,10 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
-import { requiredEnv, requestId } from "./provider-http.server";
+import { requiredEnv } from "./provider-http.server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
-import { runMetaTool, centralMetaAccountId } from "./superclerk.server";
+import { runMetaTool, centralMetaAccountId } from "./zernio-meta.server";
+import { getZernioClient } from "./zernio.server";
 
 const tokenSchema = z.object({ accessToken: z.string().min(20) });
 export async function requireAdmin(accessToken: string) {
@@ -196,174 +197,11 @@ export const updateAdminUserRole = createServerFn({ method: "POST" })
     return { ok: true as const };
   });
 
-export const saveSuperclerkMetaConnection = createServerFn({ method: "POST" })
-  .inputValidator((v) => tokenSchema.extend({
-    connectionId: z.string().max(200).nullable(),
-  }).parse(v))
-  .handler(async ({ data }) => {
-    const { admin, user } = await requireAdmin(data.accessToken);
-    if (data.connectionId) {
-      const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
-        headers: {
-          Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-          Accept: "application/json",
-        },
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!response.ok) throw new Error("Superclerk connections could not be verified.");
-      const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
-      const ready = (payload.items ?? payload.data ?? []).some((item) =>
-        String(item["id"] ?? "") === data.connectionId &&
-        ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
-        String(item["status"] ?? "").toLowerCase() === "ready"
-      );
-      if (!ready) throw new Error("Choose a ready Meta Ads connection that is still available in Superclerk.");
-    }
-    const { error } = await admin.from("platform_config")
-      .update({ superclerk_meta_connection_id: data.connectionId, updated_at: new Date().toISOString() })
-      .eq("id", true);
-    if (error) throw new Error("The central Meta connection could not be saved.");
-    await admin.from("admin_audit_log").insert({
-      actor_user_id: user.id,
-      action: "superclerk_meta_connection_selected",
-      entity_type: "platform_config",
-      details: { connection_id: data.connectionId },
-    });
-    return { ok: true as const };
-  });
-
-export const createSuperclerkFacebookPageConnectLink = createServerFn({ method: "POST" })
-  .inputValidator((v) => tokenSchema.parse(v))
-  .handler(async ({ data }) => {
-    await requireAdmin(data.accessToken);
-    const response = await fetch("https://api.superclerk.com/v1/connect/links", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "Idempotency-Key": crypto.randomUUID(),
-      },
-      body: JSON.stringify({ appID: "facebook-page" }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const payload = await response.json().catch(() => ({})) as { url?: unknown; message?: unknown; error?: unknown };
-    if (!response.ok) {
-      const detail = typeof payload.message === "string" ? payload.message : typeof payload.error === "string" ? payload.error : `HTTP ${response.status}`;
-      throw new Error(`Superclerk could not create a Facebook Page connect link: ${detail}`);
-    }
-    if (typeof payload.url !== "string" || !payload.url.startsWith("https://"))
-      throw new Error("Superclerk returned an invalid Facebook Page connect link.");
-    return { url: payload.url };
-  });
-
-export const createSuperclerkMetaConnectLink = createServerFn({ method: "POST" })
-  .inputValidator((v) => tokenSchema.parse(v))
-  .handler(async ({ data }) => {
-    await requireAdmin(data.accessToken);
-    const admin = getAdminClient();
-    const { data: config, error: configError } = await admin
-      .from("platform_config")
-      .select("superclerk_meta_connection_id,superclerk_facebook_page_connection_id")
-      .eq("id", true)
-      .single();
-    if (configError || !config?.superclerk_meta_connection_id)
-      throw new Error("Select and save the central Meta Ads connection before reconnecting permissions.");
-    const response = await fetch("https://api.superclerk.com/v1/connect/links", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-        Accept: "application/json",
-        "Content-Type": "application/json",
-        "Idempotency-Key": crypto.randomUUID(),
-      },
-      body: JSON.stringify({ connectionID: config.superclerk_meta_connection_id }),
-      signal: AbortSignal.timeout(20000),
-    });
-    const payload = await response.json().catch(() => ({})) as { url?: unknown; message?: unknown; error?: unknown };
-    if (!response.ok) {
-      const detail = typeof payload.message === "string" ? payload.message : typeof payload.error === "string" ? payload.error : `HTTP ${response.status}`;
-      throw new Error(`Superclerk could not create a Meta connect link: ${detail}`);
-    }
-    if (typeof payload.url !== "string" || !payload.url.startsWith("https://"))
-      throw new Error("Superclerk returned an invalid Meta connect link.");
-    return { url: payload.url };
-  });
-
-export const listSuperclerkMetaConnections = createServerFn({ method: "POST" })
-  .inputValidator((v) => tokenSchema.parse(v))
-  .handler(async ({ data }) => {
-    await requireAdmin(data.accessToken);
-    const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
-      headers: {
-        Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-        Accept: "application/json",
-      },
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
-    const payload = await response.json() as {
-      items?: Array<Record<string, unknown>>;
-      data?: Array<Record<string, unknown>>;
-    };
-    return (payload.items ?? payload.data ?? [])
-      .filter((item) =>
-        ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
-        typeof item["id"] === "string"
-      )
-      .map((item) => ({
-        id: String(item["id"]),
-        status: String(item["status"] ?? "unknown").toLowerCase(),
-        label: String(item["label"] ?? item["name"] ?? item["id"]),
-      }))
-      .sort((a, b) => a.label.localeCompare(b.label));
-  });
-
-export const listSuperclerkFacebookPageConnections = createServerFn({ method: "POST" })
-  .inputValidator((v) => tokenSchema.parse(v))
-  .handler(async ({ data }) => {
-    await requireAdmin(data.accessToken);
-    const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
-      headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
-    const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
-    return (payload.items ?? payload.data ?? []).filter((item) =>
-      ["facebook-page", "facebook_page"].includes(String(item["appID"] ?? item["app_id"])) && typeof item["id"] === "string"
-    ).map((item) => ({
-      id: String(item["id"]), status: String(item["status"] ?? "unknown").toLowerCase(),
-      label: String(item["label"] ?? item["name"] ?? item["id"]),
-    })).sort((a, b) => a.label.localeCompare(b.label));
-  });
-
-export const saveSuperclerkFacebookPageConnection = createServerFn({ method: "POST" })
-  .inputValidator(tokenSchema.extend({ connectionId: z.string().min(1).max(200) }))
-  .handler(async ({ data }) => {
-    const { admin, user } = await requireAdmin(data.accessToken);
-    const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
-      headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
-      signal: AbortSignal.timeout(20000),
-    });
-    if (!response.ok) throw new Error(`Superclerk connection list failed (${response.status}).`);
-    const payload = await response.json() as { items?: Array<Record<string, unknown>>; data?: Array<Record<string, unknown>> };
-    const match = (payload.items ?? payload.data ?? []).find((item) =>
-      item["id"] === data.connectionId &&
-      ["facebook-page", "facebook_page"].includes(String(item["appID"] ?? item["app_id"])) &&
-      String(item["status"]).toLowerCase() === "ready"
-    );
-    if (!match) throw new Error("Choose a ready Facebook Page connection.");
-    const { error } = await admin.from("platform_config").update({ superclerk_facebook_page_connection_id: data.connectionId }).eq("id", true);
-    if (error) throw new Error("Could not save the selected Facebook Page connection.");
-    await admin.from("admin_audit_log").insert({
-      actor_user_id: user.id, action: "superclerk_facebook_page_connection_selected",
-      entity_type: "platform_config", details: { connection_id: data.connectionId },
-    });
-    return { saved: true as const, connectionId: data.connectionId };
-  });
-
 const platformConfigSchema = tokenSchema.extend({
-  superclerk_meta_connection_id: z.string().max(200).nullable(),
+  zernio_system_profile_id: z.string().max(200).nullable(),
+  zernio_system_sms_account_id: z.string().max(200).nullable(),
+  zernio_system_meta_ad_account_id: z.string().max(200).nullable(),
+  zernio_system_facebook_page_id: z.string().max(200).nullable(),
   marketing_fee_rate: z.number().min(0).max(0.9999),
   min_deposit_minor: z.number().int().positive(),
   min_active_balance_minor: z.number().int().nonnegative(),
@@ -432,42 +270,22 @@ export const savePlatformConfig = createServerFn({ method: "POST" })
     }
     if (data.payments_enabled && (!process.env["FLUTTERWAVE_CLIENT_ID"] || !process.env["FLUTTERWAVE_CLIENT_SECRET"]))
       throw new Error("Configure Flutterwave credentials before enabling payments.");
-    if (data.superclerk_meta_connection_id) {
-      if (!process.env["SUPERCLERK_API_KEY"])
-        throw new Error("Configure the Superclerk API key before selecting a Meta connection.");
-      const response = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
-        headers: {
-          Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-          Accept: "application/json",
-        },
-        signal: AbortSignal.timeout(20000),
-      });
-      if (!response.ok) throw new Error("Superclerk connections could not be verified.");
-      const payload = await response.json() as {
-        items?: Array<Record<string, unknown>>;
-        data?: Array<Record<string, unknown>>;
-      };
-      const ready = (payload.items ?? payload.data ?? []).some((item) =>
-        String(item["id"] ?? "") === data.superclerk_meta_connection_id &&
-        ["meta-ads", "meta_ads"].includes(String(item["appID"] ?? item["app_id"])) &&
-        String(item["status"] ?? "").toLowerCase() === "ready"
-      );
-      if (!ready) throw new Error("Choose a ready Meta Ads connection that is still available in Superclerk.");
+    if (data.meta_execution_enabled) {
+      if (!process.env["ZERNIO_API_KEY"]) throw new Error("Configure the Zernio API key before enabling Meta execution.");
+      if (!data.zernio_system_profile_id || !data.zernio_system_meta_ad_account_id || !data.zernio_system_facebook_page_id)
+        throw new Error("Configure the Kaliza system Zernio profile, Meta ad account and Facebook Page before enabling Meta execution.");
     }
-    if (data.meta_execution_enabled && !process.env["SUPERCLERK_API_KEY"])
-      throw new Error("Configure the Superclerk API key before enabling Meta execution.");
-    if (data.notifications_enabled && !process.env["BIRD_API_KEY"])
-      throw new Error("Configure the Bird API key before enabling SMS notifications.");
+    if (data.notifications_enabled) {
+      if (!process.env["ZERNIO_API_KEY"]) throw new Error("Configure the Zernio API key before enabling SMS notifications.");
+      if (!data.zernio_system_sms_account_id) throw new Error("Select an active Zernio SMS sender before enabling SMS notifications.");
+    }
     if (data.intelligence_enabled) {
-      if (!process.env["SUPERCLERK_API_KEY"])
-        throw new Error("Cross-business intelligence requires the Superclerk API key to be configured.");
-      const { data: superclerkHealth, error: healthError } = await admin
-        .from("integration_health")
-        .select("status,last_success_at")
-        .eq("provider", "superclerk")
-        .maybeSingle();
-      if (healthError || superclerkHealth?.status !== "healthy" || !superclerkHealth.last_success_at)
-        throw new Error("Cross-business intelligence requires a successful live Superclerk health check before publishing.");
+      if (!process.env["ZERNIO_API_KEY"]) throw new Error("Cross-business intelligence requires the Zernio API key to be configured.");
+      const { data: zernioHealth, error: healthError } = await admin
+        .from("integration_health").select("status,last_success_at")
+        .eq("provider", "zernio").maybeSingle();
+      if (healthError || zernioHealth?.status !== "healthy" || !zernioHealth.last_success_at)
+        throw new Error("Cross-business intelligence requires a successful live Zernio health check before publishing.");
     }
     const { error: bucketError } = await admin.storage.updateBucket("business-artifacts", {
       public: false,
@@ -546,106 +364,51 @@ export const refreshIntelligencePatterns = createServerFn({ method: "POST" })
   });
 
 
-/** Live, read-only verification of the selected central Meta connection. */
-export const testSuperclerkMetaConnection = createServerFn({ method: "POST" })
+/** Live, read-only verification of Kaliza's central Zernio Meta configuration. */
+export const testZernioMetaConfiguration = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
     const { admin, user } = await requireAdmin(data.accessToken);
-    const { data: config, error: configError } = await admin
-      .from("platform_config")
-      .select("superclerk_meta_connection_id,superclerk_facebook_page_connection_id")
-      .eq("id", true)
-      .single();
-    if (configError || !config?.superclerk_meta_connection_id)
-      throw new Error("Select and save the central Meta Ads connection before testing it.");
+    const { data: config, error } = await admin.from("platform_config")
+      .select("zernio_system_profile_id,zernio_system_meta_ad_account_id,zernio_system_facebook_page_id")
+      .eq("id", true).single();
+    if (error || !config?.zernio_system_profile_id || !config.zernio_system_meta_ad_account_id || !config.zernio_system_facebook_page_id)
+      throw new Error("Save the central Zernio profile, Meta ad account and Facebook Page IDs before testing.");
 
-    const stages: Array<{ name: string; status: "passed" | "failed"; result?: any; error?: string | undefined }> = [];
-    for (const stage of [
+    const api = getZernioClient().v2;
+    const stages: Array<{ name: string; status: "passed" | "failed"; result?: unknown; error?: string }> = [];
+    const checks: Array<{ name: string; run: () => Promise<unknown> }> = [
       {
-        name: "Ad account access",
+        name: "Zernio profile access",
+        run: () => api.profiles.getProfile({ path: { profileId: config.zernio_system_profile_id! } }),
+      },
+      {
+        name: "Meta ad account access",
         run: () => runMetaTool("meta_ads_get_account", { accountId: centralMetaAccountId() }),
       },
       {
         name: "Facebook Page access",
         run: async () => {
-          const connectionsResponse = await fetch("https://api.superclerk.com/v1/connections?limit=50", {
-            headers: { Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`, Accept: "application/json" },
-            signal: AbortSignal.timeout(20000),
+          const result = await api.accounts.listAccounts({
+            query: { profileId: config.zernio_system_profile_id!, platform: "facebook", limit: 100 },
           });
-          const connectionsPayload = await connectionsResponse.json().catch(() => ({})) as {
-            items?: Array<{ id?: string; appID?: string; app_id?: string; status?: string; label?: string }>;
-            data?: Array<{ id?: string; appID?: string; app_id?: string; status?: string; label?: string }>;
-          };
-          if (!connectionsResponse.ok) throw new Error(`Could not list Superclerk connections (HTTP ${connectionsResponse.status}).`);
-          const pageConnections = (connectionsPayload.items ?? connectionsPayload.data ?? []).filter((item) =>
-            ["facebook-page", "facebook_page"].includes(String(item.appID ?? item.app_id)) && item.status === "ready" && typeof item.id === "string",
-          );
-          if (pageConnections.length === 0) {
-            throw new Error("No ready Facebook Page connection exists yet. Connect the same Facebook profile using the separate Facebook Page connection in this panel; the Meta Ads connection alone cannot list every Page.");
-          }
-          const connectionID = config.superclerk_facebook_page_connection_id;
-          if (!connectionID) throw new Error("Select and save one Facebook Page connection in Admin before testing Page access.");
-          if (!pageConnections.some((item) => item.id === connectionID)) throw new Error("The saved Facebook Page connection is no longer ready. Refresh and select a ready connection.");
-          const response = await fetch("https://api.superclerk.com/v1/tools/runs", {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${requiredEnv("SUPERCLERK_API_KEY")}`,
-              Accept: "application/json",
-              "Content-Type": "application/json",
-              "Idempotency-Key": requestId(),
-              Prefer: "wait=25",
-            },
-            body: JSON.stringify({ toolID: "facebook_page_list_pages", connectionID, input: { limit: 100 } }),
-            signal: AbortSignal.timeout(30000),
-          });
-          const run = await response.json().catch(() => ({})) as {
-            status?: string;
-            output?: { pages?: Array<{ pageId?: string; name?: string; tasks?: string[] }> };
-            error?: { message?: string; kind?: string };
-          };
-          if (!response.ok || run.status !== "completed") {
-            throw new Error(run.error?.message ?? `Facebook Page listing failed (HTTP ${response.status}, ${run.status ?? "unknown"}).`);
-          }
-          const pages = run.output?.pages ?? [];
-          const usable = pages.filter((page) => Array.isArray(page.tasks) && page.tasks.some((task) => ["ADVERTISE", "MANAGE"].includes(task)));
-          if (usable.length === 0) throw new Error(pages.length
-            ? "Facebook returned Pages, but none has ADVERTISE or MANAGE access."
-            : "The connected Facebook profile returned no Pages. Check that this profile has Page access and that the Page is assigned to it in Meta Business Suite.");
-          return { connectionLabel: pageConnections.find((item) => item.id === connectionID)?.label, pages: usable, totalPagesVisible: pages.length };
+          const accounts = result.data ?? [];
+          const selected = accounts.find((account) => account.id === config.zernio_system_facebook_page_id);
+          if (!selected) throw new Error("The configured Facebook Page is not connected to Kaliza's Zernio system profile.");
+          return { selectedPage: selected.name ?? selected.username ?? selected.id, visiblePages: accounts.length };
         },
       },
-      {
-        name: "Ad account discovery",
-        run: () => runMetaTool("meta_ads_list_accounts", {}),
-      },
-    ]) {
-      try {
-        const result = await stage.run();
-        stages.push({ name: stage.name, status: "passed", result });
-      } catch (error) {
-        stages.push({
-          name: stage.name,
-          status: "failed",
-          error: error instanceof Error ? error.message : "Provider read failed.",
-        });
-      }
+    ];
+    for (const check of checks) {
+      try { stages.push({ name: check.name, status: "passed", result: await check.run() }); }
+      catch (error) { stages.push({ name: check.name, status: "failed", error: error instanceof Error ? error.message : "Zernio read failed." }); }
     }
     const passed = stages.filter((stage) => stage.status === "passed").length;
     await admin.from("admin_audit_log").insert({
       actor_user_id: user.id,
-      action: "superclerk_meta_connection_tested",
+      action: "zernio_meta_configuration_tested",
       entity_type: "platform_config",
-      details: {
-        connection_id: config.superclerk_meta_connection_id,
-        passed_stages: passed,
-        total_stages: stages.length,
-        stages: stages.map(({ name, status, error }) => ({ name, status, error })),
-      },
+      details: { passed_stages: passed, total_stages: stages.length, stages: stages.map(({ name, status, error: message }) => ({ name, status, error: message })) },
     });
-    return {
-      connectionId: config.superclerk_meta_connection_id,
-      status: passed === stages.length ? "healthy" as const : passed > 0 ? "partial" as const : "failed" as const,
-      stages,
-      testedAt: new Date().toISOString(),
-    };
+    return { status: passed === stages.length ? "healthy" as const : passed > 0 ? "partial" as const : "failed" as const, stages, testedAt: new Date().toISOString() };
   });
