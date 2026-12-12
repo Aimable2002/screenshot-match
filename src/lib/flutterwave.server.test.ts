@@ -1,9 +1,60 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { createFlutterwaveOrder } from "./flutterwave.server";
+import { createFlutterwaveMobileMoneyPayment, createFlutterwaveOrder } from "./flutterwave.server";
 
 afterEach(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  it("initiates mobile money through one v4 orchestrator charge without customer registration calls", async () => {
+    vi.stubEnv("FLUTTERWAVE_CLIENT_ID", "mobile-money-test-client");
+    vi.stubEnv("FLUTTERWAVE_CLIENT_SECRET", "test-secret");
+    vi.stubEnv("FLUTTERWAVE_BASE_URL", "https://developersandbox-api.flutterwave.com");
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ access_token: "mobile-money-token", expires_in: 3600 }), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        status: "success",
+        data: {
+          id: "chg_123",
+          status: "pending",
+          next_action: { type: "payment_instruction", payment_instruction: { note: "Approve the request on your phone." } },
+        },
+      }), { status: 201 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const payment = await createFlutterwaveMobileMoneyPayment({
+      amount: 15000,
+      currency: "RWF",
+      reference: "KZ-MOMO-123456",
+      email: "customer@example.com",
+      phoneCountryCode: "250",
+      network: "MTN",
+      phoneNumber: "788123456",
+      city: "Kigali",
+      country: "RW",
+      line1: "KG 1 Avenue",
+      postalCode: "00000",
+      state: "Kigali",
+      fullName: "Kaliza Customer",
+    });
+
+    expect(payment).toMatchObject({
+      chargeId: "chg_123",
+      status: "pending",
+      paymentInstruction: "Approve the request on your phone.",
+    });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock.mock.calls[1]?.[0]).toBe("https://developersandbox-api.flutterwave.com/orchestration/direct-charges");
+    const body = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body)) as {
+      payment_method: { type: string; mobile_money: { country_code: string; network: string; phone_number: string } };
+      customer: { address: { country: string; city: string; line1: string } };
+    };
+    expect(body.payment_method).toMatchObject({
+      type: "mobile_money",
+      mobile_money: { country_code: "250", network: "MTN", phone_number: "788123456" },
+    });
+    expect(body.customer.address).toMatchObject({ country: "RW", city: "Kigali", line1: "KG 1 Avenue" });
+    expect(fetchMock.mock.calls[1]?.[0]).not.toContain("/customers");
+  });
+
 });
 
 describe("Flutterwave v4 card checkout", () => {
