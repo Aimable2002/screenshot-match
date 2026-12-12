@@ -94,25 +94,6 @@ export async function handleZernioWebhook(request: Request) {
   return new Response(null, { status: 204 });
 }
 
-function findStringField(value: unknown, field: string, depth = 0): string | null {
-  if (depth > 8 || !value) return null;
-  if (Array.isArray(value)) {
-    for (const item of value) {
-      const found = findStringField(item, field, depth + 1);
-      if (found) return found;
-    }
-    return null;
-  }
-  if (typeof value !== "object") return null;
-  const record = value as Record<string, unknown>;
-  if (typeof record[field] === "string") return record[field] as string;
-  for (const child of Object.values(record)) {
-    const found = findStringField(child, field, depth + 1);
-    if (found) return found;
-  }
-  return null;
-}
-
 /** Durable webhook worker. The HTTP handler only verifies and stores events. */
 export async function processZernioWebhookEvents(limit = 20) {
   const { getZernioClient } = await import("./zernio.server");
