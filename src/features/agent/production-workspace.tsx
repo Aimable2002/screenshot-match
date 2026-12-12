@@ -31,6 +31,7 @@ export function ProductionWorkspace() {
   const [recording, setRecording] = useState(false);
   const [transcribing, setTranscribing] = useState(false);
   const [recordingSeconds, setRecordingSeconds] = useState(0);
+  const recordingSecondsRef = useRef(0);
   const [voiceNotice, setVoiceNotice] = useState("");
   const recorderRef = useRef<MediaRecorder | null>(null);
   const recorderStreamRef = useRef<MediaStream | null>(null);
@@ -227,6 +228,7 @@ export function ProductionWorkspace() {
       const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
       recorderRef.current = recorder;
       recorderChunksRef.current = [];
+      recordingSecondsRef.current = 0;
       setRecordingSeconds(0);
       recorder.ondataavailable = (event) => { if (event.data.size) recorderChunksRef.current.push(event.data); };
       recorder.onerror = () => {
@@ -289,17 +291,9 @@ export function ProductionWorkspace() {
       recorder.start(250);
       setRecording(true);
       recorderTimerRef.current = setInterval(() => {
-        setRecordingSeconds((seconds) => {
-          if (seconds + 1 >= 60) {
-            const current = recorderRef.current;
-            if (current && current.state !== "inactive") current.stop();
-            if (recorderTimerRef.current) clearInterval(recorderTimerRef.current);
-            recorderTimerRef.current = null;
-            setRecording(false);
-            return 60;
-          }
-          return seconds + 1;
-        });
+        recordingSecondsRef.current += 1;
+        setRecordingSeconds(recordingSecondsRef.current);
+        if (recordingSecondsRef.current >= 60) stopVoiceRecording();
       }, 1000);
     } catch (error) {
       setVoiceNotice(error instanceof Error && error.name === "NotAllowedError"
