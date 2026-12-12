@@ -1,4 +1,3 @@
-import { userFacingErrorMessage } from "./user-facing-errors";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
 import { createOpenRouterEmbedding, getOpenRouterEmbeddingModel, vectorLiteral } from "./embeddings.server";
