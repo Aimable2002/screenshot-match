@@ -1,5 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
-import { createHmac, randomInt, timingSafeEqual } from "node:crypto";
+import { createHmac, randomInt, randomUUID, timingSafeEqual } from "node:crypto";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
@@ -54,7 +54,7 @@ export const startPhoneVerification = createServerFn({ method: "POST" })
       .select("id", { count: "exact", head: true }).eq("user_id", user.id).gte("created_at", oneDayAgo);
     if (Number(count ?? 0) >= 5) throw new Error("You have reached the daily phone verification limit.");
 
-    const challengeId = crypto.randomUUID();
+    const challengeId = randomUUID();
     const code = randomInt(0, 1_000_000).toString().padStart(6, "0");
     const expiresAt = new Date(Date.now() + 10 * 60_000);
     const { error: insertError } = await admin.from("phone_verification_challenges").insert({
