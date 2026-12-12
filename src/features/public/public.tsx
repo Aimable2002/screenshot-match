@@ -15,9 +15,21 @@ import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Brand, Mascot } from "@/features/agent/brand";
 import { supabase } from "@/lib/supabase";
+import { useAuth } from "@/lib/auth-context";
 import { registerAccount } from "@/lib/auth.functions";
 import { DATA_POLICY_VERSION, DATA_POLICY_SUMMARY, TERMS_VERSION } from "@/lib/data-policy";
 export function PublicLayout({ children }: { children: ReactNode }) {
+  const { session, isLoading } = useAuth();
+  const userLabel = session?.user.user_metadata?.full_name
+    || session?.user.user_metadata?.name
+    || session?.user.email
+    || "Your account";
+
+  const signOut = async () => {
+    await supabase.auth.signOut();
+    window.location.assign("/website");
+  };
+
   return (
     <div className="public-shell">
       <nav className="public-nav">
@@ -29,10 +41,26 @@ export function PublicLayout({ children }: { children: ReactNode }) {
             How it works
           </Link>
           <Link to="/pricing">Pricing</Link>
-          <Link to="/login">Log in</Link>
-          <Button size="sm" asChild>
-            <Link to="/register">Explore intelligence</Link>
-          </Button>
+          {isLoading ? (
+            <span className="text-sm text-muted-foreground" aria-live="polite">Checking account…</span>
+          ) : session ? (
+            <>
+              <span className="hidden max-w-40 truncate text-sm text-muted-foreground sm:inline" title={userLabel}>
+                {userLabel}
+              </span>
+              <Button size="sm" asChild>
+                <Link to="/">Open workspace</Link>
+              </Button>
+              <Button size="sm" variant="ghost" onClick={signOut}>Sign out</Button>
+            </>
+          ) : (
+            <>
+              <Link to="/login">Log in</Link>
+              <Button size="sm" asChild>
+                <Link to="/register">Explore intelligence</Link>
+              </Button>
+            </>
+          )}
         </div>
       </nav>
       {children}
@@ -41,7 +69,7 @@ export function PublicLayout({ children }: { children: ReactNode }) {
         <span className="flex gap-4">
           <Link to="/terms">Terms</Link>
           <Link to="/how-it-works">How it works</Link>
-          <Link to="/">Workspace preview</Link>
+          <Link to="/">Workspace</Link>
         </span>
       </footer>
     </div>
