@@ -3059,11 +3059,15 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
       }
 
       if (/KALIZA_UPGRADE_REQUIRED:|Monthly video allowance reached|Video specifications must match|Video duration does not match|Video resolution does not match|Video sound does not match|active subscription is required for creative production/i.test(errorText)) {
+        const eligiblePlan = errorText.match(/KALIZA_UPGRADE_REQUIRED:[^:]+:([0-9a-f-]{36}):(.+)/i);
         actionCards.push({
           type: "upgrade",
           title: "This activity is not included in your current package",
-          description: "Choose a package that includes this capability. Your current subscription remains unchanged until you confirm a new plan.",
-          actionLabel: "Compare eligible plans",
+          description: eligiblePlan
+            ? "Upgrade to " + eligiblePlan[2] + " to access this activity. Your current subscription remains unchanged until you confirm the new plan."
+            : "Choose a package that includes this capability. Your current subscription remains unchanged until you confirm a new plan.",
+          ...(eligiblePlan ? { actionUrl: "/billing?plan=" + encodeURIComponent(eligiblePlan[1]) + "#subscription-plans" } : {}),
+          actionLabel: eligiblePlan ? "Upgrade to " + eligiblePlan[2] : "Compare eligible plans",
         });
       } else if (/not enough AI credits|insufficient AI credits|AI credits could not be reserved/i.test(errorText)) {
         actionCards.push({
