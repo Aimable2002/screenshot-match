@@ -12,7 +12,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 type Message = { role: "user" | "assistant"; content: string };
 type AgentActionCard =
   | { type: "connect"; title: string; description: string; actionUrl: string; actionLabel: string }
-  | { type: "upgrade" | "topup"; title: string; description: string; actionLabel: string };
+  | { type: "upgrade"; title: string; description: string; actionLabel: string; actionUrl?: string }
+  | { type: "topup"; title: string; description: string; actionLabel: string };
 
 function parseAgentMessage(content: string): { text: string; cards: AgentActionCard[] } {
   const cards: AgentActionCard[] = [];
@@ -35,9 +36,17 @@ function parseAgentMessage(content: string): { text: string; cards: AgentActionC
             actionLabel: value["actionLabel"],
           });
         }
-      } else if (value["type"] === "upgrade" || value["type"] === "topup") {
+      } else if (value["type"] === "upgrade") {
         cards.push({
-          type: value["type"],
+          type: "upgrade",
+          title: value["title"],
+          description: value["description"],
+          actionLabel: value["actionLabel"],
+          ...(typeof value["actionUrl"] === "string" ? { actionUrl: value["actionUrl"] } : {}),
+        });
+      } else if (value["type"] === "topup") {
+        cards.push({
+          type: "topup",
           title: value["title"],
           description: value["description"],
           actionLabel: value["actionLabel"],
@@ -484,7 +493,7 @@ export function ProductionWorkspace() {
                     </Button>
                   ) : (
                     <Button asChild size="sm" className="mt-3">
-                      <a href={card.type === "upgrade" ? "/billing#subscription-plans" : "/billing#ai-topups"}>{card.actionLabel}</a>
+                      <a href={card.type === "upgrade" ? (card.actionUrl ?? "/billing#subscription-plans") : "/billing#ai-topups"}>{card.actionLabel}</a>
                     </Button>
                   )}
                 </div>
