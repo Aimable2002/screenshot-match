@@ -17,7 +17,6 @@ KALIZA_DIAGNOSTICS_SECRET=
 
 # Zernio API v2 (server-side only)
 ZERNIO_API_KEY=
-ZERNIO_WEBHOOK_SECRET=
 
 # Flutterwave v4 OAuth (server-side only)
 FLUTTERWAVE_CLIENT_ID=
