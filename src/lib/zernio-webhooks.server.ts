@@ -214,3 +214,73 @@ export async function processZernioWebhookEvents(limit = 20) {
   }
   return { processed, failed };
 }
+
+/** Reconcile staged boosts and asynchronous Zernio ad jobs without repeating provider writes. */
+export async function reconcileZernioPostBoosts(limit = 30) {
+  const { getZernioClient } = await import("./zernio.server");
+  const { notifyKalizaUser } = await import("./notifications.server");
+  const admin = getAdminClient();
+  const { data: campaigns, error } = await admin.from("campaigns")
+    .select("id,business_id,provider_data,status")
+    .eq("status", "pending_approval")
+    .contains("provider_data", { operation: "zernio_post_boost" })
+    .limit(Math.max(1, Math.min(100, limit)));
+  if (error) throw new Error("Zernio staged boost queue could not be loaded.");
+  let activated = 0;
+  let failed = 0;
+  for (const campaign of campaigns ?? []) {
+    const providerData = campaign.provider_data as Record<string, unknown>;
+    const changeId = typeof providerData["stagedChangeId"] === "string" ? providerData["stagedChangeId"] : null;
+    if (!changeId) continue;
+    try {
+      const change = await getZernioClient().v2.ads.getAdChange({ path: { changeId } });
+      let status = change.status;
+      let result = change.result && typeof change.result === "object" ? change.result as Record<string, unknown> : {};
+      if (status === "confirmed" && change.job?.id) {
+        const job = await getZernioClient().v2.jobs.getJob({ path: { jobId: change.job.id } });
+        if (job.status === "failed") status = "failed";
+        else if (job.status === "succeeded" && job.result && typeof job.result === "object") result = job.result as Record<string, unknown>;
+        else continue;
+      }
+      const { data: business } = await admin.from("businesses")
+        .select("owner_id").eq("id", campaign.business_id).maybeSingle();
+      if (status === "confirmed" && typeof result["campaignId"] === "string") {
+        const providerCampaignId = result["campaignId"];
+        const { error: updateError } = await admin.from("campaigns").update({
+          provider_campaign_id: providerCampaignId,
+          status: "active",
+          pause_reason: null,
+          provider_data: { ...providerData, providerCampaignId, reconciliationStatus: "confirmed", providerResult: result },
+          updated_at: new Date().toISOString(),
+        }).eq("id", campaign.id);
+        if (updateError) throw updateError;
+        await admin.from("businesses").update({ marketing_status: "active" }).eq("id", campaign.business_id);
+        if (business?.owner_id) await notifyKalizaUser({
+          admin, userId: business.owner_id, businessId: campaign.business_id, category: "campaign",
+          title: "Post boost is live", body: "Zernio confirmed the staged post boost. Kaliza will monitor its delivery and performance.",
+          idempotencyKey: `campaign:${campaign.id}:boost-reconciled`,
+        });
+        activated++;
+      } else if (status === "failed" || status === "expired") {
+        const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
+          p_campaign_id: campaign.id, p_reason: "Zernio staged post boost was not applied",
+        });
+        if (releaseError) throw releaseError;
+        await admin.from("campaigns").update({
+          status: "failed", pause_reason: "provider_creation_failed",
+          provider_data: { ...providerData, reconciliationStatus: status, providerChange: change },
+          updated_at: new Date().toISOString(),
+        }).eq("id", campaign.id);
+        if (business?.owner_id) await notifyKalizaUser({
+          admin, userId: business.owner_id, businessId: campaign.business_id, category: "campaign",
+          title: "Post boost could not launch", body: "Zernio did not apply the staged boost. Kaliza released the reserved advertising allocation.",
+          idempotencyKey: `campaign:${campaign.id}:boost-failed`,
+        });
+        failed++;
+      }
+    } catch (error) {
+      console.error("Zernio staged boost reconciliation failed", campaign.id, error);
+    }
+  }
+  return { activated, failed };
+}
