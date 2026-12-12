@@ -5,7 +5,7 @@ import { requiredEnv } from "./provider-http.server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
 import { runMetaTool, centralMetaAccountId } from "./zernio-meta.server";
-import { getZernioClient, ensureZernioSystemProfile as ensureZernioSystemProfileServer, createZernioWebhook as createZernioWebhookServer, startZernioSystemFacebookConnection as startZernioSystemFacebookConnectionServer, completeZernioSystemFacebookConnection as completeZernioSystemFacebookConnectionServer, connectZernioSystemMetaAds as connectZernioSystemMetaAdsServer, listZernioSystemAdAccounts as listZernioSystemAdAccountsServer } from "./zernio.server";
+import { getZernioClient, ensureZernioSystemProfile as ensureZernioSystemProfileServer, createZernioWebhook as createZernioWebhookServer, startZernioSystemFacebookConnection as startZernioSystemFacebookConnectionServer, completeZernioSystemFacebookConnection as completeZernioSystemFacebookConnectionServer, connectZernioSystemMetaAds as connectZernioSystemMetaAdsServer, listZernioSystemAdAccounts as listZernioSystemAdAccountsServer, searchZernioPhoneNumbers as searchZernioPhoneNumbersServer, purchaseZernioPhoneNumber as purchaseZernioPhoneNumberServer } from "./zernio.server";
 
 const tokenSchema = z.object({ accessToken: z.string().min(20) });
 export async function requireAdmin(accessToken: string) {
@@ -385,6 +385,44 @@ export const listZernioSystemAccounts = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await requireAdmin(data.accessToken);
     return listZernioSystemAdAccountsServer();
+  });
+
+export const searchZernioSystemPhoneNumbers = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.extend({
+    country: z.string().length(2).toUpperCase(),
+    numberType: z.enum(["local","mobile","national","toll_free"]).optional(),
+    areaCode: z.string().max(10).optional(),
+    locality: z.string().max(100).optional(),
+    contains: z.string().max(30).optional(),
+  }).parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    return searchZernioPhoneNumbersServer(data);
+  });
+
+export const purchaseZernioSystemPhoneNumber = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.extend({
+    country: z.string().length(2).toUpperCase(),
+    phoneNumber: z.string().min(5).max(30),
+    numberType: z.enum(["local","mobile","national","toll_free"]).optional(),
+    connectWhatsApp: z.boolean(),
+    purchaseConfirmed: z.literal(true),
+  }).parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const { data: config, error } = await admin.from("platform_config")
+      .select("zernio_system_profile_id").eq("id", true).single();
+    if (error || !config?.zernio_system_profile_id) throw new Error("Create the Kaliza system Zernio profile first.");
+    const result = await purchaseZernioPhoneNumberServer({
+      profileId: config.zernio_system_profile_id, country: data.country,
+      phoneNumber: data.phoneNumber, numberType: data.numberType,
+      connectWhatsApp: data.connectWhatsApp, confirmed: data.purchaseConfirmed,
+    });
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id, action: "zernio_phone_number_purchased",
+      entity_type: "platform_config", details: { country: data.country, phone_number: data.phoneNumber, connect_whatsapp: data.connectWhatsApp },
+    });
+    return result;
   });
 
 export const ensureZernioWebhook = createServerFn({ method: "POST" })
