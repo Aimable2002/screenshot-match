@@ -6,6 +6,8 @@ import {
   Check,
   CircleAlert,
 } from "lucide-react";
+import { getPublicSubscriptionPlans } from "@/lib/public-pricing.functions";
+import { productionFeatures } from "@/lib/package-terms";
 import { Button } from "@/components/ui/button";
 import { Brand, Mascot } from "@/features/agent/brand";
 import { supabase } from "@/lib/supabase";
@@ -88,35 +90,28 @@ export function HowItWorks() {
 export function Pricing() {
   const plans = useQuery({
     queryKey: ["public-subscription-plans"],
-    queryFn: async () => {
-      const { data, error } = await supabase.from("subscription_plans")
-        .select("id,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements")
-        .eq("active", true).order("sort_order");
-      if (error) throw new Error("Plans are temporarily unavailable.");
-      return data ?? [];
-    },
-    staleTime: 5 * 60 * 1000,
+    queryFn: () => getPublicSubscriptionPlans(),
+    staleTime: 0,
+    refetchInterval: 30_000,
   });
   return (
     <PublicLayout>
       <section className="public-section">
-        <h1>Choose your intelligence access.</h1>
-        <p className="section-intro">Choose the Kaliza plan that fits the intelligence access and capabilities you need. Advertising funds and campaign expenditure are separate.</p>
+        <h1>AI marketing packages.</h1>
+        <p className="section-intro">From your first campaign to an active AI-operated marketing operation. Choose the monthly creative production and support your business needs.</p>
         {plans.isLoading && <p className="response-meta">Loading available plans…</p>}
         {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
         {!plans.isLoading && !plans.error && !plans.data?.length && <p className="response-meta">No subscription plans are currently available. Please check back soon.</p>}
-        <div className="public-grid">
+        <div className="public-grid pricing-packages">
           {(plans.data ?? []).map((p) => (
             <article className="pricing-card" key={p.id}>
               <h3>{p.name}</h3>
               <p className="response-meta mt-2">{p.description}</p>
               <div className="price">{new Intl.NumberFormat(undefined,{style:"currency",currency:p.currency,maximumFractionDigits:p.currency_precision}).format(Number(p.price_minor)/Math.pow(10,p.currency_precision))}<span> / {p.billing_period}</span></div>
-              <p className="response-meta mt-2">{p.included_credits} included AI credits</p>
+              
               <Button className="w-full" asChild><Link to="/register">Choose {p.name}</Link></Button>
               <ul>
-                {Number(p.price_minor)>0 && <li><Check size={14} className="text-primary"/>Paid subscription</li>}
-                {Boolean((p.entitlements as Record<string,unknown>|null)?.["shared_intelligence"]) && <li><Check size={14} className="text-primary"/>Shared intelligence access</li>}
-                <li><Check size={14} className="text-primary"/>Business-specific intelligence and AI support</li>
+                {productionFeatures(p).map(feature => <li key={feature}><Check size={16} className="shrink-0 text-primary" /><span>{feature}</span></li>)}
               </ul>
             </article>
           ))}

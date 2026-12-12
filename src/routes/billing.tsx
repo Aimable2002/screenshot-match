@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
 import { supabase } from "@/lib/supabase";
+import { productionFeatures } from "@/lib/package-terms";
 import { formatMoney } from "@/lib/finance";
 import {
   createPaymentIntent,
@@ -248,13 +249,14 @@ function BillingPage() {
     name?: string;
     price_minor?: number;
     currency?: string;
+    currency_precision?: number;
     billing_period?: string;
     included_credits?: number;
     image_commitment_min?: number | null;
     image_commitment_max?: number | null;
     video_commitment_min?: number | null;
     video_commitment_max?: number | null;
-    entitlements?: { shared_intelligence?: boolean };
+    entitlements?: Record<string, unknown>;
   } | null;
   return (
     <div className="space-y-8 reference-workspace billing-page">
@@ -328,19 +330,17 @@ function BillingPage() {
                   </div>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {subscription.amount_minor != null
-                      ? formatMoney(subscription.amount_minor, subscription.currency ?? activePlan?.currency ?? "USD")
+                      ? formatMoney(subscription.amount_minor, subscription.currency ?? activePlan?.currency ?? "USD", subscription.currency_precision ?? activePlan?.currency_precision ?? 2)
                       : activePlan?.price_minor != null
-                        ? formatMoney(activePlan.price_minor, activePlan.currency ?? "USD")
+                        ? formatMoney(activePlan.price_minor, activePlan.currency ?? "USD", activePlan.currency_precision ?? 2)
                         : ""}{" "}
                     / {activePlan?.billing_period ?? "billing cycle"} ·{" "}
                     {activePlan?.included_credits ?? 0} credits per cycle
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0) > 0 && activePlan?.entitlements?.shared_intelligence === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
+                    {Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0) > 0 && activePlan?.entitlements?.["shared_intelligence"] === true ? "Includes premium cross-business intelligence" : "Business-only intelligence access"}
                   </p>
-                  {activePlan && <p className="mt-1 text-xs text-muted-foreground">
-                    Production commitment: {activePlan.image_commitment_min == null && activePlan.image_commitment_max == null ? "Images not specified" : `${activePlan.image_commitment_min ?? "—"}–${activePlan.image_commitment_max ?? "—"} images`} · {activePlan.video_commitment_min == null && activePlan.video_commitment_max == null ? "Video not specified" : `${activePlan.video_commitment_min ?? "—"}–${activePlan.video_commitment_max ?? "—"} videos`}
-                  </p>}
+                  {activePlan && <ul className="mt-2 space-y-1 text-xs text-muted-foreground">{productionFeatures(activePlan).map(feature => <li key={feature}>{feature}</li>)}</ul>}
                   <p className="mt-1 text-xs text-muted-foreground">
                     Current period ends{" "}
                     {subscription.current_period_end
@@ -384,15 +384,13 @@ function BillingPage() {
                         <p className="mt-1 text-xs text-muted-foreground">{plan.description}</p>
                       </div>
                       <p className="num text-lg font-semibold">
-                        {formatMoney(plan.price_minor, plan.currency)}
+                        {formatMoney(plan.price_minor, plan.currency, plan.currency_precision)}
                       </p>
                     </div>
                     <p className="text-sm text-muted-foreground">
                       {plan.included_credits} AI credits · {plan.billing_period} recurring
                     </p>
-                    <p className="text-xs text-muted-foreground">
-                      Production commitment: {plan.image_commitment_min == null && plan.image_commitment_max == null ? "Images not specified" : `${plan.image_commitment_min ?? "—"}–${plan.image_commitment_max ?? "—"} images`} · {plan.video_commitment_min == null && plan.video_commitment_max == null ? "Video not specified" : `${plan.video_commitment_min ?? "—"}–${plan.video_commitment_max ?? "—"} videos`}
-                    </p>
+                    <ul className="space-y-1 text-sm text-muted-foreground">{productionFeatures(plan).map(feature => <li key={feature}>{feature}</li>)}</ul>
                     <p className="text-xs text-muted-foreground">
                       {Number(plan.price_minor) > 0 && plan.entitlements?.shared_intelligence === true ? "Premium cross-business intelligence included" : "Business-only intelligence"}
                     </p>

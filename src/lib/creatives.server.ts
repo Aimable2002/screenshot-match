@@ -4,6 +4,8 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
+import { getProductionVideoTerms } from "./package-production.server";
+import { videoSpecificationAllowed } from "./package-terms";
 import { notifyKalizaUser } from "./notifications.server";
 
 const bucket = "business-creatives";
@@ -200,7 +202,7 @@ export async function generateBusinessImage(input: {
       p_reservation_id: reservationId,
       p_reason: "Image job could not be initialized.",
     });
-    throw new Error("Image generation could not be initialized.");
+    throw new Error(insertError.message || "Image generation could not be initialized.");
   }
 
   let generated = false;
@@ -489,8 +491,12 @@ export async function queueBusinessVideo(input: {
     throw new Error(
       "An administrator must select an OpenRouter video model from the live model catalogue before video generation can be used.",
     );
-  const duration = input.durationSeconds ?? Number(config.video_default_duration_seconds);
-  const resolution = String(config.video_default_resolution);
+  const terms = await getProductionVideoTerms(admin, userId);
+  const duration = input.durationSeconds ?? Number(terms['video_duration_seconds'] ?? config.video_default_duration_seconds);
+  const resolution = String(terms['video_resolution'] ?? config.video_default_resolution);
+  const generateAudio = typeof terms['video_sound'] === 'boolean' ? terms['video_sound'] : config.video_generate_audio;
+  if (!videoSpecificationAllowed(terms, duration, resolution, generateAudio))
+    throw new Error("Video specifications must match your purchased package.");
   const aspectRatio = input.aspectRatio ?? String(config.video_default_aspect_ratio);
   const models = await fetchVideoModels();
   const model = models.find((item) => item["id"] === config.video_default_model);
@@ -501,7 +507,7 @@ export async function queueBusinessVideo(input: {
   const durations = model.supported_durations ?? [];
   const resolutions = model.supported_resolutions ?? [];
   const ratios = model.supported_aspect_ratios ?? [];
-  if (config.video_generate_audio && model.generate_audio !== true)
+  if (generateAudio && model.generate_audio !== true)
     throw new Error("The selected OpenRouter video model does not support generated audio.");
   if (durations.length && !durations.includes(duration))
     throw new Error("The selected video model does not support the configured duration.");
@@ -534,14 +540,14 @@ export async function queueBusinessVideo(input: {
     duration_seconds: duration,
     resolution,
     aspect_ratio: aspectRatio,
-    generate_audio: config.video_generate_audio,
+    generate_audio: generateAudio,
   });
   if (insertError) {
     await admin.rpc("kaliza_release_ai_credits", {
       p_reservation_id: reservationId,
       p_reason: "Video job could not be initialized.",
     });
-    throw new Error("Video generation could not be initialized.");
+    throw new Error(insertError.message || "Video generation could not be initialized.");
   }
   let providerOutcomeUnknown = false;
   let providerJobId: string | null = null;
@@ -561,7 +567,7 @@ export async function queueBusinessVideo(input: {
           duration,
           resolution,
           aspect_ratio: aspectRatio,
-          generate_audio: config.video_generate_audio,
+          generate_audio: generateAudio,
           user: userId,
           session_id: agentTaskId,
         }),

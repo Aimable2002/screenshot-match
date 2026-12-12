@@ -43,3 +43,9 @@ use the editor.
 - Financial and operational styles use a separate token-based stylesheet loaded by the root head so account and internal screens do not change the agent canvas.
 - Signed-in screens render inside `AppShell` (src/components/app/app-shell.tsx), the original Kaliza sidebar, so navigation is consistent; account routes wrap their page in `ShellPage`.
 - Bundle brand images as files in src/assets (not Lovable CDN `/__l5e` paths) — the app is also deployed on Netlify, where CDN paths 404.
+
+## Subscription package architecture
+- Keep saleable packages in subscription_plans and production settings in their entitlements; render public and customer features through package-terms so admin edits cannot drift from pricing.
+- Preserve historical catalogue identities and purchase snapshots when replacing offers; retired offers must not revoke already-paid entitlement access.
+- Enforce production capacity atomically in job-table triggers using the locked active subscription period across all businesses; provider calls only follow a successful job insert.
+- Use purchased video specifications rather than global defaults when the subscription snapshot provides them; retain provider actual-cost settlement and its multiplier.

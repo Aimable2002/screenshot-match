@@ -24,12 +24,12 @@ export function toMinorUnits(amount: number, precision: number): number {
   return minor;
 }
 
-export function formatMoney(minor: number, currency = "USD") {
+export function formatMoney(minor: number, currency = "USD", precision?: number) {
   const digits =
     new Intl.NumberFormat("en-US", { style: "currency", currency }).resolvedOptions()
       .maximumFractionDigits ?? 2;
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(
-    minor / Math.pow(10, digits),
+    minor / Math.pow(10, precision ?? digits),
   );
 }
 

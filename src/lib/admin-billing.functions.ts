@@ -196,6 +196,12 @@ const editPlanSchema = auth.extend({
   videoCommitmentMin: z.number().int().min(0).nullable(),
   videoCommitmentMax: z.number().int().min(0).nullable(),
   sharedIntelligence: z.boolean(),
+  publicVisible: z.boolean(),
+  videoDurationSeconds: z.number().int().positive().nullable(),
+  videoResolution: z.string().trim().max(30).nullable(),
+  videoSound: z.boolean().nullable(),
+  connectedAccountAllowance: z.number().int().min(0).nullable(),
+  otherEntitlements: z.record(z.string(), z.json()),
 });
 
 export const updateSubscriptionPlan = createServerFn({ method: "POST" })
@@ -235,7 +241,12 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
         image_commitment_max: data.imageCommitmentMax,
         video_commitment_min: data.videoCommitmentMin,
         video_commitment_max: data.videoCommitmentMax,
-        entitlements: { ...entitlements, shared_intelligence: data.sharedIntelligence },
+        entitlements: {
+          ...entitlements, ...data.otherEntitlements,
+          shared_intelligence: data.sharedIntelligence, public_visible: data.publicVisible,
+          video_duration_seconds: data.videoDurationSeconds, video_resolution: data.videoResolution,
+          video_sound: data.videoSound, connected_account_allowance: data.connectedAccountAllowance,
+        },
         pricing_version: data.expectedVersion + 1,
         updated_at: new Date().toISOString(),
       })
@@ -251,6 +262,8 @@ export const updateSubscriptionPlan = createServerFn({ method: "POST" })
       entity_id: data.id,
       details: {
         version: updated.pricing_version,
+        entitlements_before: before.entitlements,
+        entitlements_after: { ...data.otherEntitlements, shared_intelligence: data.sharedIntelligence, public_visible: data.publicVisible, video_duration_seconds: data.videoDurationSeconds, video_resolution: data.videoResolution, video_sound: data.videoSound, connected_account_allowance: data.connectedAccountAllowance },
         before: { name: before.name, description: before.description, price_minor: before.price_minor, currency: before.currency, currency_precision: before.currency_precision, billing_period: before.billing_period, included_credits: before.included_credits, image_commitment_min: before.image_commitment_min, image_commitment_max: before.image_commitment_max, video_commitment_min: before.video_commitment_min, video_commitment_max: before.video_commitment_max },
         after: { name: data.name, description: data.description, price_minor: data.priceMinor, currency: data.currency, currency_precision: data.currencyPrecision, billing_period: data.billingPeriod, included_credits: data.includedCredits, image_commitment_min: data.imageCommitmentMin, image_commitment_max: data.imageCommitmentMax, video_commitment_min: data.videoCommitmentMin, video_commitment_max: data.videoCommitmentMax },
         existing_paid_subscriptions_keep_their_current_period_and_granted_credits: true,
@@ -323,10 +336,10 @@ export const getAdminBillingCatalogue = createServerFn({ method: "POST" })
     const [plans, packages, config] = await Promise.all([
       admin.from("subscription_plans")
         .select("id,code,name,description,price_minor,currency,currency_precision,billing_period,included_credits,entitlements,active,pricing_version,image_commitment_min,image_commitment_max,video_commitment_min,video_commitment_max")
-        .order("sort_order"),
+        .order("sort_order").limit(200),
       admin.from("ai_credit_packages")
         .select("id,code,name,description,price_minor,currency,currency_precision,credits,active,pricing_version")
-        .order("sort_order"),
+        .order("sort_order").limit(200),
       admin.from("platform_config").select("currency,currency_precision").eq("id", true).single(),
     ]);
     if (plans.error || packages.error || config.error)
