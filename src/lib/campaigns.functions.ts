@@ -698,8 +698,10 @@ export const confirmZernioPostBoost = createServerFn({ method: "POST" })
       .select("id,business_id,status,provider_data").eq("id", data.campaignId)
       .eq("business_id", data.businessId).maybeSingle();
     if (!campaign) throw new Error("Campaign not found.");
-    const { data: business } = await admin.from("businesses").select("owner_id").eq("id", data.businessId).maybeSingle();
+    const { data: business } = await admin.from("businesses").select("owner_id,marketing_status").eq("id", data.businessId).maybeSingle();
     if (business?.owner_id !== user.id) throw new Error("Business access denied.");
+    if (["withdrawal_pending","provider_pause_pending","low_balance"].includes(String(business.marketing_status)))
+      throw new Error("This business is currently blocked from launching ads. Resolve the pending pause, withdrawal or low-balance condition first.");
     if (campaign.status !== "pending_approval") throw new Error("This boost is not waiting for owner confirmation.");
     const providerData = campaign.provider_data as Record<string, unknown> | null;
     const changeId = typeof providerData?.["stagedChangeId"] === "string" ? providerData["stagedChangeId"] : null;
