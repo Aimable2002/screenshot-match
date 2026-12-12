@@ -893,3 +893,101 @@ export async function sendZernioMms(input: {
     },
   });
 }
+
+async function assertZernioCreatorCampaignBusiness(businessId: string, campaignId: string) {
+  const profile = await getZernioBusinessProfile(businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const campaign = await getZernioClient().v2.creators.getCreatorCampaign({
+    path: { campaignId },
+  });
+  if (campaign.profileId !== profile.provider_profile_id)
+    throw new Error("This creator campaign does not belong to the selected business.");
+  return campaign;
+}
+
+export async function listZernioCreatorCampaignParticipants(input: {
+  businessId: string; campaignId: string; status?: "invited" | "pending" | "active" | "suspended" | "removed" | "denied";
+}) {
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  return getZernioClient().v2.creators.listCreatorCampaignParticipants({
+    path: { campaignId: input.campaignId },
+    query: { limit: 100, ...(input.status ? { status: input.status } : {}) },
+  });
+}
+
+export async function reviewZernioCreatorParticipant(input: {
+  businessId: string; campaignId: string; participantId: string; approve: boolean; ownerApproved: boolean;
+}) {
+  if (!input.ownerApproved) throw new Error("The business owner must approve creator participation changes.");
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  const api = getZernioClient().v2.creators;
+  return input.approve
+    ? api.approveCreatorCampaignParticipant({ path: { campaignId: input.campaignId, participantId: input.participantId } })
+    : api.denyCreatorCampaignParticipant({ path: { campaignId: input.campaignId, participantId: input.participantId } });
+}
+
+export async function listZernioCreatorCampaignSubmissions(input: {
+  businessId: string; campaignId: string; status?: "received" | "tracking" | "pending_review" | "approved" | "rejected" | "expired" | "withdrawn";
+}) {
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  return getZernioClient().v2.creators.listCreatorCampaignSubmissions({
+    path: { campaignId: input.campaignId },
+    query: { limit: 100, ...(input.status ? { status: input.status } : {}) },
+  });
+}
+
+export async function reviewZernioCreatorSubmission(input: {
+  businessId: string; campaignId: string; submissionId: string; approve: boolean;
+  reason?: string; ownerApproved: boolean;
+}) {
+  if (!input.ownerApproved) throw new Error("The business owner must approve creator submission reviews.");
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  const api = getZernioClient().v2.creators;
+  if (input.approve) return api.approveCreatorCampaignSubmission({
+    path: { campaignId: input.campaignId, submissionId: input.submissionId },
+    headers: { "idempotency-key": randomUUID() },
+  });
+  return api.rejectCreatorCampaignSubmission({
+    path: { campaignId: input.campaignId, submissionId: input.submissionId },
+    headers: { "idempotency-key": randomUUID() },
+    body: { reason: input.reason ?? "Does not meet the campaign requirements." },
+  });
+}
+
+export async function listZernioCreatorCampaignDrafts(input: {
+  businessId: string; campaignId: string; status?: "submitted" | "approved" | "revision_requested" | "rejected";
+}) {
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  return getZernioClient().v2.creators.listCreatorCampaignDrafts({
+    path: { campaignId: input.campaignId },
+    query: { limit: 100, ...(input.status ? { status: input.status } : {}) },
+  });
+}
+
+export async function reviewZernioCreatorDraft(input: {
+  businessId: string; campaignId: string; draftId: string;
+  action: "approve" | "reject" | "request_revision";
+  reason?: string; note?: string; ownerApproved: boolean;
+}) {
+  if (!input.ownerApproved) throw new Error("The business owner must approve creator draft reviews.");
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  const api = getZernioClient().v2.creators;
+  if (input.action === "approve") return api.approveCreatorCampaignDraft({
+    path: { campaignId: input.campaignId, draftId: input.draftId },
+  });
+  if (input.action === "reject") return api.rejectCreatorCampaignDraft({
+    path: { campaignId: input.campaignId, draftId: input.draftId },
+    body: { reason: input.reason ?? "Does not meet the campaign requirements." },
+  });
+  return api.requestCreatorCampaignDraftRevision({
+    path: { campaignId: input.campaignId, draftId: input.draftId },
+    body: { note: input.note ?? input.reason ?? "Please revise this draft." },
+  });
+}
+
+export async function listZernioCreatorCampaignPayables(input: { businessId: string; campaignId: string }) {
+  await assertZernioCreatorCampaignBusiness(input.businessId, input.campaignId);
+  return getZernioClient().v2.payouts.listPayoutPayables({
+    query: { campaignId: input.campaignId, limit: 100 },
+  });
+}
