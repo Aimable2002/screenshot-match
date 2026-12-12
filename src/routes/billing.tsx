@@ -225,7 +225,7 @@ function BillingPage() {
     },
     onSuccess: (result) => {
       checkoutRequestRef.current = null;
-      if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
+      if (paymentMethod === "card" && result.checkoutUrl) window.location.assign(result.checkoutUrl);
       else {
         setPendingMobilePaymentId(result.paymentIntentId);
         const localAmount = "localAmountMinor" in result && "localCurrency" in result && typeof result.localAmountMinor === "number" && typeof result.localCurrency === "string"
