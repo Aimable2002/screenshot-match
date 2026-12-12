@@ -12,6 +12,7 @@ import {
   ZernioRunError,
 } from "./zernio-meta.server";
 import { requiredEnv } from "./provider-http.server";
+import { getZernioCentralMetaAdAccountId, createZernioPostBoost, confirmZernioAdChange } from "./zernio.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
 
 
@@ -554,6 +555,200 @@ export async function executeMetaTrafficCampaign(
     throw error;
   }
 }
+
+
+const createPostBoostSchema = authSchema.extend({
+  requestId: z.string().uuid(),
+  name: z.string().trim().min(3).max(120),
+  postId: z.string().min(8).max(200),
+  budgetMinor: z.number().int().positive(),
+  destinationUrl: z.string().url().refine((v) => v.startsWith("https://")),
+  countryCode: z.string().length(2).toUpperCase(),
+  callToAction: z.enum(["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]).default("LEARN_MORE"),
+  ownerApproved: z.literal(true),
+});
+
+/** Stage a boost against a published Kaliza post. No ad-network spend occurs until the owner confirms. */
+export const stageZernioPostBoost = createServerFn({ method: "POST" })
+  .inputValidator(createPostBoostSchema)
+  .handler(async ({ data }) => {
+    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
+      throw new Error("Meta campaign execution is disabled.");
+    const user = await resolveUser(data.accessToken);
+    const admin = getAdminClient();
+    const [{ data: business }, { data: config }, { data: post }] = await Promise.all([
+      admin.from("businesses").select("id,marketing_status").eq("id", data.businessId).eq("owner_id", user.id).maybeSingle(),
+      admin.from("platform_config").select("currency,currency_precision,meta_currency_minor_unit_factor,min_active_balance_minor,meta_execution_enabled,campaign_default_duration_days").eq("id", true).single(),
+      admin.from("zernio_posts").select("provider_post_id,platforms,status").eq("business_id", data.businessId).eq("provider_post_id", data.postId).maybeSingle(),
+    ]);
+    if (!business) throw new Error("Business access denied.");
+    if (!config?.meta_execution_enabled) throw new Error("Meta execution is disabled by an administrator.");
+    if (["withdrawal_pending","provider_pause_pending","low_balance"].includes(business.marketing_status))
+      throw new Error("Marketing is blocked until the pending pause, withdrawal or low-balance condition is resolved.");
+    if (!post || post.status !== "published")
+      throw new Error("Only a post confirmed as published by Zernio can be boosted.");
+    const targets = Array.isArray(post.platforms) ? post.platforms as Array<Record<string, unknown>> : [];
+    if (!targets.some((target) => ["facebook","instagram"].includes(String(target["platform"]))))
+      throw new Error("The selected post is not published on Facebook or Instagram.");
+
+    const accountId = centralMetaAccountId();
+    const accountResult = await runMetaTool("meta_ads_get_account", { accountId });
+    const accountOuter = accountResult as Record<string, unknown>;
+    const account = (accountOuter["resource"] && typeof accountOuter["resource"] === "object" ? accountOuter["resource"] : accountOuter) as Record<string, unknown>;
+    if (String(account["currency"] ?? "") !== config.currency)
+      throw new Error("The central Meta ad account currency must match the Kaliza advertising wallet currency.");
+    if (account["account_status"] !== undefined && account["account_status"] !== 1 && account["account_status"] !== "ACTIVE")
+      throw new Error("The central Meta ad account is not active.");
+
+    const durationDays = Number(config.campaign_default_duration_days);
+    if (!Number.isInteger(durationDays) || durationDays < 1 || durationDays > 90)
+      throw new Error("Campaign duration policy is invalid.");
+    const { data: reservation, error: reserveError } = await admin.rpc("kaliza_reserve_campaign_budget", {
+      p_business_id: data.businessId, p_user_id: user.id, p_request_id: data.requestId,
+      p_name: data.name, p_objective: "OUTCOME_TRAFFIC", p_budget_minor: data.budgetMinor,
+    });
+    if (reserveError || !reservation || typeof reservation !== "object")
+      throw new Error(reserveError?.message ?? "Campaign budget could not be reserved.");
+    const reservationData = reservation as { campaign_id?: string; existing?: boolean };
+    if (!reservationData.campaign_id) throw new Error("Campaign reservation returned an invalid reference.");
+    const campaignId = reservationData.campaign_id;
+    if (reservationData.existing) {
+      const { data: existing } = await admin.from("campaigns").select("status,provider_data").eq("id", campaignId).single();
+      const providerData = existing?.provider_data as Record<string, unknown> | null;
+      if (existing?.status === "active") return { ok: true as const, campaignId, status: "active" as const };
+      if (existing?.status === "pending_approval" && typeof providerData?.["stagedChangeId"] === "string")
+        return { ok: true as const, campaignId, stagedChangeId: providerData["stagedChangeId"], status: "pending_approval" as const };
+      throw new Error("This boost request is already processing or needs reconciliation. Do not submit another request.");
+    }
+
+    const startsAt = new Date(Date.now() + 60_000);
+    const endsAt = new Date(startsAt.getTime() + durationDays * 24 * 60 * 60 * 1000);
+    try {
+      const adAccountId = await getZernioCentralMetaAdAccountId();
+      const staged = await createZernioPostBoost({
+        adAccountId, postId: data.postId, name: data.name,
+        budgetAmount: data.budgetMinor / Math.pow(10, Number(config.currency_precision)),
+        currency: config.currency, destinationUrl: data.destinationUrl,
+        startDate: startsAt.toISOString(), endDate: endsAt.toISOString(),
+        callToAction: data.callToAction, countries: [data.countryCode],
+      });
+      if (!staged.id || staged.status !== "staged")
+        throw new ZernioRunError("outcome_unknown", "Zernio did not return a staged boost change identifier. The reservation remains held for reconciliation.");
+      const providerData = {
+        operation: "zernio_post_boost",
+        stagedChangeId: staged.id,
+        zernioPostId: data.postId,
+        adAccountId,
+        destinationUrl: data.destinationUrl,
+        startsAt: startsAt.toISOString(),
+        endsAt: endsAt.toISOString(),
+        providerChange: staged,
+      };
+      const { error: updateError } = await admin.from("campaigns").update({
+        status: "pending_approval",
+        pause_reason: "customer_approval_pending",
+        provider_data: providerData,
+        updated_at: new Date().toISOString(),
+      }).eq("id", campaignId);
+      if (updateError) throw new Error("Zernio staged the boost but Kaliza could not persist its confirmation reference.");
+      await notifyKalizaUser({
+        admin, userId: user.id, businessId: data.businessId, category: "campaign",
+        title: "Post boost is ready for confirmation",
+        body: `"${data.name}" is staged. Its ${config.currency} advertising allocation is reserved; no ad spend begins until you confirm.`,
+        idempotencyKey: `campaign:${campaignId}:boost-staged`,
+      });
+      return { ok: true as const, campaignId, stagedChangeId: staged.id, status: "pending_approval" as const };
+    } catch (error) {
+      if (isZernioOutcomeUnknown(error)) {
+        await admin.from("campaigns").update({
+          status: "pending_approval", pause_reason: "provider_outcome_unknown",
+          provider_data: { operation: "zernio_post_boost", providerOutcomeUnknown: true, postId: data.postId },
+          updated_at: new Date().toISOString(),
+        }).eq("id", campaignId);
+        await admin.from("businesses").update({ marketing_status: "provider_pause_pending" }).eq("id", data.businessId);
+        throw new Error("Zernio did not confirm the staged boost. The budget remains reserved while Kaliza reconciles the provider state.");
+      }
+      const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
+        p_campaign_id: campaignId, p_reason: "Zernio post boost staging failed; no provider ad was launched",
+      });
+      if (releaseError) {
+        await admin.from("campaigns").update({
+          status: "pending_approval", pause_reason: "reservation_release_pending",
+          provider_data: { operation: "zernio_post_boost", error: error instanceof Error ? error.message : "staging failed" },
+          updated_at: new Date().toISOString(),
+        }).eq("id", campaignId);
+        throw new Error("The boost was not staged, but Kaliza could not release its reservation. Funds remain held for reconciliation.");
+      }
+      await admin.from("campaigns").update({
+        status: "failed", pause_reason: "provider_creation_failed",
+        provider_data: { operation: "zernio_post_boost", error: error instanceof Error ? error.message : "staging failed" },
+        updated_at: new Date().toISOString(),
+      }).eq("id", campaignId);
+      throw error;
+    }
+  });
+
+export const confirmZernioPostBoost = createServerFn({ method: "POST" })
+  .inputValidator(authSchema.extend({ campaignId: z.string().uuid(), ownerApproved: z.literal(true) }))
+  .handler(async ({ data }) => {
+    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") throw new Error("Meta campaign execution is disabled.");
+    const user = await resolveUser(data.accessToken);
+    const admin = getAdminClient();
+    const { data: campaign } = await admin.from("campaigns")
+      .select("id,business_id,status,provider_data").eq("id", data.campaignId)
+      .eq("business_id", data.businessId).maybeSingle();
+    if (!campaign) throw new Error("Campaign not found.");
+    const { data: business } = await admin.from("businesses").select("owner_id").eq("id", data.businessId).maybeSingle();
+    if (business?.owner_id !== user.id) throw new Error("Business access denied.");
+    if (campaign.status !== "pending_approval") throw new Error("This boost is not waiting for owner confirmation.");
+    const providerData = campaign.provider_data as Record<string, unknown> | null;
+    const changeId = typeof providerData?.["stagedChangeId"] === "string" ? providerData["stagedChangeId"] : null;
+    if (!changeId) throw new Error("The staged Zernio boost reference is missing. Reconciliation is required.");
+    try {
+      const result = await confirmZernioAdChange(changeId);
+      const updatedData = { ...providerData, providerChange: result, confirmation: "submitted" };
+      if (result.status === "failed") {
+        const { error: releaseError } = await admin.rpc("kaliza_release_campaign_reservation", {
+          p_campaign_id: campaign.id, p_reason: "Zernio rejected the staged boost during confirmation",
+        });
+        if (releaseError) throw new Error("Zernio rejected the boost, but Kaliza could not release its reservation.");
+        await admin.from("campaigns").update({
+          status: "failed", pause_reason: "provider_creation_failed", provider_data: updatedData,
+          updated_at: new Date().toISOString(),
+        }).eq("id", campaign.id);
+        return { ok: false as const, campaignId: campaign.id, status: "failed" as const };
+      }
+      const resultData = result.result && typeof result.result === "object" ? result.result as Record<string, unknown> : {};
+      const providerCampaignId = typeof resultData["campaignId"] === "string" ? resultData["campaignId"] : null;
+      if (result.status === "confirmed" && providerCampaignId) {
+        await admin.from("campaigns").update({
+          provider_campaign_id: providerCampaignId, status: "active", pause_reason: null,
+          provider_data: { ...updatedData, providerCampaignId },
+          updated_at: new Date().toISOString(),
+        }).eq("id", campaign.id);
+        await admin.from("businesses").update({ marketing_status: "active" }).eq("id", data.businessId);
+        await notifyKalizaUser({
+          admin, userId: user.id, businessId: data.businessId, category: "campaign",
+          title: "Post boost is live", body: "Zernio confirmed the post boost. Kaliza will monitor its delivery and performance.",
+          idempotencyKey: `campaign:${campaign.id}:boost-confirmed`,
+        });
+        return { ok: true as const, campaignId: campaign.id, providerCampaignId, status: "active" as const };
+      }
+      await admin.from("campaigns").update({
+        status: "pending_approval", pause_reason: "provider_job_pending",
+        provider_data: { ...updatedData, jobId: result.job?.id ?? null },
+        updated_at: new Date().toISOString(),
+      }).eq("id", campaign.id);
+      return { ok: true as const, campaignId: campaign.id, status: "pending" as const };
+    } catch (error) {
+      await admin.from("campaigns").update({
+        status: "pending_approval", pause_reason: "provider_outcome_unknown",
+        provider_data: { ...providerData, confirmationOutcomeUnknown: true },
+        updated_at: new Date().toISOString(),
+      }).eq("id", campaign.id);
+      throw new Error("Zernio did not confirm the boost activation outcome. The budget remains reserved; do not retry.");
+    }
+  });
 
 export const createMetaCampaign = createServerFn({ method: "POST" })
   .inputValidator(createSchema)
