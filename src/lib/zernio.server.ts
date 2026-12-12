@@ -579,31 +579,27 @@ export async function createZernioTrackingSite(input: {
   const allowed = new Set(validAccounts.map((account) => String((account as Record<string, unknown>)["id"])));
   if (input.adAccounts.some((item) => !allowed.has(item.accountId)))
     throw new Error("A tracking destination references an account that does not belong to this business.");
+  if (!input.adAccounts.length) throw new Error("At least one connected social account and ad destination are required.");
+  const destinations = input.adAccounts.map((item) => ({
+    ...item,
+    destinationId: item.destinationId ?? randomUUID(),
+  }));
   const result = await getZernioClient().v2.tracking.createTrackingSite({
     headers: { "idempotency-key": randomUUID() },
-    body: { profileId: profile.provider_profile_id, url: input.url, adAccounts: input.adAccounts },
+    body: { profileId: profile.provider_profile_id, url: input.url, adAccounts: destinations },
   });
   const row = result as unknown as Record<string, unknown>;
-  const siteId = typeof row["id"] === "string" ? row["id"] : typeof row["siteId"] === "string" ? row["siteId"] : null;
-  if (!siteId) throw new Error("Zernio created a tracking site without returning its identifier.");
-  const destinations = Array.isArray(row["destinations"])
-    ? row["destinations"].map((item) => {
-        if (!item || typeof item !== "object") return null;
-        const destination = item as Record<string, unknown>;
-        return typeof destination["accountId"] === "string" && typeof destination["destinationId"] === "string"
-          ? { accountId: destination["accountId"], destinationId: destination["destinationId"] }
-          : null;
-      }).filter((value): value is { accountId: string; destinationId: string } => Boolean(value))
-    : [];
+  if (!row["id"]) throw new Error("Zernio created a tracking site without returning its identifier.");
+  const destinationMappings = destinations.map(({ accountId, destinationId }) => ({ accountId, destinationId }));
   const { error } = await getAdminClient().from("zernio_tracking_sites").upsert({
     business_id: input.businessId,
-    provider_site_id: siteId,
-    destination_ids: destinations,
+    provider_site_id: String(row["id"]),
+    destination_ids: destinationMappings,
     metadata: row,
     updated_at: new Date().toISOString(),
   }, { onConflict: "provider_site_id" });
   if (error) throw new Error("Zernio created the tracking site but Kaliza could not persist its destination mapping.");
-  return result;
+  return { ...row, destinations: destinationMappings };
 }
 
 export async function sendZernioConversionEvents(input: {
