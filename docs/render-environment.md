@@ -1,6 +1,6 @@
 # Render environment configuration
 
-Kaliza runs as a Node.js web service on Render. The repository's `render.yaml` defines the web service and five-minute maintenance Cron Job. Add the credentials requested by the Blueprint in the Render Dashboard.
+Kaliza runs as a Node.js web service on Render. The repository's `render.yaml` defines the web service and five-minute external maintenance scheduler. Add the credentials requested by the Blueprint in the Render Dashboard.
 
 Do not configure feature switches, service enable/disable booleans, pricing, operational limits, or business settings as environment variables. Those values belong in the Admin-managed Supabase `platform_config` record or their corresponding Admin-managed tables.
 
@@ -18,7 +18,7 @@ Do not configure feature switches, service enable/disable booleans, pricing, ope
 - `KALIZA_APP_URL` — canonical deployed application URL, used by internal task dispatch and provider callback URLs
 - `KALIZA_WORKER_SECRET` — long random secret protecting internal agent-task and maintenance endpoints and encrypting stored Zernio webhook credentials
 
-Set the same `KALIZA_WORKER_SECRET` on the Render web service and the Render maintenance Cron Job. The application URL must point to the deployed web service.
+Set the same `KALIZA_WORKER_SECRET` on the Render web service and the Render external maintenance scheduler. The application URL is read from Render's `RENDER_EXTERNAL_URL` when not explicitly configured.
 
 ## Flutterwave
 
@@ -40,4 +40,4 @@ Subscriptions renew manually through a new v4 payment. Kaliza does not use the v
 - Service-role, OpenRouter, Flutterwave, Zernio and worker secrets must remain server-only.
 - Set the production webhook URLs to `/api/webhooks/flutterwave` and `/api/webhooks/zernio` on the production domain.
 - Supabase Auth must allow the production domain and any preview URLs used for signup testing.
-- Check `/health` after deployment. The maintenance Cron Job runs every five minutes and reports non-2xx responses as failed runs.
+- Check `/health` after deployment. The external maintenance scheduler runs every five minutes and reports non-2xx responses as failed runs.
