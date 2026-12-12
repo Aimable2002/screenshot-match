@@ -2,7 +2,7 @@ services:
   - type: web
     name: kaliza-web
     runtime: node
-    plan: starter
+    plan: free
     branch: main
     buildCommand: npm install && npm run build
     startCommand: npm start
@@ -16,8 +16,6 @@ services:
         value: 0.0.0.0
       - key: KALIZA_WORKER_SECRET
         sync: false
-      - key: KALIZA_APP_URL
-        value: https://kaliza-web.onrender.com
       - key: VITE_SUPABASE_URL
         sync: false
       - key: VITE_SUPABASE_PUBLISHABLE_KEY
@@ -39,18 +37,4 @@ services:
       - key: FLUTTERWAVE_BASE_URL
         sync: false
       - key: FLUTTERWAVE_WEBHOOK_SECRET
-        sync: false
-
-  - type: cron
-    name: kaliza-maintenance
-    runtime: node
-    plan: starter
-    branch: main
-    schedule: "*/5 * * * *"
-    buildCommand: npm install
-    startCommand: node scripts/run-maintenance.mjs
-    envVars:
-      - key: KALIZA_APP_URL
-        value: https://kaliza-web.onrender.com
-      - key: KALIZA_WORKER_SECRET
         sync: false
