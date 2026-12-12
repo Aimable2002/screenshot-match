@@ -25,7 +25,7 @@ export const getAdminPortfolio = createServerFn({ method: "POST" })
       for (let page = 0; page < 10000; page += 1) {
         const from = page * pageSize;
         const { data, error } = await fetchPage(from, from + pageSize - 1);
-        if (error) throw new Error(error.message);
+        if (error) { console.error("Admin portfolio query failed", error); throw new Error("Portfolio data could not be loaded. Please try again."); }
         const batch = data ?? [];
         rows.push(...batch);
         if (batch.length < pageSize) return rows;
