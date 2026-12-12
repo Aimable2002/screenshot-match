@@ -10,7 +10,7 @@ import {
   isSuperclerkOutcomeUnknown,
   runMetaTool,
   SuperclerkRunError,
-} from "./superclerk.server";
+} from "./zernio-meta.server";
 import { requiredEnv } from "./provider-http.server";
 import { notifyKalizaUser, notifyLowAdvertisingBalance } from "./notifications.server";
 
@@ -328,40 +328,18 @@ export async function executeMetaTrafficCampaign(
     if (persistAdSetError)
       throw new Error("Meta created the ad set but Kaliza could not persist its reference.");
 
-    const creativeOutput = await runMetaTool(
-      "meta_ads_create_ad_creative",
-      {
-        accountId,
-        name: `${data.name} creative`,
-        content: {
-          kind: "image",
-          pageId,
-          link: data.destinationUrl,
-          imageUrl: data.imageUrl,
-          message: data.primaryText,
-          headline: data.headline,
-          callToAction: { type: data.callToAction, link: data.destinationUrl },
-        },
-        multiAdvertiser: "OPT_OUT",
-      },
-      `campaign:${campaignId}:create-creative`,
-    );
-    created.creativeId = resourceId(creativeOutput) ?? undefined;
-    if (!created.creativeId) throw new Error("Meta did not return a creative ID.");
-    const { error: persistCreativeError } = await admin
-      .from("campaigns")
-      .update({ provider_data: created, updated_at: new Date().toISOString() })
-      .eq("id", campaignId);
-    if (persistCreativeError)
-      throw new Error("Meta created the creative but Kaliza could not persist its reference.");
-
     const adOutput = await runMetaTool(
       "meta_ads_create_ad",
       {
         accountId,
+        pageId,
         adSetId: created.adSetId,
-        creativeId: created.creativeId,
         name: `${data.name} ad`,
+        headline: data.headline,
+        primaryText: data.primaryText,
+        destinationUrl: data.destinationUrl,
+        imageUrl: data.imageUrl,
+        callToAction: data.callToAction,
         status: "PAUSED",
       },
       `campaign:${campaignId}:create-ad`,
