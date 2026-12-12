@@ -19,7 +19,10 @@ type FlutterwaveOrder = {
 
 function baseUrl() {
   const configured = process.env["FLUTTERWAVE_BASE_URL"]?.trim();
-  return (configured || "https://developersandbox-api.flutterwave.com").replace(/\/$/, "");
+  if (configured) return configured.replace(/\/$/, "");
+  if (process.env["NODE_ENV"] === "production")
+    throw new Error("Missing server environment variable: FLUTTERWAVE_BASE_URL");
+  return "https://developersandbox-api.flutterwave.com";
 }
 
 type FlutterwaveToken = { access_token?: string; expires_in?: number };
