@@ -17,7 +17,6 @@ Do not configure feature switches, service enable/disable booleans, pricing, ope
 - `OPENROUTER_API_KEY` — server-only OpenRouter key
 - `KALIZA_APP_URL` — canonical deployed application URL
 - `KALIZA_WORKER_SECRET` — long random secret protecting the agent and maintenance background functions
-- `KALIZA_DIAGNOSTICS_SECRET` — server-only diagnostics access secret
 
 ## Flutterwave
 
