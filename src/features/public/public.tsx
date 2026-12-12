@@ -125,7 +125,7 @@ export function Pricing() {
               !feature.includes("AI-generated images per month")
               && !feature.includes("AI-generated videos per month")
               && feature !== "No included video production"
-              && !/^\\d+-second videos/.test(feature),
+              && !/^\d+-second videos/.test(feature),
             );
             const imageRange = plan.image_commitment_max == null
               ? "Configured per package"
