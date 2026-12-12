@@ -26,7 +26,7 @@ const paymentSchema = z.object({
   requestId: z.string().uuid(),
   businessId: z.string().uuid().optional(),
   purpose: z.enum(["ad_deposit", "ai_topup", "subscription"]),
-  paymentMethod: z.literal("card"),
+  paymentMethod: z.enum(["card", "mobile_money"]),\n  mobileMoneyNetwork: z.string().min(1).max(120).optional(),
   amountMinor: z.number().int().positive().optional(),
   currency: z
     .string()
@@ -60,7 +60,41 @@ function getValue(value: unknown, key: string) {
   return value && typeof value === "object" ? (value as Record<string, unknown>)[key] : undefined;
 }
 
-async function notifyPayment(
+
+const mobileMoneyCurrencies: Record<string, { currency: string; precision: number }> = {
+  RW: { currency: "RWF", precision: 0 }, KE: { currency: "KES", precision: 2 },
+  GH: { currency: "GHS", precision: 2 }, UG: { currency: "UGX", precision: 0 },
+  TZ: { currency: "TZS", precision: 2 }, ZM: { currency: "ZMW", precision: 2 },
+  CM: { currency: "XAF", precision: 0 }, CI: { currency: "XOF", precision: 0 },
+  SN: { currency: "XOF", precision: 0 }, CG: { currency: "XAF", precision: 0 },
+  GA: { currency: "XAF", precision: 0 }, TD: { currency: "XAF", precision: 0 },
+  ET: { currency: "ETB", precision: 2 }, MW: { currency: "MWK", precision: 2 },
+};
+async function getUsdRate(currency: string) {
+  if (currency === "USD") return { rate: 1, date: new Date().toISOString().slice(0, 10), source: "USD base" };
+  const response = await fetch("https://open-rates.currencyfreaks.com/rates", {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(8000),
+  });
+  if (!response.ok) throw new Error("Live exchange rates are temporarily unavailable. Please try again later.");
+  const payload = await response.json() as { base?: string; date?: string; rates?: Record<string, string | number> };
+  const rate = Number(payload.rates?.[currency]);
+  if (payload.base !== "USD" || !Number.isFinite(rate) || rate <= 0 || !payload.date)
+    throw new Error(`A verified USD exchange rate for ${currency} is unavailable.`);
+  const age = Date.now() - new Date(payload.date).getTime();
+  if (!Number.isFinite(age) || age > 48 * 60 * 60 * 1000)
+    throw new Error("The exchange-rate provider returned an outdated quote. Please retry later.");
+  return { rate, date: payload.date, source: "CurrencyFreaks Open Rates" };
+}
+export const getMobileMoneyNetworks = createServerFn({ method: "GET" })
+  .inputValidator((v) => z.object({ accessToken: z.string().min(20), country: z.string().regex(/^[A-Z]{2}$/) }).parse(v))
+  .handler(async ({ data }) => {
+    await userFromToken(data.accessToken);
+    if (!mobileMoneyCurrencies[data.country]) throw new Error("Mobile money is not available for this country.");
+    const networks = await getFlutterwaveMobileNetworks(data.country);
+    return { networks: networks.map((item) => ({ id: item.id, name: item.name ?? item.network ?? item.id })) };
+  });
+\nasync function notifyPayment(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
   subscriptionAutoRenewal = false,
