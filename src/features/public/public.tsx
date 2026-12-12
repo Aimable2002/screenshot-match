@@ -297,7 +297,8 @@ export function Register() {
       if (!created.ok) throw new Error(created.error);
       const { error: signInError } = await supabase.auth.signInWithPassword({ email: email.trim().toLowerCase(), password });
       if (signInError) throw new Error("Your account was created. Please sign in to continue.");
-      await navigate({ to: "/onboarding" });
+      const selectedPlan = new URLSearchParams(window.location.search).get("plan");
+      window.location.assign(selectedPlan ? `/onboarding?plan=${encodeURIComponent(selectedPlan)}` : "/onboarding");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Account creation failed. Please try again.");
     } finally {
