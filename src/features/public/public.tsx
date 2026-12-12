@@ -200,19 +200,17 @@ export function Pricing() {
                 <article className={`pricing-card pricing-tier-card ${content.featured ? "is-featured" : ""}`} key={plan.id}>
                   <header className="pricing-tier-header">
                     <div>
-                      <p className="pricing-tier-eyebrow">{content.eyebrow}</p>
                       <h2>{content.name}</h2>
                     </div>
                     {content.featured && <span className="pricing-popular">Popular</span>}
                   </header>
 
-                  <p className="pricing-tier-description">{content.description}</p>
-                  <p className="pricing-audience">{content.audience}</p>
-
                   <div className="pricing-tier-price">
                     <strong>{money(plan)}</strong>
                     <span>{plan.billing_period === "yearly" ? "/ year" : "/ month"}</span>
                   </div>
+
+                  <p className="pricing-tier-description">{content.description}</p>
 
                   <div className="pricing-allowances" aria-label="Monthly creative production">
                     <div className="pricing-allowance">
@@ -230,10 +228,6 @@ export function Pricing() {
                     <p className="pricing-video-note">{String(videoDuration)} sec · {String(videoResolution ?? "HD")} · with sound</p>
                   )}
 
-                  <a className="pricing-tier-cta" href={`/register?plan=${encodeURIComponent(plan.id)}`}>
-                    Choose {content.name}<ArrowRight size={16} />
-                  </a>
-
                   <div className="pricing-tier-includes">
                     <p>Included in this plan</p>
                     <ul>
@@ -242,6 +236,9 @@ export function Pricing() {
                       ))}
                     </ul>
                   </div>
+                  <a className="pricing-tier-cta" href={`/register?plan=${encodeURIComponent(plan.id)}`}>
+                    Choose {content.name}<ArrowRight size={16} />
+                  </a>
                 </article>
               );
             })}
@@ -296,7 +293,7 @@ export function Pricing() {
                   </tr>
                   <tr>
                     <th scope="row">AI agent conversations</th>
-                    {plans.data.map((plan) => <td key={plan.id}>Included · usage follows plan AI capacity</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>Included · AI usage allowance applies</td>)}
                   </tr>
                   <tr>
                     <th scope="row">Shared business intelligence</th>
@@ -322,7 +319,7 @@ export function Pricing() {
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Communications & funding</th></tr>
                   <tr>
                     <th scope="row">AI agent messages</th>
-                    {plans.data.map((plan) => <td key={plan.id}>Included · no fixed message count</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>No fixed message quota; AI usage allowance applies</td>)}
                   </tr>
                   <tr>
                     <th scope="row">In-app notifications</th>
