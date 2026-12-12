@@ -191,9 +191,11 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
   email: string;
   redirectUrl: string;
   countryCode: string;
+  phoneCountryCode: string;
   network: string;
   phoneNumber: string;
   fullName: string;
+  address: { city: string; country: string; line1: string; postalCode: string; state: string };
 }) {
   const result = await flutterwaveRequest<FlutterwaveOrder>("/orchestration/direct-charges", {
     method: "POST",
@@ -203,14 +205,15 @@ export async function createFlutterwaveMobileMoneyCharge(input: {
       currency: input.currency,
       reference: input.reference,
       customer: {
+        address: { city: input.address.city, country: input.address.country, line1: input.address.line1, postal_code: input.address.postalCode, state: input.address.state },
         email: input.email,
-        name: input.fullName,
-        phone: input.phoneNumber,
+        name: { first: input.fullName.trim().split(/\\s+/)[0] || "Kaliza", last: input.fullName.trim().split(/\\s+/).slice(1).join(" ") || input.fullName.trim() },
+        phone: { country_code: input.phoneCountryCode, number: input.phoneNumber },
       },
       payment_method: {
         type: "mobile_money",
         mobile_money: {
-          country_code: input.countryCode.toUpperCase(),
+          country_code: input.phoneCountryCode,
           network: input.network,
           phone_number: input.phoneNumber,
         },
