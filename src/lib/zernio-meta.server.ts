@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { ZernioV2Error } from "@zernio/node";
 import { getAdminClient } from "./supabase-admin.server";
 import { getZernioClient } from "./zernio.server";
@@ -21,14 +22,11 @@ async function centralConfig() {
     .select("zernio_system_profile_id,zernio_system_meta_ad_account_id,zernio_system_facebook_page_id,meta_currency_minor_unit_factor")
     .eq("id", true).single();
   if (error || !data) throw new Error("Kaliza could not load the central Zernio Meta configuration.");
-  if (!data.zernio_system_profile_id || !data.zernio_system_meta_ad_account_id || !data.zernio_system_facebook_page_id) {
-    throw new Error("Configure Kaliza's central Zernio profile, Meta ad account and Facebook Page in Admin before campaign execution.");
-  }
   return data;
 }
 
 function idempotencyHeaders(key?: string) {
-  return key ? { "idempotency-key": key } : undefined;
+  return { "idempotency-key": key ?? randomUUID() };
 }
 function valueString(input: Record<string, unknown>, key: string) {
   return typeof input[key] === "string" ? input[key] as string : "";
@@ -78,11 +76,12 @@ export async function runMetaTool(
   const api = getZernioClient().v2;
   const config = await centralConfig();
   const accountId = input["accountId"] === META_ACCOUNT_AUTO
-    ? config.zernio_system_meta_ad_account_id
+    ? String(config.zernio_system_meta_ad_account_id ?? "")
     : valueString(input, "accountId");
   const pageId = input["pageId"] === META_PAGE_AUTO
-    ? config.zernio_system_facebook_page_id
+    ? String(config.zernio_system_facebook_page_id ?? "")
     : valueString(input, "pageId");
+  if (!accountId) throw new Error("Configure Kaliza's central Zernio Meta ad account in Admin before campaign execution.");
 
   try {
     switch (tool) {
@@ -148,6 +147,7 @@ export async function runMetaTool(
         return result as unknown as Record<string, unknown>;
       }
       case "meta_ads_create_ad": {
+        if (!pageId) throw new Error("Configure Kaliza's central Facebook Page in Admin before campaign execution.");
         const result = await api.ads.createAdAccountAd({
           path: { adAccountId: accountId },
           headers: idempotencyHeaders(idempotencyKey),
