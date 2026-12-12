@@ -148,8 +148,8 @@ export const getBusinessPostMetrics = createServerFn({ method: "POST" })
 
 export const getBusinessAccountMetrics = createServerFn({ method: "POST" })
   .inputValidator((value) => auth.extend({
-    fromDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-    toDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     platform: z.enum(["facebook","instagram","tiktok","youtube","linkedin","twitter","threads","pinterest","bluesky","googlebusiness","snapchat","whatsapp","discord","slack"]).optional(),
   }).refine((value) => value.fromDate <= value.toDate, {
     message: "The start date must be on or before the end date.",
@@ -164,8 +164,8 @@ export const getBusinessAccountMetrics = createServerFn({ method: "POST" })
 
 export const getBusinessInboxMetrics = createServerFn({ method: "POST" })
   .inputValidator((value) => auth.extend({
-    fromDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
-    toDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     platform: z.enum(["facebook","instagram","twitter","bluesky","reddit","telegram","whatsapp","sms","slack","tiktok"]).optional(),
   }).refine((value) => value.fromDate <= value.toDate, {
     message: "The start date must be on or before the end date.",
@@ -357,7 +357,7 @@ export const sendBusinessMms = createServerFn({ method: "POST" })
 
 export const sendBusinessSms = createServerFn({ method: "POST" })
   .inputValidator((value) => auth.extend({
-    to: z.string().regex(/^\\+[1-9]\\d{7,14}$/),
+    to: z.string().regex(/^\+[1-9]\d{7,14}$/),
     message: z.string().trim().min(1).max(1500),
     ownerApproved: z.literal(true),
     recipientConsented: z.literal(true),
