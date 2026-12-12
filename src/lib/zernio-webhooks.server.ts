@@ -14,11 +14,22 @@ function decryptSecret(encoded: string) {
   return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString("utf8");
 }
 
-function verifyZernioSignature(rawBody: string, signature: string, secret: string) {
-  if (!/^[a-f0-9]{64}$/i.test(signature)) return false;
-  const expected = createHmac("sha256", secret).update(rawBody).digest();
-  const supplied = Buffer.from(signature, "hex");
-  return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+function verifyStandardWebhook(rawBody: string, headers: Headers, secret: string) {
+  const id = headers.get("webhook-id") ?? "";
+  const timestamp = headers.get("webhook-timestamp") ?? "";
+  const signatures = headers.get("webhook-signature") ?? "";
+  const timestampNumber = Number(timestamp);
+  if (!id || !Number.isFinite(timestampNumber) || Math.abs(Date.now() / 1000 - timestampNumber) > 300) return false;
+  const encodedKey = secret.startsWith("whsec_") ? secret.slice(6) : secret;
+  const key = Buffer.from(encodedKey, "base64");
+  if (!key.length) return false;
+  const expected = createHmac("sha256", key).update(id + "." + timestamp + "." + rawBody).digest();
+  return signatures.split(" ").some((entry) => {
+    const [version, value] = entry.split(",", 2);
+    if (version !== "v1" || !value) return false;
+    const supplied = Buffer.from(value, "base64");
+    return supplied.length === expected.length && timingSafeEqual(supplied, expected);
+  });
 }
 
 function findBusinessExternalId(value: unknown, depth = 0): string | null {
@@ -42,21 +53,22 @@ function findBusinessExternalId(value: unknown, depth = 0): string | null {
 
 export async function handleZernioWebhook(request: Request) {
   const rawBody = await request.text();
-  const signature = request.headers.get("X-Zernio-Signature") ?? request.headers.get("X-Late-Signature") ?? "";
+  const webhookId = request.headers.get("webhook-id") ?? "";
+  if (!webhookId) return new Response("Missing webhook id.", { status: 400 });
   const admin = getAdminClient();
   const { data: credentials, error: credentialError } = await admin.from("zernio_webhook_credentials")
-    .select("encrypted_secret").order("updated_at", { ascending: false }).limit(1).maybeSingle();
+    .select("encrypted_secret").eq("webhook_id", webhookId).maybeSingle();
   if (credentialError || !credentials) return new Response("Webhook credential unavailable.", { status: 503 });
   let secret: string;
   try { secret = decryptSecret(credentials.encrypted_secret); }
   catch { return new Response("Webhook credential unavailable.", { status: 503 }); }
-  if (!verifyZernioSignature(rawBody, signature, secret)) return new Response("Invalid signature.", { status: 401 });
+  if (!verifyStandardWebhook(rawBody, request.headers, secret)) return new Response("Invalid signature.", { status: 401 });
 
   let event: Record<string, unknown>;
   try { event = JSON.parse(rawBody) as Record<string, unknown>; }
   catch { return new Response("Invalid JSON.", { status: 400 }); }
-  const eventId = String(event["id"] ?? request.headers.get("X-Zernio-Event-Id") ?? request.headers.get("X-Late-Event-Id") ?? "");
-  const eventType = String(event["event"] ?? request.headers.get("X-Zernio-Event") ?? "");
+  const eventId = String(event["id"] ?? "");
+  const eventType = String(event["type"] ?? "");
   if (!eventId || !eventType) return new Response("Missing event identity.", { status: 400 });
 
   const externalId = findBusinessExternalId(event);
