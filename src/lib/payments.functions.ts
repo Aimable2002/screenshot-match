@@ -72,7 +72,7 @@ const mobileMoneyCurrencies: Record<string, { currency: string; precision: numbe
   CM: { currency: "XAF", precision: 0 }, CI: { currency: "XOF", precision: 0 },
   SN: { currency: "XOF", precision: 0 }, CG: { currency: "XAF", precision: 0 },
   GA: { currency: "XAF", precision: 0 }, TD: { currency: "XAF", precision: 0 },
-  ET: { currency: "ETB", precision: 2 }, MW: { currency: "MWK", precision: 2 },
+  ET: { currency: "ETB", precision: 2 }, MW: { currency: "MWK", precision: 2 }, EG: { currency: "EGP", precision: 2 },
 };
 async function getUsdRate(currency: string) {
   if (currency === "USD") return { rate: 1, date: new Date().toISOString().slice(0, 10), source: "USD base" };
@@ -396,6 +396,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         existing.provider_version !== providerVersion
       )
         throw new Error("Payment request id was already used for a different purchase.");
+      if (existing.status === "processing" && existing.payment_method === "mobile_money") throw new Error("This mobile-money charge is awaiting reconciliation. Check its status before retrying.");
       if (existing.status === "processing" && existing.checkout_url)
         return {
           ok: true as const,
