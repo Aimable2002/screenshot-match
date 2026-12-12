@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { useCallback, useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, Clock3, RefreshCw, ShieldCheck, XCircle } from "lucide-react";
@@ -71,7 +72,7 @@ function CampaignMonitoringPage() {
       const result = await listCampaignMonitoringHistory({ data: { accessToken: data.session.access_token } });
       setRuns(result as MonitoringRun[]);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Campaign reports could not be loaded.");
+      setError(userFacingErrorMessage(cause, "Campaign reports could not be loaded."));
     } finally {
       setLoading(false);
     }
@@ -96,7 +97,7 @@ function CampaignMonitoringPage() {
       }
       await load();
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Your decision could not be processed.");
+      setError(userFacingErrorMessage(cause, "Your decision could not be processed."));
       await load();
     } finally {
       setBusyId(null);
