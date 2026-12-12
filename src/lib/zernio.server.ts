@@ -615,17 +615,25 @@ export async function confirmZernioAdChange(changeId: string) {
 }
 
 export async function startZernioSystemFacebookConnection(redirectUrl: string) {
-  const { data: config, error } = await getAdminClient().from("platform_config")
-    .select("zernio_system_profile_id").eq("id", true).single();
+  const admin = getAdminClient();
+  const { data: config, error } = await admin.from("platform_config")
+    .select("zernio_system_profile_id,zernio_system_facebook_connection_id").eq("id", true).single();
   if (error || !config?.zernio_system_profile_id) throw new Error("Create the Kaliza system Zernio profile first.");
+  if (config.zernio_system_facebook_connection_id) {
+    const existing = await getZernioClient().v2.connections.getConnection({
+      path: { connectionId: config.zernio_system_facebook_connection_id },
+    });
+    if (existing.status !== "failed") return existing;
+  }
   const started = await getZernioClient().v2.connections.createConnection({
-    headers: { "idempotency-key": randomUUID() },
+    headers: { "idempotency-key": createHash("sha256").update("kaliza-system-facebook:" + config.zernio_system_profile_id).digest("hex") },
     body: { platform: "facebook", profileId: config.zernio_system_profile_id, redirectUrl },
   });
-  await getAdminClient().from("platform_config").update({
+  const { error: saveError } = await admin.from("platform_config").update({
     zernio_system_facebook_connection_id: started.id,
     updated_at: new Date().toISOString(),
   }).eq("id", true);
+  if (saveError) throw new Error("Facebook connection started but Kaliza could not save its reference.");
   return started;
 }
 
@@ -673,14 +681,17 @@ export async function connectZernioSystemMetaAds() {
     path: { connectionId: config.zernio_system_facebook_connection_id },
   });
   if (facebook.status !== "connected") throw new Error("Complete the Facebook connection before connecting Meta Ads.");
-  const connected = await getZernioClient().v2.connections.createConnection({
-    headers: { "idempotency-key": createHash("sha256").update("kaliza-system-metaads:" + config.zernio_system_profile_id).digest("hex") },
-    body: { platform: "metaads", profileId: config.zernio_system_profile_id },
-  });
-  await admin.from("platform_config").update({
+  const connected = config.zernio_system_metaads_connection_id
+    ? await getZernioClient().v2.connections.getConnection({ path: { connectionId: config.zernio_system_metaads_connection_id } })
+    : await getZernioClient().v2.connections.createConnection({
+        headers: { "idempotency-key": createHash("sha256").update("kaliza-system-metaads:" + config.zernio_system_profile_id).digest("hex") },
+        body: { platform: "metaads", profileId: config.zernio_system_profile_id },
+      });
+  const { error: saveError } = await admin.from("platform_config").update({
     zernio_system_metaads_connection_id: connected.id,
     updated_at: new Date().toISOString(),
   }).eq("id", true);
+  if (saveError) throw new Error("Meta Ads connection started but Kaliza could not save its reference.");
   const accounts = await getZernioClient().v2.ads.listAdAccounts({
     query: { profileId: config.zernio_system_profile_id, platform: "facebook" },
   });
