@@ -5,7 +5,7 @@ import { requiredEnv } from "./provider-http.server";
 import { createClient } from "@supabase/supabase-js";
 import { fetchOpenRouterImageModels } from "./creatives.server";
 import { runMetaTool, centralMetaAccountId } from "./zernio-meta.server";
-import { getZernioClient, ensureZernioSystemProfile as ensureZernioSystemProfileServer, createZernioWebhook as createZernioWebhookServer } from "./zernio.server";
+import { getZernioClient, ensureZernioSystemProfile as ensureZernioSystemProfileServer, createZernioWebhook as createZernioWebhookServer, startZernioSystemFacebookConnection as startZernioSystemFacebookConnectionServer, completeZernioSystemFacebookConnection as completeZernioSystemFacebookConnectionServer, connectZernioSystemMetaAds as connectZernioSystemMetaAdsServer, listZernioSystemAdAccounts as listZernioSystemAdAccountsServer } from "./zernio.server";
 
 const tokenSchema = z.object({ accessToken: z.string().min(20) });
 export async function requireAdmin(accessToken: string) {
@@ -342,6 +342,51 @@ export const createZernioSystemProfile = createServerFn({ method: "POST" })
     return result;
   });
 
+export const startZernioSystemFacebookConnection = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const base = (process.env["KALIZA_APP_URL"] ?? process.env["URL"] ?? "").replace(/\/+$/, "");
+    if (!base.startsWith("https://")) throw new Error("Set KALIZA_APP_URL to Kaliza's public HTTPS origin.");
+    const result = await startZernioSystemFacebookConnectionServer(base + "/admin/settings?zernio=facebook-connected");
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id, action: "zernio_system_facebook_connection_started",
+      entity_type: "platform_config", details: { connection_id: result.id },
+    });
+    return result;
+  });
+
+export const completeZernioSystemFacebookConnection = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const result = await completeZernioSystemFacebookConnectionServer();
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id, action: "zernio_system_facebook_connection_completed",
+      entity_type: "platform_config", details: { status: result.connection.status, pages: result.pages.length },
+    });
+    return result;
+  });
+
+export const connectZernioSystemMetaAds = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    const { admin, user } = await requireAdmin(data.accessToken);
+    const result = await connectZernioSystemMetaAdsServer();
+    await admin.from("admin_audit_log").insert({
+      actor_user_id: user.id, action: "zernio_system_metaads_connected",
+      entity_type: "platform_config", details: { ad_accounts: result.adAccounts.length },
+    });
+    return result;
+  });
+
+export const listZernioSystemAccounts = createServerFn({ method: "POST" })
+  .inputValidator((v) => tokenSchema.parse(v))
+  .handler(async ({ data }) => {
+    await requireAdmin(data.accessToken);
+    return listZernioSystemAdAccountsServer();
+  });
+
 export const ensureZernioWebhook = createServerFn({ method: "POST" })
   .inputValidator((v) => tokenSchema.parse(v))
   .handler(async ({ data }) => {
@@ -428,6 +473,18 @@ export const testZernioMetaConfiguration = createServerFn({ method: "POST" })
           const selected = accounts.find((account) => account.id === config.zernio_system_facebook_page_id);
           if (!selected) throw new Error("The configured Facebook Page is not connected to Kaliza's Zernio system profile.");
           return { selectedPage: selected.name ?? selected.username ?? selected.id, visiblePages: accounts.length };
+        },
+      },
+      {
+        name: "Meta Ads account access",
+        run: async () => {
+          const result = await api.ads.listAdAccounts({
+            query: { profileId: config.zernio_system_profile_id!, platform: "facebook" },
+          });
+          const accounts = result.data ?? [];
+          const selected = accounts.find((account) => account.id === config.zernio_system_meta_ad_account_id);
+          if (!selected) throw new Error("The configured Meta ad account is not connected to the Kaliza system profile.");
+          return { selectedAdAccount: selected.name ?? selected.id, visibleAdAccounts: accounts.length };
         },
       },
     ];
