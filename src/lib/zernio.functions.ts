@@ -23,6 +23,10 @@ import {
   listZernioInbox,
   sendZernioInboxReply,
   listZernioPostMetrics,
+  listZernioAccountMetrics,
+  listZernioInboxMetrics,
+  privateReplyToZernioComment,
+  sendZernioSms,
 } from "./zernio.server";
 
 const auth = z.object({ accessToken: z.string().min(20), businessId: z.string().uuid() });
@@ -142,6 +146,38 @@ export const getBusinessPostMetrics = createServerFn({ method: "POST" })
     return listZernioPostMetrics(data.businessId, data.postId);
   });
 
+export const getBusinessAccountMetrics = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    fromDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    toDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    platform: z.enum(["facebook","instagram","tiktok","youtube","linkedin","twitter","threads","pinterest","bluesky","googlebusiness","snapchat","whatsapp","discord","slack"]).optional(),
+  }).refine((value) => value.fromDate <= value.toDate, {
+    message: "The start date must be on or before the end date.",
+    path: ["fromDate"],
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioAccountMetrics({
+      businessId: data.businessId, fromDate: data.fromDate, toDate: data.toDate, platform: data.platform,
+    });
+  });
+
+export const getBusinessInboxMetrics = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    fromDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    toDate: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/),
+    platform: z.enum(["facebook","instagram","twitter","bluesky","reddit","telegram","whatsapp","sms","slack","tiktok"]).optional(),
+  }).refine((value) => value.fromDate <= value.toDate, {
+    message: "The start date must be on or before the end date.",
+    path: ["fromDate"],
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioInboxMetrics({
+      businessId: data.businessId, fromDate: data.fromDate, toDate: data.toDate, platform: data.platform,
+    });
+  });
+
 
 export const listBusinessPostComments = createServerFn({ method: "POST" })
   .inputValidator((value) => auth.extend({
@@ -160,6 +196,19 @@ export const replyToBusinessPostComment = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return replyToZernioComment({
+      businessId: data.businessId, accountId: data.accountId,
+      commentId: data.commentId, text: data.text, approved: data.ownerApproved,
+    });
+  });
+
+export const privateReplyToBusinessPostComment = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8), commentId: z.string().min(1).max(1000),
+    text: z.string().trim().min(1).max(1000), ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return privateReplyToZernioComment({
       businessId: data.businessId, accountId: data.accountId,
       commentId: data.commentId, text: data.text, approved: data.ownerApproved,
     });
@@ -303,4 +352,17 @@ export const sendBusinessMms = createServerFn({ method: "POST" })
       businessId: data.businessId, accountId: data.accountId, to: data.to,
       message: data.message, attachmentUrl: data.attachmentUrl, approved: data.ownerApproved,
     });
+  });
+
+
+export const sendBusinessSms = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    to: z.string().regex(/^\\+[1-9]\\d{7,14}$/),
+    message: z.string().trim().min(1).max(1500),
+    ownerApproved: z.literal(true),
+    recipientConsented: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return sendZernioSms({ businessId: data.businessId, to: data.to, message: data.message });
   });
