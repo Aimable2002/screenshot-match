@@ -454,6 +454,10 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         if (Number(previous.amount_minor) !== amountMinor || previous.currency !== currency) {
           throw new Error("A previous checkout for this item is still awaiting confirmation at its earlier price. Resolve or allow it to expire before starting a checkout at the updated price.");
         }
+        if (previous.payment_method !== data.paymentMethod) throw new Error("A different payment method is already awaiting confirmation for this purchase.");
+        if (previous.status === "processing" && previous.payment_method === "mobile_money" && previous.provider_charge_id)
+          return { ok: true as const, paymentIntentId: previous.id, checkoutUrl: previous.checkout_url, paymentInstruction: previous.payment_instruction, localAmountMinor: previous.local_amount_minor, localCurrency: previous.local_currency, localPrecision: mobileMoneyCurrencies[data.customer.country]?.precision ?? 2, fxRate: previous.fx_rate, fxSource: previous.fx_source, fxQuotedAt: previous.fx_quoted_at, providerVersion: previous.provider_version };
+        if (previous.status === "processing" && previous.payment_method === "mobile_money") throw new Error("This mobile-money request is awaiting reconciliation. Do not create another charge.");
         if (previous.status === "processing" && previous.checkout_url)
           return {
             ok: true as const,
