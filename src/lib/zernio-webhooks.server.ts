@@ -93,3 +93,112 @@ export async function handleZernioWebhook(request: Request) {
   }
   return new Response(null, { status: 204 });
 }
+
+function findStringField(value: unknown, field: string, depth = 0): string | null {
+  if (depth > 8 || !value) return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findStringField(item, field, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record[field] === "string") return record[field] as string;
+  for (const child of Object.values(record)) {
+    const found = findStringField(child, field, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/** Durable webhook worker. The HTTP handler only verifies and stores events. */
+export async function processZernioWebhookEvents(limit = 20) {
+  const { getZernioClient } = await import("./zernio.server");
+  const admin = getAdminClient();
+  const { data: events, error } = await admin.from("zernio_webhook_events")
+    .select("id,provider_event_id,event_type,business_id,payload")
+    .eq("processing_status", "received")
+    .order("received_at", { ascending: true })
+    .limit(Math.max(1, Math.min(100, limit)));
+  if (error) throw new Error("Zernio webhook queue could not be loaded.");
+  let processed = 0;
+  let failed = 0;
+  for (const event of events ?? []) {
+    const { data: claimed } = await admin.from("zernio_webhook_events")
+      .update({ processing_status: "processing" })
+      .eq("id", event.id).eq("processing_status", "received")
+      .select("id").maybeSingle();
+    if (!claimed) continue;
+    try {
+      if (event.business_id) {
+        const { data: profile, error: profileError } = await admin.from("zernio_profiles")
+          .select("provider_profile_id").eq("business_id", event.business_id).maybeSingle();
+        if (profileError) throw profileError;
+        if (profile) {
+          const api = getZernioClient();
+          const accounts = await api.v2.accounts.listAccounts({
+            query: { profileId: profile.provider_profile_id, limit: 100 },
+          });
+          for (const account of accounts.data ?? []) {
+            const row = account as unknown as Record<string, unknown>;
+            const accountId = typeof row["id"] === "string" ? row["id"] : null;
+            if (!accountId) continue;
+            const { error: accountError } = await admin.from("zernio_accounts").upsert({
+              business_id: event.business_id,
+              provider_profile_id: profile.provider_profile_id,
+              provider_account_id: accountId,
+              platform: String(row["platform"] ?? "unknown"),
+              username: typeof row["username"] === "string" ? row["username"] : null,
+              display_name: typeof row["name"] === "string" ? row["name"] : null,
+              status: "connected",
+              metadata: row,
+              updated_at: new Date().toISOString(),
+            }, { onConflict: "provider_account_id" });
+            if (accountError) throw accountError;
+          }
+
+          if (["message.received", "message.sent", "message.delivered", "message.read", "conversation.started"].includes(event.event_type)) {
+            const conversations = await api.v2.conversations.listConversations({
+              query: { profileId: profile.provider_profile_id, status: "active", limit: 100 },
+            });
+            for (const item of conversations.data ?? []) {
+              const row = item as unknown as Record<string, unknown>;
+              const conversationId = typeof row["id"] === "string" ? row["id"] : null;
+              if (!conversationId) continue;
+              const { error: conversationError } = await admin.from("zernio_conversations").upsert({
+                business_id: event.business_id,
+                provider_conversation_id: conversationId,
+                provider_account_id: typeof row["accountId"] === "string" ? row["accountId"] : null,
+                platform: String(row["platform"] ?? "unknown"),
+                participant_name: typeof row["participantName"] === "string" ? row["participantName"] : null,
+                last_message: typeof row["lastMessage"] === "string" ? row["lastMessage"] : null,
+                last_message_at: typeof row["lastMessageAt"] === "string" ? row["lastMessageAt"] : null,
+                status: String(row["status"] ?? "active"),
+                metadata: row,
+                updated_at: new Date().toISOString(),
+              }, { onConflict: "provider_conversation_id" });
+              if (conversationError) throw conversationError;
+            }
+          }
+        }
+      }
+      await admin.from("zernio_webhook_events").update({
+        processing_status: "processed",
+        processed_at: new Date().toISOString(),
+        error_message: null,
+      }).eq("id", event.id);
+      processed++;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Zernio webhook processing failed.";
+      await admin.from("zernio_webhook_events").update({
+        processing_status: "failed",
+        error_message: message.slice(0, 1000),
+      }).eq("id", event.id);
+      failed++;
+      console.error("Zernio webhook event processing failed", event.provider_event_id, message);
+    }
+  }
+  return { processed, failed };
+}
