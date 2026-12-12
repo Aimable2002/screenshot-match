@@ -37,7 +37,11 @@ export async function ensureZernioBusinessProfile(input: {
   const idempotencyKey = createHash("sha256").update(externalId).digest("hex");
   const created = await api.v2.profiles.createProfile({
     headers: { "idempotency-key": idempotencyKey },
-    body: { name: input.businessName.slice(0, 120) },
+    body: {
+      name: input.businessName.slice(0, 120),
+      externalId,
+      ...(input.timezone ? { timezone: input.timezone } : {}),
+    },
   });
   if (!created.id) throw new Error("Zernio created no profile identifier.");
   const { data: saved, error: saveError } = await admin
@@ -279,6 +283,43 @@ export async function listZernioPostMetrics(businessId: string, postId: string) 
   });
 }
 
+export async function listZernioAccountMetrics(input: {
+  businessId: string; fromDate: string; toDate: string; platform?: string;
+}) {
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) return { data: [], pagination: null };
+  return getZernioClient().v2.metrics.getAccountMetrics({
+    query: {
+      profileId: profile.provider_profile_id,
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      groupBy: "account",
+      granularity: "day",
+      metrics: "followers,followersGrowth,impressions,reach,likes,comments,shares,saves,clicks,views,engagement,engagementRate,postsCount",
+      limit: 100,
+      ...(input.platform ? { platform: input.platform as never } : {}),
+    },
+  });
+}
+
+export async function listZernioInboxMetrics(input: {
+  businessId: string; fromDate: string; toDate: string; platform?: string;
+}) {
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) return { data: [], pagination: null };
+  return getZernioClient().v2.metrics.getInboxMetrics({
+    query: {
+      profileId: profile.provider_profile_id,
+      fromDate: input.fromDate,
+      toDate: input.toDate,
+      granularity: "day",
+      metrics: "received,sent,messages,read,failed,conversations,replied,responseTimeMedian,responseTimeP90",
+      limit: 100,
+      ...(input.platform ? { platform: input.platform } : {}),
+    },
+  });
+}
+
 export async function createZernioPausedMetaCampaign(input: {
   profileId: string;
   adAccountId: string;
@@ -407,6 +448,24 @@ export async function replyToZernioComment(input: {
     .eq("provider_account_id", input.accountId).maybeSingle();
   if (!account) throw new Error("The selected social account does not belong to this business.");
   return getZernioClient().v2.comments.createCommentReply({
+    path: { commentId: input.commentId },
+    headers: { "idempotency-key": randomUUID() },
+    body: { text: input.text },
+  });
+}
+
+export async function privateReplyToZernioComment(input: {
+  businessId: string; accountId: string; commentId: string; text: string; approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve this private comment-to-DM reply.");
+  const { data: account } = await getAdminClient().from("zernio_accounts")
+    .select("provider_account_id,platform").eq("business_id", input.businessId)
+    .eq("provider_account_id", input.accountId).maybeSingle();
+  if (!account || !["facebook", "instagram"].includes(account.platform))
+    throw new Error("Private comment replies are only available for this business's connected Facebook or Instagram accounts.");
+  if (!input.commentId.startsWith(input.accountId + ":"))
+    throw new Error("The selected comment does not belong to the chosen social account.");
+  return getZernioClient().v2.comments.createCommentPrivateReply({
     path: { commentId: input.commentId },
     headers: { "idempotency-key": randomUUID() },
     body: { text: input.text },
@@ -769,13 +828,21 @@ export async function sendZernioWhatsAppTemplateMessage(input: {
     .select("provider_account_id,platform").eq("business_id", input.businessId)
     .eq("provider_account_id", input.accountId).maybeSingle();
   if (!account || account.platform !== "whatsapp") throw new Error("The selected WhatsApp sender does not belong to this business.");
-  return getZernioClient().messages.createInboxConversation({
+  return getZernioClient().v2.conversations.sendMessage({
+    headers: { "idempotency-key": randomUUID() },
     body: {
       accountId: input.accountId,
-      participantId: input.to,
-      templateName: input.templateName,
-      templateLanguage: input.templateLanguage,
-      ...(input.templateParams?.length ? { templateParams: input.templateParams } : {}),
+      to: input.to,
+      template: {
+        name: input.templateName,
+        language: input.templateLanguage,
+        ...(input.templateParams?.length ? {
+          components: [{
+            type: "body",
+            parameters: input.templateParams.map((text) => ({ type: "text", text })),
+          }],
+        } : {}),
+      },
     },
   });
 }
