@@ -62,10 +62,22 @@ export async function providerJson<T extends object = ProviderJson>(
     })();
     const detail = typeof providerMessage === "string" && providerMessage.trim()
       ? providerMessage.trim()
-      : `Provider request failed (${response.status})`;
-    const code = typeof providerCode === "string" && providerCode.trim() ? ` [${providerCode.trim()}]` : "";
+      : "Provider request failed";
+    const code = typeof providerCode === "string" && providerCode.trim() ? providerCode.trim() : null;
     const outcomeUnknown = response.status >= 500 && (options.outcomeUnknownOnHttpError ?? false);
-    throw new ProviderRequestError(`${detail}${code} — ${endpoint}`.slice(0, 500), response.status, outcomeUnknown);
+    // Keep integration diagnostics in server logs only. Provider messages, codes and
+    // endpoint paths must never become exception messages serialized to the browser.
+    console.error("[provider-request-failed]", {
+      endpoint,
+      status: response.status,
+      code,
+      message: detail.slice(0, 500),
+    });
+    throw new ProviderRequestError(
+      "We couldn’t complete that request right now. Please try again.",
+      response.status,
+      outcomeUnknown,
+    );
   }
   return payload as T;
 }
