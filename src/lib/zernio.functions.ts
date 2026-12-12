@@ -92,7 +92,21 @@ export const publishSocialPost = createServerFn({ method: "POST" })
     })).min(1).max(20),
     scheduledFor: z.string().datetime({ offset: true }).optional(),
     timezone: z.string().max(80).optional(),
-    mediaItems: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
+    mediaItems: z.array(z.object({
+      type: z.enum(["image","video","gif","document"]).optional(),
+      url: z.string().url().optional(),
+      fileId: z.string().min(1).optional(),
+      accountId: z.string().min(8).optional(),
+      filename: z.string().max(255).optional(),
+      size: z.number().int().positive().optional(),
+      mimeType: z.string().max(100).optional(),
+      width: z.number().int().positive().optional(),
+      height: z.number().int().positive().optional(),
+      title: z.string().max(255).optional(),
+      altText: z.string().max(500).optional(),
+      duration: z.number().positive().optional(),
+      thumbnail: z.string().url().optional(),
+    }).refine((item) => Boolean(item.url || item.fileId), "Each media item needs a public URL or a connected drive file ID.")).max(10).optional(),
     ownerApproved: z.literal(true),
   }).parse(value))
   .handler(async ({ data }) => {
