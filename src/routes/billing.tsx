@@ -406,7 +406,7 @@ function BillingPage() {
               <Label htmlFor="mobile-network">Mobile-money network</Label>
               <select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}>
                 <option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>
-                {(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.id}>{network.name}</option>)}
+                {(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}
               </select>
               {mobileNetworks.isError && <p className="text-xs text-destructive">Networks could not be loaded for this country. Check the country code and retry.</p>}
               {!mobileNetworks.isLoading && !mobileNetworks.isError && mobileNetworks.data?.networks.length === 0 && <p className="text-xs text-muted-foreground">Flutterwave returned no mobile-money networks for this country.</p>}
