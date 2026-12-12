@@ -10,6 +10,7 @@ import { EmptyState, PageHeader, StatusBadge } from "@/components/app/kit";
 import { supabase } from "@/lib/supabase";
 import { productionFeatures } from "@/lib/package-terms";
 import { formatMoney } from "@/lib/finance";
+import { getPublicSubscriptionPlans } from "@/lib/public-pricing.functions";
 import {
   createPaymentIntent,
   getMobileMoneyNetworks,
@@ -98,15 +99,16 @@ function BillingPage() {
           .eq("id", true)
           .single(),
       ]);
-      for (const result of [plans, packages, account, subscription, usage, config])
-        if (result.error) throw new Error("Billing information could not be loaded.");
+      // The purchase catalogue is the critical path. Account history and usage are
+      // supplementary: their RLS or schema failures must never hide purchasable plans.
+      const planRows = plans.error ? await getPublicSubscriptionPlans() : (plans.data ?? []);
       return {
-        plans: plans.data ?? [],
-        packages: packages.data ?? [],
-        account: account.data,
-        subscription: subscription.data,
-        usage: usage.data ?? [],
-        config: config.data,
+        plans: planRows,
+        packages: packages.error ? [] : (packages.data ?? []),
+        account: account.error ? null : account.data,
+        subscription: subscription.error ? null : subscription.data,
+        usage: usage.error ? [] : (usage.data ?? []),
+        config: config.error ? null : config.data,
       };
     },
   });
