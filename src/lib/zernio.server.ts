@@ -594,6 +594,7 @@ export async function createZernioPostBoost(input: {
   return getZernioClient().v2.ads.createAdAccountBoost({
     path: { adAccountId: input.adAccountId },
     headers: { "idempotency-key": randomUUID() },
+    query: { stage: "true" },
     body: {
       postId: input.postId,
       name: input.name,
@@ -607,5 +608,11 @@ export async function createZernioPostBoost(input: {
       endDate: input.endDate,
       targeting: { countries: input.countries, placements: { publisherPlatforms: ["facebook", "instagram"] } },
     },
+  });
+}
+
+export async function confirmZernioAdChange(changeId: string) {
+  return getZernioClient().v2.ads.confirmAdChange({
+    path: { changeId },
   });
 }
