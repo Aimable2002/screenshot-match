@@ -1,3 +1,4 @@
+import { createHash, randomUUID } from "node:crypto";
 import Zernio from "@zernio/node";
 import { getAdminClient } from "./supabase-admin.server";
 
@@ -33,13 +34,10 @@ export async function ensureZernioBusinessProfile(input: {
 
   const externalId = `kaliza-business:${input.businessId}`;
   const api = getZernioClient();
+  const idempotencyKey = createHash("sha256").update(externalId).digest("hex");
   const created = await api.v2.profiles.createProfile({
-    body: {
-      name: input.businessName.slice(0, 120),
-      externalId,
-      ...(input.timezone ? { timezone: input.timezone } : {}),
-      contentRetention: "none",
-    },
+    headers: { "idempotency-key": idempotencyKey },
+    body: { name: input.businessName.slice(0, 120) },
   });
   if (!created.id) throw new Error("Zernio created no profile identifier.");
   const { data: saved, error: saveError } = await admin
@@ -564,18 +562,17 @@ export async function ensureZernioSystemProfile() {
   if (config?.zernio_system_profile_id) return { profileId: config.zernio_system_profile_id, created: false };
 
   const api = getZernioClient();
-  const listed = await api.v2.profiles.listProfiles({ query: { limit: 100 } });
-  const existing = (listed.data ?? []).find((profile) => profile.externalId === "kaliza-system");
-  const profile = existing ?? await api.v2.profiles.createProfile({
-    body: { name: "Kaliza Operations", externalId: "kaliza-system", contentRetention: "none" },
+  const created = await api.v2.profiles.createProfile({
+    headers: { "idempotency-key": createHash("sha256").update("kaliza-system-profile").digest("hex") },
+    body: { name: "Kaliza Operations" },
   });
-  if (!profile.id) throw new Error("Zernio did not return a system profile identifier.");
+  if (!created.id) throw new Error("Zernio did not return a system profile identifier.");
   const { error: saveError } = await admin.from("platform_config").update({
-    zernio_system_profile_id: profile.id,
+    zernio_system_profile_id: created.id,
     updated_at: new Date().toISOString(),
   }).eq("id", true);
   if (saveError) throw new Error("Zernio system profile exists but Kaliza could not save its identifier.");
-  return { profileId: profile.id, created: !existing };
+  return { profileId: created.id, created: true };
 }
 
 export async function getZernioCentralMetaAdAccountId() {
