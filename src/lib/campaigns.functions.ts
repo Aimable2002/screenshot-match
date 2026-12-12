@@ -218,8 +218,10 @@ export async function executeMetaTrafficCampaign(
       p_budget_minor: data.budgetMinor,
     },
   );
-  if (reserveError || !reservation || typeof reservation !== "object")
-    throw new Error(reserveError?.message ?? "Campaign budget could not be reserved.");
+  if (reserveError || !reservation || typeof reservation !== "object") {
+    if (reserveError) console.error("Campaign budget reservation failed", reserveError);
+    throw new Error("Campaign budget could not be reserved. Please refresh and try again.");
+  }
   const reservationData = reservation as {
     campaign_id?: string;
     existing?: boolean;
