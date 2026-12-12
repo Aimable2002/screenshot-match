@@ -182,6 +182,8 @@ function BillingPage() {
       purpose: "subscription" | "ai_topup";
       planId?: string;
       packageId?: string;
+      paymentMethod: "card" | "mobile_money";
+      mobileMoneyNetwork?: string;
     }) => {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session) throw new Error("Sign in again.");
@@ -199,6 +201,8 @@ function BillingPage() {
         purpose: input.purpose,
         planId: input.planId ?? null,
         packageId: input.packageId ?? null,
+        paymentMethod: input.paymentMethod,
+        mobileMoneyNetwork: input.mobileMoneyNetwork ?? null,
         customer,
       });
       if (!checkoutRequestRef.current || checkoutRequestRef.current.key !== requestKey)
@@ -209,7 +213,8 @@ function BillingPage() {
           accessToken: session.session.access_token,
           requestId,
           purpose: input.purpose,
-          paymentMethod: "card",
+          paymentMethod: input.paymentMethod,
+          ...(input.mobileMoneyNetwork ? { mobileMoneyNetwork: input.mobileMoneyNetwork } : {}),
           ...(input.planId ? { planId: input.planId } : {}),
           ...(input.packageId ? { packageId: input.packageId } : {}),
           customer,
@@ -221,7 +226,12 @@ function BillingPage() {
     },
     onSuccess: (result) => {
       checkoutRequestRef.current = null;
-      window.location.assign(result.checkoutUrl);
+      if (result.checkoutUrl) window.location.assign(result.checkoutUrl);
+      else {
+        setPendingMobilePaymentId(result.paymentIntentId);
+        setNotice(result.paymentInstruction ?? "Approve the payment request on your mobile phone. Kaliza will allocate your purchase only after Flutterwave confirms it.");
+        setErrorText(null);
+      }
     },
     onError: (error) => {
       const message = error instanceof Error ? error.message : "Checkout could not be started.";
