@@ -94,6 +94,26 @@ export async function handleZernioWebhook(request: Request) {
   return new Response(null, { status: 204 });
 }
 
+
+function findNestedString(value: unknown, field: string, depth = 0): string | null {
+  if (depth > 8 || !value) return null;
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      const found = findNestedString(item, field, depth + 1);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  if (typeof record[field] === "string") return record[field] as string;
+  for (const child of Object.values(record)) {
+    const found = findNestedString(child, field, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
 /** Durable webhook worker. The HTTP handler only verifies and stores events. */
 export async function processZernioWebhookEvents(limit = 20) {
   const { getZernioClient } = await import("./zernio.server");
@@ -113,6 +133,36 @@ export async function processZernioWebhookEvents(limit = 20) {
       .select("id").maybeSingle();
     if (!claimed) continue;
     try {
+      if (event.business_id && ["post.published", "post.failed", "post.partial"].includes(event.event_type)) {
+        const payload = event.payload as Record<string, unknown>;
+        const postId = findNestedString(payload, "postId") ?? findNestedString(payload, "zernioPostId");
+        if (postId) {
+          const nextStatus = event.event_type === "post.published" ? "published"
+            : event.event_type === "post.failed" ? "failed" : "partially_published";
+          const { error: postError } = await admin.from("zernio_posts").update({
+            status: nextStatus,
+            ...(nextStatus === "published" ? { published_at: new Date().toISOString() } : {}),
+            metadata: payload,
+            updated_at: new Date().toISOString(),
+          }).eq("business_id", event.business_id).eq("provider_post_id", postId);
+          if (postError) throw postError;
+        }
+      }
+      if (event.business_id && event.event_type === "campaign.status_changed") {
+        const payload = event.payload as Record<string, unknown>;
+        const campaignId = findNestedString(payload, "campaignId");
+        const providerStatus = findNestedString(payload, "status");
+        if (campaignId && providerStatus) {
+          const nextStatus = providerStatus.toLowerCase() === "active" ? "active"
+            : providerStatus.toLowerCase() === "paused" ? "paused" : null;
+          if (nextStatus) {
+            const { error: campaignError } = await admin.from("campaigns").update({
+              status: nextStatus, updated_at: new Date().toISOString(),
+            }).eq("business_id", event.business_id).eq("provider_campaign_id", campaignId);
+            if (campaignError) throw campaignError;
+          }
+        }
+      }
       if (event.business_id) {
         const { data: profile, error: profileError } = await admin.from("zernio_profiles")
           .select("provider_profile_id").eq("business_id", event.business_id).maybeSingle();
