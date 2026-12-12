@@ -1496,7 +1496,7 @@ function AdminPage() {
             <label className="flex items-center justify-between gap-4 rounded-xl border border-border/70 px-4 py-3 text-sm">
               <span>
                 <span className="block font-medium">Enable aggregate intelligence publishing</span>
-                <span className="text-xs text-muted-foreground">Requires the Superclerk API key and a successful provider health check. Businesses remain excluded until they individually opt in.</span>
+                <span className="text-xs text-muted-foreground">Requires an authenticated Zernio data connection and the configured data-sharing policy. Businesses remain excluded until they individually opt in.</span>
               </span>
               <input type="checkbox" checked={intelligenceEnabled} onChange={(e) => setIntelligenceEnabled(e.target.checked)} className="h-4 w-4 accent-primary" />
             </label>
