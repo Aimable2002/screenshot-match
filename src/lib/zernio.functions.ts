@@ -185,7 +185,7 @@ export const sendBusinessConversionEvents = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return sendZernioConversionEvents({
-      accountId: data.accountId, destinationId: data.destinationId,
+      businessId: data.businessId, accountId: data.accountId, destinationId: data.destinationId,
       events: data.events, consent: data.consent, approved: data.ownerApproved,
     });
   });
@@ -201,7 +201,7 @@ export const startBusinessPhoneCall = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return startZernioPhoneCall({
-      to: data.to, fromNumber: data.fromNumber, forwardTo: data.forwardTo,
+      businessId: data.businessId, to: data.to, fromNumber: data.fromNumber, forwardTo: data.forwardTo,
       greeting: data.greeting, approved: data.ownerApproved, recipientConsented: data.recipientConsented,
     });
   });
