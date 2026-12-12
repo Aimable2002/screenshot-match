@@ -1,3 +1,4 @@
+import { userFacingErrorMessage } from "@/lib/user-facing-errors";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -192,7 +193,7 @@ export function Pricing() {
         </div>
 
         {plans.isLoading && <p className="response-meta" role="status">Loading available packages…</p>}
-        {plans.error && <p className="form-error" role="alert">{plans.error.message}</p>}
+        {plans.error && <p className="form-error" role="alert">{userFacingErrorMessage(plans.error, "Plans are temporarily unavailable. Please try again.")}</p>}
         {!plans.isLoading && !plans.error && !plans.data?.length && (
           <p className="response-meta">No subscription packages are currently available. Please check back soon.</p>
         )}
