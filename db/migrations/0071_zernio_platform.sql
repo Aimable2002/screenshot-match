@@ -152,3 +152,22 @@ grant all on public.zernio_posts to service_role;
 alter table public.platform_config
   add column if not exists zernio_system_facebook_connection_id text,
   add column if not exists zernio_system_metaads_connection_id text;
+
+create table if not exists public.zernio_tracking_sites (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  provider_site_id text not null unique,
+  destination_ids jsonb not null default '[]'::jsonb,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists zernio_tracking_sites_business_idx on public.zernio_tracking_sites(business_id);
+alter table public.zernio_tracking_sites enable row level security;
+create policy "business owners read zernio tracking sites" on public.zernio_tracking_sites
+  for select to authenticated using (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = auth.uid())
+    or public.has_role(auth.uid(), 'admin')
+  );
+grant select on public.zernio_tracking_sites to authenticated;
+grant all on public.zernio_tracking_sites to service_role;
