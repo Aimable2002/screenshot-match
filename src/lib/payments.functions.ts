@@ -296,6 +296,20 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       planId = plan.id;
     }
 
+    let localAmountMinor: number | null = null;
+    let localCurrency: string | null = null;
+    let fxRate: number | null = null;
+    let fxSource: string | null = null;
+    let fxQuotedAt: string | null = null;
+    if (data.paymentMethod === "mobile_money") {
+      if (!data.mobileMoneyNetwork) throw new Error("Choose a mobile-money network.");
+      const local = mobileMoneyCurrencies[data.customer.country];
+      if (!local) throw new Error("Flutterwave mobile money is not supported for this country.");
+      const quote = await getUsdRate(local.currency);
+      localCurrency = local.currency; fxRate = quote.rate; fxSource = quote.source; fxQuotedAt = new Date().toISOString();
+      localAmountMinor = Math.round(amountDecimal(amountMinor, currencyPrecision) * quote.rate * Math.pow(10, local.precision));
+      if (localAmountMinor <= 0) throw new Error("The converted payment amount is invalid.");
+    }
     const reference = `KZ-${data.requestId.replace(/-/g, "")}`;
     const { data: existing } = await admin
       .from("payment_intents")
@@ -451,7 +465,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         user_id: user.id,
         request_id: data.requestId,
         purpose: data.purpose,
-        payment_method: "card",
+        payment_method: data.paymentMethod,
         amount_minor: amountMinor,
         currency_precision: currencyPrecision,
         currency,
@@ -462,6 +476,11 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         subscription_plan_id: planId,
         provider_version: providerVersion,
         reference,
+        local_amount_minor: localAmountMinor,
+        local_currency: localCurrency,
+        fx_rate: fxRate,
+        fx_source: fxSource,
+        fx_quoted_at: fxQuotedAt,
         status: "pending",
       })
       .select("id")
