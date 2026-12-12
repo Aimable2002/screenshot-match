@@ -293,13 +293,22 @@ export async function listZernioWhatsAppSandboxSessions() {
   return getZernioClient().v2.whatsapp.listWhatsAppSandboxSessions();
 }
 
-export async function createZernioWebhook(input: { url: string; profileIds?: string[] }) {
+export async function createZernioWebhook(input: { url: string }) {
+  const admin = getAdminClient();
+  const { data: existing } = await admin.from("zernio_webhook_credentials")
+    .select("webhook_id,webhook_url")
+    .order("updated_at", { ascending: false }).limit(1).maybeSingle();
+  if (existing) {
+    if (existing.webhook_url !== input.url)
+      throw new Error("A Zernio webhook is already registered with a different URL. Update the existing webhook URL in Zernio before changing Kaliza's public URL.");
+    return { webhookId: existing.webhook_id, credentialsStored: true, reused: true };
+  }
   const api = getZernioClient();
   const created = await api.v2.webhooks.createWebhook({
+    headers: { "idempotency-key": randomUUID() },
     body: {
       name: "Kaliza production events",
       url: input.url,
-      profileIds: input.profileIds,
       events: [
         "post.scheduled", "post.published", "post.failed", "post.partial",
         "account.connected", "account.disconnected", "message.received",
@@ -323,13 +332,14 @@ export async function createZernioWebhook(input: { url: string; profileIds?: str
   const cipher = createCipheriv("aes-256-gcm", key, iv);
   const encrypted = Buffer.concat([cipher.update(credentials.secret, "utf8"), cipher.final()]);
   const authTag = cipher.getAuthTag();
-  const { error } = await getAdminClient().from("zernio_webhook_credentials").upsert({
+  const { error } = await admin.from("zernio_webhook_credentials").insert({
     webhook_id: created.id,
+    webhook_url: input.url,
     encrypted_secret: Buffer.concat([iv, authTag, encrypted]).toString("base64"),
     updated_at: new Date().toISOString(),
-  }, { onConflict: "webhook_id" });
+  });
   if (error) throw new Error("Zernio webhook was created but Kaliza could not securely store its signing secret.");
-  return { webhook: created, credentialsStored: true };
+  return { webhookId: created.id, credentialsStored: true, reused: false };
 }
 
 export async function sendZernioSystemSms(input: { to: string; message: string }) {
