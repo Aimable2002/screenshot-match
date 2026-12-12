@@ -152,8 +152,7 @@ export async function executeMetaTrafficCampaign(
   user: { id: string },
   data: TrafficCampaignInput,
 ) {
-  if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-    throw new Error("Meta campaign execution is disabled.");
+  
   const [{ data: business }, { data: config }] = await Promise.all([
     admin
       .from("businesses")
@@ -572,8 +571,7 @@ const createPostBoostSchema = authSchema.extend({
 export const stageZernioPostBoost = createServerFn({ method: "POST" })
   .inputValidator(createPostBoostSchema)
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta campaign execution is disabled.");
+    
     const user = await resolveUser(data.accessToken);
     const admin = getAdminClient();
     const [{ data: business }, { data: config }, { data: post }] = await Promise.all([
@@ -691,7 +689,7 @@ export const stageZernioPostBoost = createServerFn({ method: "POST" })
 export const confirmZernioPostBoost = createServerFn({ method: "POST" })
   .inputValidator(authSchema.extend({ campaignId: z.string().uuid(), ownerApproved: z.literal(true) }))
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") throw new Error("Meta campaign execution is disabled.");
+    
     const user = await resolveUser(data.accessToken);
     const admin = getAdminClient();
     const { data: campaign } = await admin.from("campaigns")
@@ -700,6 +698,8 @@ export const confirmZernioPostBoost = createServerFn({ method: "POST" })
     if (!campaign) throw new Error("Campaign not found.");
     const { data: business } = await admin.from("businesses").select("owner_id,marketing_status").eq("id", data.businessId).maybeSingle();
     if (business?.owner_id !== user.id) throw new Error("Business access denied.");
+    const { data: platformConfig, error: platformConfigError } = await admin.from("platform_config").select("meta_execution_enabled").eq("id", true).single();
+    if (platformConfigError || !platformConfig?.meta_execution_enabled) throw new Error("Meta execution is disabled by an administrator.");
     if (["withdrawal_pending","provider_pause_pending","low_balance"].includes(String(business.marketing_status)))
       throw new Error("This business is currently blocked from launching ads. Resolve the pending pause, withdrawal or low-balance condition first.");
     if (campaign.status !== "pending_approval") throw new Error("This boost is not waiting for owner confirmation.");
@@ -755,8 +755,7 @@ export const confirmZernioPostBoost = createServerFn({ method: "POST" })
 export const createMetaCampaign = createServerFn({ method: "POST" })
   .inputValidator(createSchema)
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta campaign execution is disabled.");
+    
     const user = await resolveUser(data.accessToken);
     return executeMetaTrafficCampaign(getAdminClient(), user, data);
   });
@@ -766,8 +765,7 @@ export const pauseMetaCampaign = createServerFn({ method: "POST" })
     authSchema.extend({ campaignId: z.string().uuid(), requestId: z.string().uuid() }),
   )
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta campaign execution is disabled.");
+    
     const user = await resolveUser(data.accessToken);
     const admin = getAdminClient();
     const { data: campaign } = await admin
@@ -1005,14 +1003,12 @@ export async function syncMetaCampaignInsightsForBusiness(
 export const syncMetaCampaignInsights = createServerFn({ method: "POST" })
   .inputValidator(authSchema)
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta connection is disabled.");
+    
     const user = await resolveUser(data.accessToken);
     return syncMetaCampaignInsightsForBusiness(getAdminClient(), user, data.businessId);
   });
 export async function syncAllMetaCampaignInsights(admin: ReturnType<typeof getAdminClient>) {
-  if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-    return { synced: 0, completed: 0, skipped: true };
+  
   const [{ data: campaigns, error: campaignError }, { data: config, error: configError }] =
     await Promise.all([
       admin
@@ -1305,7 +1301,7 @@ export const saveCampaignOptimizationPolicy = createServerFn({ method: "POST" })
   });
 
 export async function applyCampaignOptimizationPolicies(admin: ReturnType<typeof getAdminClient>) {
-  if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true") return { paused: 0, skipped: true };
+  
   const [{ data: config }, { data: policies, error: policyError }] = await Promise.all([
     admin
       .from("platform_config")
@@ -1483,8 +1479,7 @@ export const resumeTrafficCampaign = createServerFn({ method: "POST" })
     authSchema.extend({ campaignId: z.string().uuid(), requestId: z.string().uuid() }),
   )
   .handler(async ({ data }) => {
-    if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-      throw new Error("Meta campaign execution is disabled by deployment configuration.");
+    
     const user = await resolveUser(data.accessToken);
     const admin = getAdminClient();
     const [{ data: business }, { data: config }, { data: campaign }] = await Promise.all([
@@ -1867,8 +1862,7 @@ export const adminReconcileMetaCampaign = createServerFn({ method: "POST" })
  * resume; owner/admin pauses and unrelated provider pauses are never overridden.
  */
 export async function enforceLowAdvertisingBalances(admin: ReturnType<typeof getAdminClient>) {
-  if (process.env["KALIZA_META_EXECUTION_ENABLED"] !== "true")
-    return { paused: 0, resumed: 0, needsAttention: 0, skipped: true as const };
+  
 
   const { data: config, error: configError } = await admin
     .from("platform_config")
