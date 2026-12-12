@@ -3,7 +3,7 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BarChart3, Bell, ChevronsUpDown, ExternalLink, Globe, LogOut, Menu, MessageSquare,
-  PanelLeftClose, Plus, Receipt, Settings, ShieldCheck, Store, Wallet, X,
+  PanelLeftClose, Plus, Receipt, Settings, ShieldCheck, Store, Wallet, X, CreditCard,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Brand } from "@/features/agent/brand";
@@ -59,7 +59,8 @@ export function AppShell({
     { to: "/", label: "Intelligence workspace", icon: MessageSquare },
     { to: "/wallet", label: "Advertising funds", icon: Wallet },
     { to: "/campaign-monitoring", label: "Campaign learning", icon: BarChart3 },
-    { to: "/billing", label: "Plan & AI billing", icon: Receipt },
+    { to: "/pricing", label: "Pricing & plans", icon: CreditCard },
+    { to: "/billing", label: "AI credits & billing", icon: Receipt },
     { to: "/notifications", label: "Notifications", icon: Bell },
     { to: "/settings", label: "Settings", icon: Settings },
   ] as const;
