@@ -12,6 +12,7 @@ import { productionFeatures } from "@/lib/package-terms";
 import { formatMoney } from "@/lib/finance";
 import {
   createPaymentIntent,
+  getMobileMoneyNetworks,
   verifyMyPayment,
   cancelMySubscription,
 } from "@/lib/payments.functions";
@@ -45,6 +46,9 @@ function BillingPage() {
   const [line1, setLine1] = useState("");
   const [postalCode, setPostalCode] = useState("");
   const [state, setState] = useState("Kigali");
+  const [paymentMethod, setPaymentMethod] = useState<"card" | "mobile_money">("card");
+  const [mobileMoneyNetwork, setMobileMoneyNetwork] = useState("");
+  const [pendingMobilePaymentId, setPendingMobilePaymentId] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorText, setErrorText] = useState<string | null>(null);
   const checkoutRequestRef = useRef<{ key: string; id: string } | null>(null);
@@ -117,6 +121,17 @@ function BillingPage() {
       cancelled = true;
     };
   }, []);
+
+  const mobileNetworks = useQuery({
+    queryKey: ["flutterwave-mobile-networks", country],
+    enabled: paymentMethod === "mobile_money" && /^[A-Z]{2}$/.test(country),
+    queryFn: async () => {
+      const { data: session } = await supabase.auth.getSession();
+      if (!session.session) throw new Error("Sign in again.");
+      return getMobileMoneyNetworks({ data: { accessToken: session.session.access_token, country: country.toUpperCase() } });
+    },
+  });
+  useEffect(() => { setMobileMoneyNetwork(""); }, [country]);
 
   const verify = useMutation({
     mutationFn: async (input: { paymentId: string; transactionId?: string }) => {
