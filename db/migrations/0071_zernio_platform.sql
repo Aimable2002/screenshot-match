@@ -125,3 +125,26 @@ comment on column public.platform_config.zernio_system_facebook_page_id is
 
 alter table public.zernio_webhook_credentials
   add column if not exists webhook_url text;
+
+create table if not exists public.zernio_posts (
+  id uuid primary key default gen_random_uuid(),
+  business_id uuid not null references public.businesses(id) on delete cascade,
+  provider_post_id text not null unique,
+  content text not null,
+  platforms jsonb not null default '[]'::jsonb,
+  status text not null default 'submitted',
+  scheduled_at timestamptz,
+  published_at timestamptz,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
+);
+create index if not exists zernio_posts_business_idx on public.zernio_posts(business_id, created_at desc);
+alter table public.zernio_posts enable row level security;
+create policy "business owners read zernio posts" on public.zernio_posts
+  for select to authenticated using (
+    exists (select 1 from public.businesses b where b.id = business_id and b.owner_id = auth.uid())
+    or public.has_role(auth.uid(), 'admin')
+  );
+grant select on public.zernio_posts to authenticated;
+grant all on public.zernio_posts to service_role;
