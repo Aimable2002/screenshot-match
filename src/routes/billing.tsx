@@ -242,7 +242,7 @@ function BillingPage() {
           customer,
         },
       });
-      if (!result.ok) throw new Error("message" in result ? String(result.message) : "Payment could not start.");
+      if (!result.ok) throw new Error(userFacingErrorMessage("message" in result ? result.message : null, "Payment could not start. Please try again."));
       return result;
     },
     onSuccess: (result, variables) => {
