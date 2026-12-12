@@ -16,6 +16,8 @@ import {
   listZernioCreatorCampaigns,
   createZernioCreatorCampaign,
   inviteZernioCreator,
+  sendZernioWhatsAppTemplateMessage,
+  sendZernioMms,
   listZernioBusinessAccounts,
   publishZernioPost,
   listZernioInbox,
@@ -254,5 +256,39 @@ export const inviteBusinessCreator = createServerFn({ method: "POST" })
     return inviteZernioCreator({
       businessId: data.businessId, campaignId: data.campaignId,
       displayName: data.displayName, email: data.email, approved: data.ownerApproved,
+    });
+  });
+
+export const sendBusinessWhatsAppTemplate = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8),
+    to: z.string().regex(/^\+[1-9]\d{7,14}$/),
+    templateName: z.string().min(1).max(200),
+    templateLanguage: z.string().min(2).max(20),
+    templateParams: z.array(z.string().max(1000)).max(50).optional(),
+    ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return sendZernioWhatsAppTemplateMessage({
+      businessId: data.businessId, accountId: data.accountId, to: data.to,
+      templateName: data.templateName, templateLanguage: data.templateLanguage,
+      templateParams: data.templateParams, approved: data.ownerApproved,
+    });
+  });
+
+export const sendBusinessMms = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8),
+    to: z.string().regex(/^\+[1-9]\d{7,14}$/),
+    message: z.string().max(1500).optional(),
+    attachmentUrl: z.string().url().refine((v) => v.startsWith("https://")),
+    ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return sendZernioMms({
+      businessId: data.businessId, accountId: data.accountId, to: data.to,
+      message: data.message, attachmentUrl: data.attachmentUrl, approved: data.ownerApproved,
     });
   });
