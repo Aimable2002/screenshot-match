@@ -524,83 +524,47 @@ function BillingPage() {
               </div>
               <section id="payment-method" className="space-y-3">
                 <h3 className="font-semibold">1. Choose how you want to pay</h3>
-                <div className="flex flex-wrap gap-3"><Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Bank card</Button><Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button></div>
-                {paymentMethod === "mobile_money" && <div className="max-w-md space-y-2"><Label htmlFor="mobile-network">Mobile-money network</Label><select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}><option value="">{mobileNetworks.isLoading ? "Loading available networks…" : "Choose a network"}</option>{(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}</select>{mobileNetworks.isError && <p className="text-xs text-destructive">Mobile-money networks could not be loaded. Retry before proceeding.</p>}</div>}
+                <div className="flex flex-wrap gap-3">
+                  <Button type="button" variant={paymentMethod === "card" ? "default" : "outline"} onClick={() => setPaymentMethod("card")}>Bank card</Button>
+                  <Button type="button" variant={paymentMethod === "mobile_money" ? "default" : "outline"} onClick={() => setPaymentMethod("mobile_money")}>Mobile money</Button>
+                </div>
               </section>
-          <section id="billing-details" className="space-y-4 border-t border-border/70 pt-7">
-            <div>
-              <h2 className="text-xl font-semibold">Billing details</h2>
-              <p className="mt-1 text-sm text-muted-foreground">
-                Flutterwave uses these details to process your selected payment method. Card numbers and CVV are entered only on Flutterwave's hosted checkout; mobile-money payments are authorized on your phone.
-              </p>
-            </div>
-            <div className="grid gap-4 md:grid-cols-2">
-              <div className="space-y-1">
-                <Label htmlFor="bill-name">Full name</Label>
-                <Input
-                  id="bill-name"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  autoComplete="name"
-                />
-              </div>
-              <div className="grid grid-cols-[0.4fr_0.6fr] gap-3">
-                <div className="space-y-1">
-                  <Label htmlFor="bill-code">Dial code</Label>
-                  <Input
-                    id="bill-code"
-                    value={phoneCountryCode}
-                    onChange={(e) => setPhoneCountryCode(e.target.value.replace(/\D/g, ""))}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label htmlFor="bill-phone">Phone number</Label>
-                  <Input
-                    id="bill-phone"
-                    value={phoneNumber}
-                    onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))}
-                  />
-                </div>
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="bill-city">City</Label>
-                <Input id="bill-city" value={city} onChange={(e) => setCity(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="bill-country">Country code</Label>
-                <Input
-                  id="bill-country"
-                  maxLength={2}
-                  value={country}
-                  onChange={(e) => setCountry(e.target.value.toUpperCase())}
-                />
-              </div>
-              <div className="space-y-1 md:col-span-2">
-                <Label htmlFor="bill-address">Address</Label>
-                <Input id="bill-address" value={line1} onChange={(e) => setLine1(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="bill-state">State / Province</Label>
-                <Input id="bill-state" value={state} onChange={(e) => setState(e.target.value)} />
-              </div>
-              <div className="space-y-1">
-                <Label htmlFor="bill-postal">Postal code</Label>
-                <Input
-                  id="bill-postal"
-                  value={postalCode}
-                  onChange={(e) => setPostalCode(e.target.value)}
-                />
-              </div>
-            </div>
-            {!customerReady && (
-              <p className="text-xs text-muted-foreground">
-                Complete these billing details before confirming payment.
-              </p>
-            )}
-          </section>
-
-
-              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4"><p className="text-sm text-muted-foreground">Your payment will be processed securely by Flutterwave.</p><Button onClick={() => beginCheckout({ purpose: selectedPurchase.purpose, ...(selectedPurchase.planId ? { planId: selectedPurchase.planId } : {}), ...(selectedPurchase.packageId ? { packageId: selectedPurchase.packageId } : {}) })} disabled={checkout.isPending || !paymentMethod || (paymentMethod === "mobile_money" && !mobileMoneyNetwork) || !customerReady}>{checkout.isPending ? "Preparing payment…" : "Proceed"}</Button></div>
+              {paymentMethod === "mobile_money" && (
+                <section id="mobile-money-details" className="space-y-4 border-t border-border/70 pt-6">
+                  <div><h3 className="font-semibold">2. Mobile-money details</h3><p className="mt-1 text-sm text-muted-foreground">Your country is detected automatically. We calculate the local payment amount from the package's USD price.</p></div>
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <div className="space-y-1"><Label htmlFor="mobile-country">Country</Label><select id="mobile-country" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={country} onChange={(e) => { const next=e.target.value; setCountry(next); const dialCodes: Record<string,string>={RW:"250",KE:"254",GH:"233",UG:"256",TZ:"255",ZM:"260",CM:"237",CI:"225",SN:"221",CG:"242",GA:"241",TD:"235",ET:"251",MW:"265",EG:"20"}; setPhoneCountryCode(dialCodes[next] ?? ""); }}>
+                      <option value="RW">Rwanda</option><option value="KE">Kenya</option><option value="GH">Ghana</option><option value="UG">Uganda</option><option value="TZ">Tanzania</option><option value="ZM">Zambia</option><option value="CM">Cameroon</option><option value="CI">Côte d’Ivoire</option><option value="SN">Senegal</option><option value="CG">Republic of the Congo</option><option value="GA">Gabon</option><option value="TD">Chad</option><option value="ET">Ethiopia</option><option value="MW">Malawi</option><option value="EG">Egypt</option>
+                    </select><p className="text-xs text-muted-foreground">{countryDetected ? "Detected automatically; change if needed." : "Select your country if automatic detection is unavailable."}</p></div>
+                    <div className="space-y-1"><Label htmlFor="mobile-network">Mobile-money network</Label><select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}><option value="">{mobileNetworks.isLoading ? "Loading networks…" : "Choose network"}</option>{(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}</select>{mobileNetworks.isError && <p className="text-xs text-destructive">Networks are unavailable for this country.</p>}</div>
+                    <div className="space-y-1"><Label htmlFor="mobile-dial-code">Phone country code</Label><Input id="mobile-dial-code" value={phoneCountryCode} onChange={(e) => setPhoneCountryCode(e.target.value.replace(/\D/g, ""))} /></div>
+                    <div className="space-y-1"><Label htmlFor="mobile-phone">Mobile-money phone number</Label><Input id="mobile-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))} autoComplete="tel-national" /></div>
+                  </div>
+                  <div className="rounded-lg border border-border/70 p-4 space-y-2">
+                    {mobileQuote.isLoading ? <p className="text-sm text-muted-foreground">Calculating local payment amount…</p> : mobileQuote.isError ? <p role="alert" className="text-sm text-destructive">{mobileQuote.error instanceof Error ? mobileQuote.error.message : "Local currency quote unavailable."}</p> : mobileQuote.data ? <>
+                      <div className="flex items-center justify-between gap-3"><span className="text-sm text-muted-foreground">Package price (USD)</span><strong>{new Intl.NumberFormat("en-US",{style:"currency",currency:"USD"}).format(mobileQuote.data.usdAmount)}</strong></div>
+                      <div className="flex items-center justify-between gap-3"><span className="text-sm text-muted-foreground">Amount to pay</span><strong className="text-xl">{new Intl.NumberFormat("en-US",{style:"currency",currency:mobileQuote.data.currency,maximumFractionDigits:mobileQuote.data.precision}).format(mobileQuote.data.localAmountMinor/Math.pow(10,mobileQuote.data.precision))}</strong></div>
+                      <p className="text-xs text-muted-foreground">1 USD = {mobileQuote.data.rate} {mobileQuote.data.currency} · {mobileQuote.data.rateSource} · {mobileQuote.data.rateDate}</p>
+                    </> : <p className="text-sm text-muted-foreground">Select a supported country to calculate your local amount.</p>}
+                  </div>
+                </section>
+              )}
+              {paymentMethod === "card" && (
+                <section id="card-billing-details" className="space-y-4 border-t border-border/70 pt-6">
+                  <div><h3 className="font-semibold">2. Card checkout details</h3><p className="mt-1 text-sm text-muted-foreground">Card details are entered securely on Flutterwave. These billing details initialize hosted card checkout.</p></div>
+                  <div className="grid gap-4 md:grid-cols-2">
+                    <div className="space-y-1"><Label htmlFor="bill-name">Full name</Label><Input id="bill-name" value={fullName} onChange={(e) => setFullName(e.target.value)} autoComplete="name" /></div>
+                    <div className="grid grid-cols-[0.4fr_0.6fr] gap-3"><div className="space-y-1"><Label htmlFor="bill-code">Dial code</Label><Input id="bill-code" value={phoneCountryCode} onChange={(e) => setPhoneCountryCode(e.target.value.replace(/\D/g, ""))} /></div><div className="space-y-1"><Label htmlFor="bill-phone">Phone number</Label><Input id="bill-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))} /></div></div>
+                    <div className="space-y-1"><Label htmlFor="bill-city">City</Label><Input id="bill-city" value={city} onChange={(e) => setCity(e.target.value)} /></div>
+                    <div className="space-y-1"><Label htmlFor="bill-country">Country code</Label><Input id="bill-country" maxLength={2} value={country} onChange={(e) => setCountry(e.target.value.toUpperCase())} /></div>
+                    <div className="space-y-1 md:col-span-2"><Label htmlFor="bill-address">Address</Label><Input id="bill-address" value={line1} onChange={(e) => setLine1(e.target.value)} /></div>
+                    <div className="space-y-1"><Label htmlFor="bill-state">State / Province</Label><Input id="bill-state" value={state} onChange={(e) => setState(e.target.value)} /></div>
+                    <div className="space-y-1"><Label htmlFor="bill-postal">Postal code</Label><Input id="bill-postal" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} /></div>
+                  </div>
+                  {!cardCustomerReady && <p className="text-xs text-muted-foreground">Complete the card billing details before proceeding.</p>}
+                </section>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border/70 pt-4"><p className="text-sm text-muted-foreground">Your payment will be processed securely by Flutterwave.</p><Button onClick={() => beginCheckout({ purpose: selectedPurchase.purpose, ...(selectedPurchase.planId ? { planId: selectedPurchase.planId } : {}), ...(selectedPurchase.packageId ? { packageId: selectedPurchase.packageId } : {}) })} disabled={checkout.isPending || !paymentMethod || (paymentMethod === "mobile_money" ? !mobileMoneyReady : !cardCustomerReady)}>{checkout.isPending ? "Preparing payment…" : "Proceed"}</Button></div>
             </section>
           )}
           <section className="space-y-4 border-t border-border/70 pt-7">
