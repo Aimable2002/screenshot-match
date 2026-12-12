@@ -25,6 +25,8 @@ import {
 import {
   executeMetaTrafficCampaign,
   syncMetaCampaignInsightsForBusiness,
+  stageZernioPostBoost,
+  confirmZernioPostBoost,
 } from "./campaigns.functions";
 import type { TrafficCampaignInput } from "./campaigns.functions";
 import { notifyKalizaUser } from "./notifications.server";
@@ -215,6 +217,18 @@ const externalResearchSchema = z.object({
 });
 const resumeSchema = z.object({ campaignId: z.string().uuid() });
 
+
+const zernioBoostSchema = z.object({
+  action: z.enum(["stage_boost","confirm_boost"]),
+  postId: z.string().min(8).optional(),
+  name: z.string().trim().min(3).max(120).optional(),
+  budgetMinor: z.number().int().positive().optional(),
+  destinationUrl: z.string().url().refine((value) => value.startsWith("https://")).optional(),
+  countryCode: z.string().regex(/^[A-Z]{2}$/).optional(),
+  callToAction: z.enum(["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"]).optional(),
+  campaignId: z.string().uuid().optional(),
+  ownerApproved: z.boolean().optional(),
+}).strict();
 const zernioCommunicationSchema = z.object({
   action: z.enum(["send_whatsapp_template","send_sms","send_mms","start_phone_call","start_whatsapp_call"]),
   accountId: z.string().min(8).optional(),
@@ -613,6 +627,30 @@ const agentTools = [
       }
     }
   },
+
+  {
+    type: "function",
+    function: {
+      name: "manage_zernio_post_boost",
+      description: "Boost a post already published by Kaliza and confirmed published by Zernio on Facebook or Instagram. stage_boost requires postId, name, budgetMinor in the advertising wallet's minor currency units, HTTPS destinationUrl, countryCode and ownerApproved=true. Staging reserves the exact budget but does not spend it; return the staged campaignId and ask the owner to review. confirm_boost requires campaignId and a fresh ownerApproved=true after the owner explicitly confirms activation; only then can Zernio activate the ad. Read the advertising wallet first, never invent the budget or destination, and never combine staging and confirmation into one tool call.",
+      parameters: {
+        type: "object",
+        properties: {
+          action: { type: "string", enum: ["stage_boost","confirm_boost"] },
+          postId: { type: "string" },
+          name: { type: "string" },
+          budgetMinor: { type: "integer", minimum: 1 },
+          destinationUrl: { type: "string", format: "uri" },
+          countryCode: { type: "string", minLength: 2, maxLength: 2 },
+          callToAction: { type: "string", enum: ["LEARN_MORE","SHOP_NOW","SIGN_UP","BOOK_NOW","CONTACT_US","GET_QUOTE","ORDER_NOW","BUY_NOW"] },
+          campaignId: { type: "string", format: "uuid" },
+          ownerApproved: { type: "boolean" }
+        },
+        required: ["action"],
+        additionalProperties: false
+      }
+    }
+  },
 ];
 
 async function getUser(token: string) {
@@ -907,6 +945,29 @@ async function executeAgentTool(input: {
     throw new Error("Unsupported Zernio social action.");
   }
 
+
+
+  if (name === "manage_zernio_post_boost") {
+    const parsed = zernioBoostSchema.parse(args);
+    if (!parsed.ownerApproved) throw new Error("Explicit owner approval is required for this advertising action.");
+    if (parsed.action === "stage_boost") {
+      if (!parsed.postId || !parsed.name || !parsed.budgetMinor || !parsed.destinationUrl || !parsed.countryCode)
+        throw new Error("Post, campaign name, exact budget, HTTPS destination and country are required to stage a boost.");
+      return await stageZernioPostBoost({
+        data: {
+          accessToken, businessId, requestId: taskId,
+          postId: parsed.postId, name: parsed.name, budgetMinor: parsed.budgetMinor,
+          destinationUrl: parsed.destinationUrl, countryCode: parsed.countryCode,
+          ...(parsed.callToAction ? { callToAction: parsed.callToAction } : {}),
+          ownerApproved: true,
+        },
+      }) as unknown as Record<string, unknown>;
+    }
+    if (!parsed.campaignId) throw new Error("The staged boost campaign ID is required for confirmation.");
+    return await confirmZernioPostBoost({
+      data: { accessToken, businessId, campaignId: parsed.campaignId, ownerApproved: true },
+    }) as unknown as Record<string, unknown>;
+  }
 
   if (name === "manage_zernio_communications") {
     const parsed = zernioCommunicationSchema.parse(args);
