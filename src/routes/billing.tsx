@@ -216,7 +216,7 @@ function BillingPage() {
       const { data: session } = await supabase.auth.getSession();
       if (!session.session) throw new Error("Sign in again.");
       const customer = input.paymentMethod === "mobile_money"
-        ? { phoneCountryCode, phoneNumber, country: country.toUpperCase() }
+        ? { fullName, phoneCountryCode, phoneNumber, city, country: country.toUpperCase(), line1, postalCode, state }
         : { fullName, phoneCountryCode, phoneNumber, city, country: country.toUpperCase(), line1, postalCode, state };
       const requestKey = JSON.stringify({
         purpose: input.purpose,
@@ -291,7 +291,9 @@ function BillingPage() {
     postalCode.trim().length >= 2 && state.trim().length >= 2;
   const mobileMoneyReady =
     /^[A-Z]{2}$/.test(country) && phoneCountryCode.length >= 1 &&
-    phoneNumber.length >= 7 && Boolean(mobileMoneyNetwork) && Boolean(mobileQuote.data);
+    phoneNumber.length >= 7 && city.trim().length >= 2 &&
+    line1.trim().length >= 3 && postalCode.trim().length >= 2 &&
+    state.trim().length >= 2 && Boolean(mobileMoneyNetwork) && Boolean(mobileQuote.data);
   const beginCheckout = (input: { purpose: "subscription" | "ai_topup"; planId?: string; packageId?: string }) => {
     setErrorText(null);
     if (!paymentMethod) {
@@ -561,6 +563,10 @@ function BillingPage() {
                     <div className="space-y-1"><Label htmlFor="mobile-network">Mobile-money network</Label><select id="mobile-network" className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm" value={mobileMoneyNetwork} onChange={(e) => setMobileMoneyNetwork(e.target.value)} disabled={mobileNetworks.isLoading || mobileNetworks.isError}><option value="">{mobileNetworks.isLoading ? "Loading networks…" : "Choose network"}</option>{(mobileNetworks.data?.networks ?? []).map((network) => <option key={network.id} value={network.code}>{network.name}</option>)}</select>{mobileNetworks.isError && <p className="text-xs text-destructive">Networks are unavailable for this country.</p>}</div>
                     <div className="space-y-1"><Label htmlFor="mobile-dial-code">Phone country code</Label><Input id="mobile-dial-code" value={phoneCountryCode} onChange={(e) => setPhoneCountryCode(e.target.value.replace(/\D/g, ""))} /></div>
                     <div className="space-y-1"><Label htmlFor="mobile-phone">Mobile-money phone number</Label><Input id="mobile-phone" value={phoneNumber} onChange={(e) => setPhoneNumber(e.target.value.replace(/\D/g, ""))} autoComplete="tel-national" /></div>
+                    <div className="space-y-1"><Label htmlFor="mobile-city">City</Label><Input id="mobile-city" value={city} onChange={(e) => setCity(e.target.value)} /></div>
+                    <div className="space-y-1"><Label htmlFor="mobile-state">State / Province</Label><Input id="mobile-state" value={state} onChange={(e) => setState(e.target.value)} /></div>
+                    <div className="space-y-1 sm:col-span-2"><Label htmlFor="mobile-address">Billing address</Label><Input id="mobile-address" value={line1} onChange={(e) => setLine1(e.target.value)} autoComplete="street-address" /></div>
+                    <div className="space-y-1"><Label htmlFor="mobile-postal">Postal code</Label><Input id="mobile-postal" value={postalCode} onChange={(e) => setPostalCode(e.target.value)} autoComplete="postal-code" /></div>
                   </div>
                   <div className="rounded-lg border border-border/70 p-4 space-y-2">
                     {mobileQuote.isLoading ? <p className="text-sm text-muted-foreground">Calculating local payment amount…</p> : mobileQuote.isError ? <p role="alert" className="text-sm text-destructive">{mobileQuote.error instanceof Error ? mobileQuote.error.message : "Local currency quote unavailable."}</p> : mobileQuote.data ? <>
