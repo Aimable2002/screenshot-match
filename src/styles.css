@@ -1994,3 +1994,8 @@ img { max-width: 100%; }
   .pricing-bottom-cta > a { width: 100%; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) { .pricing-hero-link,.pricing-plan-cta { transition: none; } }
+
+.pricing-comparison-table .pricing-capabilities-row td { min-width: 150px; text-align: left; vertical-align: top; }
+.pricing-comparison-table .pricing-capabilities-row ul { display: grid; gap: .55rem; margin: 0; padding-left: 1rem; }
+.pricing-comparison-table .pricing-capabilities-row li { color: #626b79; font-size: .68rem; line-height: 1.5; }
+@media (max-width: 640px) { .pricing-comparison-table .pricing-capabilities-row td { min-width: 180px; } }
