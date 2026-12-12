@@ -7,6 +7,15 @@ import {
   startZernioAccountConnection,
   completeZernioAccountConnection,
   getZernioConnectionOptions,
+  listZernioPostComments,
+  replyToZernioComment,
+  createZernioTrackingSite,
+  sendZernioConversionEvents,
+  startZernioPhoneCall,
+  startZernioWhatsAppCall,
+  listZernioCreatorCampaigns,
+  createZernioCreatorCampaign,
+  inviteZernioCreator,
   listZernioBusinessAccounts,
   publishZernioPost,
   listZernioInbox,
@@ -82,6 +91,7 @@ export const publishSocialPost = createServerFn({ method: "POST" })
     scheduledFor: z.string().datetime({ offset: true }).optional(),
     timezone: z.string().max(80).optional(),
     mediaItems: z.array(z.record(z.string(), z.unknown())).max(10).optional(),
+    ownerApproved: z.literal(true),
   }).parse(value))
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
@@ -116,4 +126,133 @@ export const getBusinessPostMetrics = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return listZernioPostMetrics(data.businessId, data.postId);
+  });
+
+
+export const listBusinessPostComments = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8), postId: z.string().min(1), limit: z.number().int().min(1).max(100).optional(),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioPostComments(data);
+  });
+
+export const replyToBusinessPostComment = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8), commentId: z.string().min(1).max(1000),
+    text: z.string().trim().min(1).max(4000), ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return replyToZernioComment({
+      businessId: data.businessId, accountId: data.accountId,
+      commentId: data.commentId, text: data.text, approved: data.ownerApproved,
+    });
+  });
+
+export const createBusinessTrackingSite = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    url: z.string().url().refine((v) => v.startsWith("https://")),
+    adAccounts: z.array(z.object({
+      accountId: z.string().min(8), adAccountId: z.string().nullable(), destinationId: z.string().optional(),
+    })).max(10).default([]),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return createZernioTrackingSite(data);
+  });
+
+export const sendBusinessConversionEvents = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8), destinationId: z.string().optional(),
+    ownerApproved: z.literal(true),
+    consent: z.object({
+      adStorage: z.enum(["GRANTED", "DENIED"]),
+      adUserData: z.enum(["GRANTED", "DENIED"]),
+      adPersonalization: z.enum(["GRANTED", "DENIED"]),
+      analyticsStorage: z.enum(["GRANTED", "DENIED"]).optional(),
+    }),
+    events: z.array(z.object({
+      eventName: z.string().min(1).max(100),
+      eventTime: z.number().int().positive(),
+      eventId: z.string().min(1).max(200),
+      user: z.record(z.string(), z.unknown()),
+    })).min(1).max(100),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return sendZernioConversionEvents({
+      accountId: data.accountId, destinationId: data.destinationId,
+      events: data.events, consent: data.consent, approved: data.ownerApproved,
+    });
+  });
+
+export const startBusinessPhoneCall = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    to: z.string().regex(/^\+[1-9]\d{7,14}$/),
+    fromNumber: z.string().regex(/^\+[1-9]\d{7,14}$/).optional(),
+    forwardTo: z.string().max(500).optional(),
+    greeting: z.string().max(1000).optional(),
+    ownerApproved: z.literal(true), recipientConsented: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return startZernioPhoneCall({
+      to: data.to, fromNumber: data.fromNumber, forwardTo: data.forwardTo,
+      greeting: data.greeting, approved: data.ownerApproved, recipientConsented: data.recipientConsented,
+    });
+  });
+
+export const startBusinessWhatsAppCall = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    accountId: z.string().min(8), to: z.string().regex(/^\+[1-9]\d{7,14}$/),
+    forwardTo: z.string().max(500).optional(),
+    ownerApproved: z.literal(true), recipientConsented: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return startZernioWhatsAppCall({
+      businessId: data.businessId, accountId: data.accountId, to: data.to,
+      forwardTo: data.forwardTo, approved: data.ownerApproved, recipientConsented: data.recipientConsented,
+    });
+  });
+
+export const listBusinessCreatorCampaigns = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    status: z.enum(["draft", "active", "paused", "closed"]).optional(),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioCreatorCampaigns(data.businessId, data.status);
+  });
+
+export const createBusinessCreatorCampaign = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    name: z.string().trim().min(3).max(120), brandName: z.string().trim().min(2).max(120),
+    economics: z.record(z.string(), z.unknown()),
+    platforms: z.array(z.enum(["tiktok","instagram","youtube","threads","pinterest","facebook","twitter"])).min(1).max(7),
+    budgetApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true")
+      throw new Error("Creator campaign execution is not enabled for Kaliza yet.");
+    return createZernioCreatorCampaign({
+      businessId: data.businessId, name: data.name, brandName: data.brandName,
+      economics: data.economics, platforms: data.platforms, budgetApproved: data.budgetApproved,
+    });
+  });
+
+export const inviteBusinessCreator = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8), displayName: z.string().trim().min(2).max(120),
+    email: z.string().email().optional(), ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return inviteZernioCreator({
+      businessId: data.businessId, campaignId: data.campaignId,
+      displayName: data.displayName, email: data.email, approved: data.ownerApproved,
+    });
   });
