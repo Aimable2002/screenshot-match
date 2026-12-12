@@ -6,7 +6,10 @@ import { getAdminClient } from "./supabase-admin.server";
 import { requireAdmin } from "./admin.functions";
 import {
   createFlutterwaveOrder,
-  verifyFlutterwaveOrder,\n  createFlutterwaveMobileMoneyCharge,\n  getFlutterwaveMobileNetworks,\n  verifyFlutterwaveCharge,
+  verifyFlutterwaveOrder,
+  createFlutterwaveMobileMoneyCharge,
+  getFlutterwaveMobileNetworks,
+  verifyFlutterwaveCharge,
 } from "./flutterwave.server";
 import { constantTimeEqual, requiredEnv, ProviderRequestError } from "./provider-http.server";
 import { notifyKalizaUser } from "./notifications.server";
@@ -26,7 +29,8 @@ const paymentSchema = z.object({
   requestId: z.string().uuid(),
   businessId: z.string().uuid().optional(),
   purpose: z.enum(["ad_deposit", "ai_topup", "subscription"]),
-  paymentMethod: z.enum(["card", "mobile_money"]),\n  mobileMoneyNetwork: z.string().min(1).max(120).optional(),
+  paymentMethod: z.enum(["card", "mobile_money"]),
+  mobileMoneyNetwork: z.string().min(1).max(120).optional(),
   amountMinor: z.number().int().positive().optional(),
   currency: z
     .string()
@@ -94,7 +98,8 @@ export const getMobileMoneyNetworks = createServerFn({ method: "GET" })
     const networks = await getFlutterwaveMobileNetworks(data.country);
     return { networks: networks.map((item) => ({ id: item.id, name: item.name ?? item.network ?? item.id })) };
   });
-\nasync function notifyPayment(
+
+async function notifyPayment(
   admin: ReturnType<typeof getAdminClient>,
   intent: Record<string, unknown>,
   subscriptionAutoRenewal = false,
