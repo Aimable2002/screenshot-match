@@ -404,10 +404,19 @@ function BillingPage() {
                     <Button
                       onClick={() => checkout.mutate({ purpose: "subscription", planId: plan.id })}
                       disabled={
-                        checkout.isPending || !customerReady || subscription?.status === "active"
+                        checkout.isPending ||
+                        !customerReady ||
+                        (subscription?.status === "active" &&
+                          Number(plan.price_minor) <= Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0))
                       }
                     >
-                      {requestedPlanId === plan.id ? "Continue with this package" : "Subscribe with card"}
+                      {requestedPlanId === plan.id
+                        ? "Continue with this package"
+                        : subscription?.status === "active"
+                          ? Number(plan.price_minor) > Number(activePlan?.price_minor ?? subscription.amount_minor ?? 0)
+                            ? "Upgrade to this plan"
+                            : "Current plan or lower tier"
+                          : "Subscribe with card"}
                     </Button>
                   </article>
                 ))}
