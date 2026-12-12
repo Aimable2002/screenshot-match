@@ -10,6 +10,46 @@ import { retryBusinessArtifact } from "@/lib/artifacts.functions";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 
 type Message = { role: "user" | "assistant"; content: string };
+type AgentActionCard =
+  | { type: "connect"; title: string; description: string; actionUrl: string; actionLabel: string }
+  | { type: "upgrade" | "topup"; title: string; description: string; actionLabel: string };
+
+function parseAgentMessage(content: string): { text: string; cards: AgentActionCard[] } {
+  const cards: AgentActionCard[] = [];
+  const text = content.replace(/<!--KALIZA_ACTION_CARD:(\{[\s\S]*?\})-->/g, (_marker, raw: string) => {
+    try {
+      const value = JSON.parse(raw) as Record<string, unknown>;
+      if (
+        typeof value["title"] !== "string" ||
+        typeof value["description"] !== "string" ||
+        typeof value["actionLabel"] !== "string"
+      ) return "";
+      if (value["type"] === "connect" && typeof value["actionUrl"] === "string") {
+        const url = new URL(value["actionUrl"]);
+        if (url.protocol === "https:") {
+          cards.push({
+            type: "connect",
+            title: value["title"],
+            description: value["description"],
+            actionUrl: url.toString(),
+            actionLabel: value["actionLabel"],
+          });
+        }
+      } else if (value["type"] === "upgrade" || value["type"] === "topup") {
+        cards.push({
+          type: value["type"],
+          title: value["title"],
+          description: value["description"],
+          actionLabel: value["actionLabel"],
+        });
+      }
+    } catch {
+      // Ignore malformed or untrusted inline card metadata.
+    }
+    return "";
+  });
+  return { text: text.trim(), cards };
+}
 type ConversationRow = { id: string; title: string; updated_at: string };
 const starters = [
   "Build a clear picture of my business and its current position.",
@@ -142,6 +182,25 @@ export function ProductionWorkspace() {
     if (!active || !conversations.isSuccess || conversationId || newConversationRequested.current) return;
     setConversationId(conversations.data[0]?.id ?? null);
   }, [active?.id, conversations.data, conversations.isSuccess, conversationId]);
+  useEffect(() => {
+    if (!conversations.isSuccess) return;
+    const params = new URLSearchParams(window.location.search);
+    const returnedConversationId = params.get("conversationId");
+    const connected = params.get("zernio") === "connected";
+    if (!returnedConversationId && !connected) return;
+    if (returnedConversationId && conversations.data.some((item) => item.id === returnedConversationId)) {
+      setConversationId(returnedConversationId);
+    }
+    if (connected) setNotice("Your social account connection was completed. Continue your request here.");
+    params.delete("conversationId");
+    params.delete("zernio");
+    const query = params.toString();
+    window.history.replaceState(
+      window.history.state,
+      "",
+      window.location.pathname + (query ? "?" + query : "") + window.location.hash,
+    );
+  }, [conversations.isSuccess, conversations.data]);
   const previousBusinessId = useRef<string | null>(null);
   useEffect(() => {
     if (!active) return;
@@ -395,12 +454,30 @@ export function ProductionWorkspace() {
         <h1>What should we understand about {active?.name ?? "your business"}?</h1>
         <p className="welcome-sub">Explore your business, market, opportunities and decisions. I’ll use available business context and verified data, explain what supports my findings, and ask before consequential action.</p>
       </div></div> : <div className="messages">
-        {messages.map((m, index) => <article key={index} className={`message ${m.role === "user" ? "user-message" : ""}`}>
-          {m.role === "user" ? <div className="user-bubble">{m.content}</div> : <div className="w-full">
-            <div className="agent-message-head"><img src={mascotUrl} alt="" /><span>Kaliza</span></div>
-            <p className="agent-text whitespace-pre-wrap break-words">{m.content}</p>
-          </div>}
-        </article>)}
+        {messages.map((m, index) => {
+          const parsed = m.role === "assistant" ? parseAgentMessage(m.content) : { text: m.content, cards: [] as AgentActionCard[] };
+          return <article key={index} className={`message ${m.role === "user" ? "user-message" : ""}`}>
+            {m.role === "user" ? <div className="user-bubble">{m.content}</div> : <div className="w-full">
+              <div className="agent-message-head"><img src={mascotUrl} alt="" /><span>Kaliza</span></div>
+              <p className="agent-text whitespace-pre-wrap break-words">{parsed.text}</p>
+              {parsed.cards.map((card, cardIndex) => (
+                <div key={card.type + "-" + cardIndex} className="mt-3 rounded-xl border border-border bg-card p-4 shadow-sm">
+                  <p className="text-sm font-semibold">{card.title}</p>
+                  <p className="mt-1 text-sm text-muted-foreground">{card.description}</p>
+                  {card.type === "connect" ? (
+                    <Button asChild size="sm" className="mt-3">
+                      <a href={card.actionUrl} target="_blank" rel="noreferrer">{card.actionLabel}</a>
+                    </Button>
+                  ) : (
+                    <Button asChild size="sm" className="mt-3">
+                      <a href={card.type === "upgrade" ? "/billing#subscription-plans" : "/billing#ai-topups"}>{card.actionLabel}</a>
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>}
+          </article>;
+        })}
         {pendingTaskId && <div className="thinking" role="status" aria-label="Kaliza is working"><div className="agent-message-head"><img src={mascotUrl} alt="" /><span>Kaliza</span></div><p className="text-sm text-muted-foreground">{task.data?.status === "processing" ? "Kaliza is working on your request…" : "Kaliza is preparing your response…"}</p></div>}
         {pausedTask.data && !pendingTaskId && <div className="notice flex flex-col gap-2">
           <p>Kaliza saved this task's progress. Completed work is preserved; continue from the last safe checkpoint.</p>
