@@ -18,6 +18,13 @@ import {
   inviteZernioCreator,
   sendZernioWhatsAppTemplateMessage,
   sendZernioMms,
+  listZernioCreatorCampaignParticipants,
+  reviewZernioCreatorParticipant,
+  listZernioCreatorCampaignSubmissions,
+  reviewZernioCreatorSubmission,
+  listZernioCreatorCampaignDrafts,
+  reviewZernioCreatorDraft,
+  listZernioCreatorCampaignPayables,
   listZernioBusinessAccounts,
   publishZernioPost,
   listZernioInbox,
@@ -365,4 +372,86 @@ export const sendBusinessSms = createServerFn({ method: "POST" })
   .handler(async ({ data }) => {
     await resolveBusiness(data.accessToken, data.businessId);
     return sendZernioSms({ businessId: data.businessId, to: data.to, message: data.message });
+  });
+
+export const listBusinessCreatorParticipants = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8),
+    status: z.enum(["invited","pending","active","suspended","removed","denied"]).optional(),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioCreatorCampaignParticipants(data);
+  });
+
+export const reviewBusinessCreatorParticipant = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8), participantId: z.string().min(8),
+    action: z.enum(["approve","deny"]), ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true") throw new Error("Creator campaign operations are disabled.");
+    return reviewZernioCreatorParticipant({
+      businessId: data.businessId, campaignId: data.campaignId, participantId: data.participantId,
+      approve: data.action === "approve", ownerApproved: data.ownerApproved,
+    });
+  });
+
+export const listBusinessCreatorSubmissions = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8),
+    status: z.enum(["received","tracking","pending_review","approved","rejected","expired","withdrawn"]).optional(),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioCreatorCampaignSubmissions(data);
+  });
+
+export const reviewBusinessCreatorSubmission = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8), submissionId: z.string().min(8),
+    action: z.enum(["approve","reject"]), reason: z.string().max(1000).optional(),
+    ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true") throw new Error("Creator campaign operations are disabled.");
+    return reviewZernioCreatorSubmission({
+      businessId: data.businessId, campaignId: data.campaignId, submissionId: data.submissionId,
+      approve: data.action === "approve", reason: data.reason, ownerApproved: data.ownerApproved,
+    });
+  });
+
+export const listBusinessCreatorDrafts = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8),
+    status: z.enum(["submitted","approved","revision_requested","rejected"]).optional(),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioCreatorCampaignDrafts(data);
+  });
+
+export const reviewBusinessCreatorDraft = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({
+    campaignId: z.string().min(8), draftId: z.string().min(8),
+    action: z.enum(["approve","reject","request_revision"]),
+    reason: z.string().max(1000).optional(), note: z.string().max(1000).optional(),
+    ownerApproved: z.literal(true),
+  }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    if (process.env["KALIZA_CREATOR_CAMPAIGNS_ENABLED"] !== "true") throw new Error("Creator campaign operations are disabled.");
+    return reviewZernioCreatorDraft({
+      businessId: data.businessId, campaignId: data.campaignId, draftId: data.draftId,
+      action: data.action, reason: data.reason, note: data.note, ownerApproved: data.ownerApproved,
+    });
+  });
+
+export const listBusinessCreatorPayables = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({ campaignId: z.string().min(8) }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return listZernioCreatorCampaignPayables(data);
   });
