@@ -1,0 +1,295 @@
+import Zernio from "@zernio/node";
+import { getAdminClient } from "./supabase-admin.server";
+
+let client: Zernio | null = null;
+
+/** Server-only client. The SDK reads ZERNIO_API_KEY from the process environment. */
+export function getZernioClient() {
+  if (!process.env["ZERNIO_API_KEY"]) {
+    throw new Error("ZERNIO_API_KEY is not configured on the server.");
+  }
+  client ??= new Zernio({ v2: { timeout: 60_000, maxRetries: 3 } });
+  return client;
+}
+
+export type ZernioPlatform =
+  | "facebook" | "instagram" | "tiktok" | "youtube" | "linkedin" | "twitter"
+  | "threads" | "pinterest" | "bluesky" | "googlebusiness" | "snapchat"
+  | "telegram" | "whatsapp" | "discord" | "slack";
+
+export async function ensureZernioBusinessProfile(input: {
+  businessId: string;
+  businessName: string;
+  timezone?: string;
+}) {
+  const admin = getAdminClient();
+  const { data: existing, error: readError } = await admin
+    .from("zernio_profiles")
+    .select("id,business_id,provider_profile_id,external_id")
+    .eq("business_id", input.businessId)
+    .maybeSingle();
+  if (readError) throw new Error("Kaliza could not load the Zernio profile mapping.");
+  if (existing) return existing;
+
+  const externalId = `kaliza-business:${input.businessId}`;
+  const api = getZernioClient();
+  const created = await api.v2.profiles.createProfile({
+    body: {
+      name: input.businessName.slice(0, 120),
+      externalId,
+      ...(input.timezone ? { timezone: input.timezone } : {}),
+      contentRetention: "none",
+    },
+  });
+  if (!created.id) throw new Error("Zernio created no profile identifier.");
+  const { data: saved, error: saveError } = await admin
+    .from("zernio_profiles")
+    .insert({
+      business_id: input.businessId,
+      provider_profile_id: created.id,
+      external_id: externalId,
+      profile_name: input.businessName.slice(0, 120),
+    })
+    .select("id,business_id,provider_profile_id,external_id")
+    .single();
+  if (saveError) {
+    // A concurrent request may have won the unique business_id insert.
+    const { data: concurrent } = await admin
+      .from("zernio_profiles")
+      .select("id,business_id,provider_profile_id,external_id")
+      .eq("business_id", input.businessId)
+      .maybeSingle();
+    if (concurrent) return concurrent;
+    throw new Error("Zernio profile was created but Kaliza could not save its mapping. Reconcile before retrying.");
+  }
+  return saved;
+}
+
+export async function getZernioBusinessProfile(businessId: string) {
+  const { data, error } = await getAdminClient()
+    .from("zernio_profiles")
+    .select("id,business_id,provider_profile_id,external_id,profile_name")
+    .eq("business_id", businessId)
+    .maybeSingle();
+  if (error) throw new Error("Zernio profile mapping could not be loaded.");
+  return data;
+}
+
+export async function startZernioAccountConnection(input: {
+  businessId: string;
+  businessName: string;
+  platform: ZernioPlatform;
+  redirectUrl: string;
+}) {
+  const profile = await ensureZernioBusinessProfile(input);
+  const started = await getZernioClient().v2.connections.createConnection({
+    body: {
+      platform: input.platform,
+      profileId: profile.provider_profile_id,
+      redirectUrl: input.redirectUrl,
+    },
+  });
+  const { error } = await getAdminClient().from("zernio_connections").upsert({
+    business_id: input.businessId,
+    zernio_profile_id: profile.id,
+    provider_connection_id: started.id,
+    platform: input.platform,
+    status: started.status ?? "awaiting_authorization",
+    auth_url: started.authUrl ?? null,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "provider_connection_id" });
+  if (error) throw new Error("Zernio connection started but Kaliza could not save its reference.");
+  return started;
+}
+
+export async function completeZernioAccountConnection(input: {
+  businessId: string;
+  connectionId: string;
+  optionIds: string[];
+}) {
+  const { data: mapping, error } = await getAdminClient()
+    .from("zernio_connections")
+    .select("id,provider_connection_id")
+    .eq("business_id", input.businessId)
+    .eq("provider_connection_id", input.connectionId)
+    .maybeSingle();
+  if (error || !mapping) throw new Error("This Zernio connection does not belong to the selected business.");
+  const result = await getZernioClient().v2.connections.completeConnection({
+    path: { connectionId: input.connectionId },
+    body: { optionIds: input.optionIds },
+  });
+  await syncZernioConnection(input.businessId, input.connectionId);
+  return result;
+}
+
+export async function syncZernioConnection(businessId: string, connectionId: string) {
+  const connection = await getZernioClient().v2.connections.getConnection({
+    path: { connectionId },
+  });
+  const admin = getAdminClient();
+  const { error: updateError } = await admin.from("zernio_connections").update({
+    status: connection.status,
+    account_ids: connection.accountIds ?? [],
+    auth_url: connection.authUrl ?? null,
+    updated_at: new Date().toISOString(),
+  }).eq("business_id", businessId).eq("provider_connection_id", connectionId);
+  if (updateError) throw new Error("Kaliza could not update the Zernio connection status.");
+  const accounts = Array.isArray(connection.accounts) ? connection.accounts : [];
+  for (const account of accounts) {
+    if (!account || typeof account !== "object") continue;
+    const row = account as Record<string, unknown>;
+    const accountId = typeof row["id"] === "string" ? row["id"] : typeof row["accountId"] === "string" ? row["accountId"] : null;
+    if (!accountId) continue;
+    const { error } = await admin.from("zernio_accounts").upsert({
+      business_id: businessId,
+      provider_profile_id: connection.profileId,
+      provider_account_id: accountId,
+      platform: String(row["platform"] ?? connection.platform ?? "unknown"),
+      username: typeof row["username"] === "string" ? row["username"] : null,
+      display_name: typeof row["name"] === "string" ? row["name"] : null,
+      status: "connected",
+      metadata: row,
+      updated_at: new Date().toISOString(),
+    }, { onConflict: "provider_account_id" });
+    if (error) throw new Error("Kaliza could not save a connected Zernio account.");
+  }
+  return connection;
+}
+
+export async function listZernioBusinessAccounts(businessId: string) {
+  const profile = await getZernioBusinessProfile(businessId);
+  if (!profile) return [];
+  const result = await getZernioClient().v2.accounts.listAccounts({
+    query: { profileId: profile.provider_profile_id, limit: 100 },
+  });
+  return result.data ?? [];
+}
+
+export async function publishZernioPost(input: {
+  businessId: string;
+  content: string;
+  accountTargets: Array<{ platform: ZernioPlatform; accountId: string }>;
+  scheduledFor?: string;
+  timezone?: string;
+  mediaItems?: Array<Record<string, unknown>>;
+}) {
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("Connect a social account before publishing.");
+  if (!input.accountTargets.length) throw new Error("Choose at least one connected social account.");
+  const validAccounts = await listZernioBusinessAccounts(input.businessId);
+  const allowed = new Set(validAccounts.map((account) => String((account as Record<string, unknown>)["id"])));
+  if (input.accountTargets.some((target) => !allowed.has(target.accountId))) {
+    throw new Error("One or more selected social accounts do not belong to this business.");
+  }
+  return getZernioClient().v2.posts.createPost({
+    body: {
+      content: input.content,
+      platforms: input.accountTargets,
+      ...(input.scheduledFor ? { scheduledFor: input.scheduledFor } : { publishNow: true }),
+      ...(input.timezone ? { timezone: input.timezone } : {}),
+      ...(input.mediaItems?.length ? { mediaItems: input.mediaItems as never } : {}),
+    },
+  });
+}
+
+export async function listZernioInbox(businessId: string, limit = 50) {
+  const profile = await getZernioBusinessProfile(businessId);
+  if (!profile) return { data: [], pagination: null };
+  return getZernioClient().v2.conversations.listConversations({
+    query: { profileId: profile.provider_profile_id, status: "active", limit: Math.max(1, Math.min(100, limit)) },
+  });
+}
+
+/** Real outbound replies require explicit approval from the business owner at the calling layer. */
+export async function sendZernioInboxReply(input: {
+  businessId: string;
+  conversationId: string;
+  message: string;
+  approved: boolean;
+}) {
+  if (!input.approved) throw new Error("The business owner must approve this outbound reply before it is sent.");
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const { data: conversation } = await getAdminClient().from("zernio_conversations")
+    .select("provider_conversation_id")
+    .eq("business_id", input.businessId)
+    .eq("provider_conversation_id", input.conversationId)
+    .maybeSingle();
+  if (!conversation) throw new Error("This conversation has not been synchronized to this business.");
+  return getZernioClient().v2.conversations.sendMessage({
+    body: { conversationId: input.conversationId, message: input.message },
+  });
+}
+
+export async function listZernioPostMetrics(businessId: string, postId: string) {
+  const profile = await getZernioBusinessProfile(businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  return getZernioClient().v2.metrics.getPostMetrics({
+    query: { postId, profileId: profile.provider_profile_id },
+  });
+}
+
+export async function createZernioPausedMetaCampaign(input: {
+  profileId: string;
+  adAccountId: string;
+  name: string;
+  goal: string;
+}) {
+  // Quickstart deliberately creates a paused campaign without a budget or ads.
+  return getZernioClient().v2.ads.createAdAccountCampaign({
+    path: { adAccountId: input.adAccountId },
+    body: { name: input.name, goal: input.goal },
+  });
+}
+
+export async function sendZernioSms(input: {
+  businessId: string;
+  to: string;
+  message: string;
+}) {
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const numbers = await getZernioClient().v2.phoneNumbers.listPhoneNumbers({
+    query: { profileId: profile.provider_profile_id, status: "active", limit: 100 },
+  });
+  const sender = (numbers.data ?? []).find((item) => typeof item.accountId === "string" || typeof item.id === "string");
+  const accountId = sender?.accountId ?? sender?.id;
+  if (!accountId) throw new Error("No active Zernio phone number is connected to this business. Configure a number before enabling SMS.");
+  return getZernioClient().v2.conversations.sendMessage({
+    body: { accountId, to: input.to, message: input.message },
+  });
+}
+
+export async function sendZernioWhatsAppSandboxActivation(phone: string) {
+  return getZernioClient().v2.whatsapp.startWhatsAppSandboxSession({ body: { phone } });
+}
+
+export async function listZernioWhatsAppSandboxSessions() {
+  return getZernioClient().v2.whatsapp.listWhatsAppSandboxSessions();
+}
+
+export async function createZernioWebhook(input: {
+  url: string;
+  secret: string;
+  profileIds?: string[];
+}) {
+  return getZernioClient().v2.webhooks.createWebhook({
+    body: {
+      name: "Kaliza production events",
+      url: input.url,
+      secret: input.secret,
+      profileIds: input.profileIds,
+      events: [
+        "post.scheduled", "post.published", "post.failed", "post.partial",
+        "account.connected", "account.disconnected", "message.received",
+        "message.sent", "message.delivered", "message.failed", "comment.received",
+        "analytics.synced", "campaign.status_changed", "ad.status_changed",
+        "call.received", "call.ended", "call.failed", "whatsapp.number.activated",
+        "whatsapp.number.suspended", "creator_campaign.closed",
+        "campaign_participant.joined", "campaign_submission.received",
+        "campaign_submission.approved", "campaign_submission.rejected",
+        "balance.low", "balance.empty",
+      ],
+    },
+  });
+}
