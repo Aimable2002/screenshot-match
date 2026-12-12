@@ -36,7 +36,7 @@ The repository includes `render.yaml`. In Render, choose **New → Blueprint** a
 
 The Blueprint uses:
 
-- Build: `npm install && npm run build`
+- Build: `npm install --include=dev && npm run build`
 - Start: `npm start`
 - Nitro preset: `render-com`
 - Host: `0.0.0.0`
