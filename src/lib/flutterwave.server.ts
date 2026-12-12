@@ -135,8 +135,14 @@ export async function createFlutterwaveOrder(input: {
       meta: { kaliza_reference: input.reference, payment_method: input.paymentMethod },
     },
   });
-  if (result.status === "failed" || result.status === "error")
-    throw new Error(result.message || "Flutterwave rejected the payment order.");
+  if (result.status === "failed" || result.status === "error") {
+    console.error("[flutterwave-card-order-rejected]", {
+      endpoint: "POST /orchestration/direct-orders",
+      status: result.status,
+      message: result.message?.slice(0, 500) ?? "No provider message",
+    });
+    throw new ProviderRequestError("We couldn’t complete that request right now. Please try again.", null, false);
+  }
   const data = result.data;
   if (!data || typeof data.id !== "string" || !data.id)
     throw new ProviderRequestError(
@@ -184,14 +190,84 @@ export async function getFlutterwaveMobileNetworks(countryCode: string) {
   return (result.data ?? []).filter((item) => typeof item.id === "string" && item.id.length > 0);
 }
 
-type FlutterwaveCustomer = { id?: string };
-type FlutterwavePaymentMethod = { id?: string };
-type FlutterwaveCharge = FlutterwaveOrder & { customer_id?: string; payment_method_details?: { id?: string; type?: string; mobile_money?: { phone_number?: string; country_code?: string; network?: string } } };
+type FlutterwaveCharge = FlutterwaveOrder & {
+  customer_id?: string;
+  payment_method_details?: {
+    id?: string;
+    type?: string;
+    mobile_money?: { phone_number?: string; country_code?: string; network?: string };
+  };
+};
 
-/** Flutterwave v4 general mobile-money flow: create customer, wallet payment method, then charge. */
+/**
+ * Use Flutterwave's Orchestrator flow to create the customer, payment method
+ * and charge together. This avoids separate /customers and /payment-methods
+ * calls, which are independently permissioned and were failing in checkout.
+ */
 export async function createFlutterwaveMobileMoneyPayment(input: {
-  amount: number; currency: string; reference: string; email: string;
-  phoneCountryCode: string; network: string; phoneNumber: string;
+  amount: number;
+  currency: string;
+  reference: string;
+  email: string;
+  phoneCountryCode: string;
+  network: string;
+  phoneNumber: string;
+  city: string;
+  country: string;
+  line1: string;
+  postalCode: string;
+  state: string;
+  fullName?: string;
+}) {
+  const names = (input.fullName ?? "").trim().split(/\s+/).filter(Boolean);
+  const first = names[0];
+  const last = names.length > 1 ? names.slice(1).join(" ") : undefined;
+  const chargeResult = await flutterwaveRequest<FlutterwaveCharge>("/orchestration/direct-charges", {
+    method: "POST",
+    idempotencyKey: input.reference.replace(/[^a-zA-Z0-9]/g, ""),
+    body: {
+      amount: input.amount,
+      currency: input.currency,
+      reference: input.reference,
+      customer: {
+        email: input.email,
+        phone: { country_code: input.phoneCountryCode, number: input.phoneNumber },
+        address: {
+          city: input.city,
+          country: input.country,
+          line1: input.line1,
+          postal_code: input.postalCode,
+          state: input.state,
+        },
+        ...(first ? { name: { first, ...(last ? { last } : {}) } } : {}),
+      },
+      payment_method: {
+        type: "mobile_money",
+        mobile_money: {
+          country_code: input.phoneCountryCode,
+          network: input.network,
+          phone_number: input.phoneNumber,
+        },
+      },
+    },
+  });
+  if (chargeResult.status === "failed" || chargeResult.status === "error") {
+    console.error("[flutterwave-mobile-money-rejected]", {
+      endpoint: "POST /orchestration/direct-charges",
+      status: chargeResult.status,
+      message: chargeResult.message?.slice(0, 500) ?? "No provider message",
+    });
+    throw new ProviderRequestError("We couldn’t complete that request right now. Please try again.", null, false);
+  }
+  const charge = chargeResult.data;
+  if (!charge?.id)
+    throw new ProviderRequestError("Flutterwave may have accepted the mobile-money charge but did not return a charge ID.", 201, true);
+  return {
+    chargeId: charge.id,
+    status: charge.status ?? "pending",
+    paymentInstruction: charge.next_action?.payment_instruction?.note ?? "Approve the payment request on your phone.",
+    raw: chargeResult,
+  };
 }) {
   const customerResult = await flutterwaveRequest<FlutterwaveCustomer>("/customers", {
     method: "POST",
