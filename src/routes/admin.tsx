@@ -1617,7 +1617,7 @@ function AdminPage() {
                     {item.last_checked_at
                       ? "Checked " + new Date(item.last_checked_at).toLocaleString()
                       : "No check recorded"}
-                    {item.last_error_code ? " · " + item.last_error_code : ""}
+                    
                     {item.metadata?.message ? " · " + userFacingErrorMessage(item.metadata.message, "The connected service reported an issue.") : ""}
                   </p>
                 </div>
@@ -2000,7 +2000,7 @@ function AdminPage() {
                   </p>
                 )}
                 {artifact.last_error && (
-                  <p className="text-xs text-destructive">{artifact.last_error}</p>
+                  <p className="text-xs text-destructive">{userFacingErrorMessage(artifact.last_error, "Document processing could not be completed. See server logs for details.")}</p>
                 )}
               </div>
             ))}
