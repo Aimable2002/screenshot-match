@@ -420,7 +420,7 @@ export async function searchZernioPhoneNumbers(input: {
 }
 
 export async function purchaseZernioPhoneNumber(input: {
-  profileId: string; country: string; phoneNumber: string; sms: boolean;
+  profileId: string; country: string; phoneNumber: string; numberType?: "local" | "mobile" | "national" | "toll_free";
   connectWhatsApp: boolean; confirmed: boolean;
 }) {
   if (!input.confirmed) throw new Error("An administrator must explicitly confirm the phone-number purchase.");
@@ -430,9 +430,8 @@ export async function purchaseZernioPhoneNumber(input: {
       profileId: input.profileId,
       country: input.country,
       phoneNumber: input.phoneNumber,
-      sms: input.sms,
+      ...(input.numberType ? { numberType: input.numberType } : {}),
       connectWhatsApp: input.connectWhatsApp,
-      whatsAppLater: !input.connectWhatsApp,
     },
   });
 }
