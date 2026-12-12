@@ -262,6 +262,9 @@ export async function sendZernioInboxReply(input: {
 export async function listZernioPostMetrics(businessId: string, postId: string) {
   const profile = await getZernioBusinessProfile(businessId);
   if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const { data: post } = await getAdminClient().from("zernio_posts")
+    .select("provider_post_id").eq("business_id", businessId).eq("provider_post_id", postId).maybeSingle();
+  if (!post) throw new Error("The selected post does not belong to this business.");
   return getZernioClient().v2.metrics.getPostMetrics({
     query: { postId, profileId: profile.provider_profile_id },
   });
@@ -436,16 +439,25 @@ export async function purchaseZernioPhoneNumber(input: {
 }
 
 export async function startZernioPhoneCall(input: {
-  to: string; fromNumber?: string; forwardTo?: string; greeting?: string;
+  businessId: string; to: string; fromNumber?: string; forwardTo?: string; greeting?: string;
   record?: boolean; transcribe?: boolean; approved: boolean; recipientConsented: boolean;
 }) {
   if (!input.approved || !input.recipientConsented)
     throw new Error("An owner approval and documented recipient consent are required before placing a call.");
+  const profile = await getZernioBusinessProfile(input.businessId);
+  if (!profile) throw new Error("The business Zernio profile is not configured.");
+  const numbers = await getZernioClient().v2.phoneNumbers.listPhoneNumbers({
+    query: { profileId: profile.provider_profile_id, limit: 100 },
+  });
+  const fromNumber = input.fromNumber
+    ? (numbers.data ?? []).find((item) => item.phoneNumber === input.fromNumber)
+    : (numbers.data ?? []).find((item) => item.status === "active");
+  if (!fromNumber?.phoneNumber) throw new Error("The selected outbound caller ID is not an active number owned by this business.");
   return getZernioClient().v2.calls.createCall({
     headers: { "idempotency-key": randomUUID() },
     body: {
       to: input.to,
-      ...(input.fromNumber ? { fromNumber: input.fromNumber } : {}),
+      fromNumber: fromNumber.phoneNumber,
       ...(input.forwardTo ? { forwardTo: input.forwardTo } : {}),
       ...(input.greeting ? { greeting: input.greeting } : {}),
       ...(input.record !== undefined ? { recordOverride: input.record } : {}),
@@ -475,20 +487,39 @@ export async function createZernioTrackingSite(input: {
 }) {
   const profile = await getZernioBusinessProfile(input.businessId);
   if (!profile) throw new Error("The business Zernio profile is not configured.");
-  return getZernioClient().v2.tracking.createTrackingSite({
+  const validAccounts = await listZernioBusinessAccounts(input.businessId);
+  const allowed = new Set(validAccounts.map((account) => String((account as Record<string, unknown>)["id"])));
+  if (input.adAccounts.some((item) => !allowed.has(item.accountId)))
+    throw new Error("A tracking destination references an account that does not belong to this business.");
+  const result = await getZernioClient().v2.tracking.createTrackingSite({
     headers: { "idempotency-key": randomUUID() },
     body: { profileId: profile.provider_profile_id, url: input.url, adAccounts: input.adAccounts },
   });
+  const row = result as unknown as Record<string, unknown>;
+  const destinationIds = Array.isArray(row["destinations"]) ? row["destinations"] : [];
+  const { error } = await getAdminClient().from("zernio_tracking_sites").upsert({
+    business_id: input.businessId,
+    provider_site_id: String(row["id"] ?? row["siteId"] ?? ""),
+    destination_ids: destinationIds,
+    metadata: row,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "provider_site_id" });
+  if (error) throw new Error("Zernio created the tracking site but Kaliza could not persist its destination mapping.");
+  return result;
 }
 
 export async function sendZernioConversionEvents(input: {
-  accountId: string; destinationId?: string; events: Array<Record<string, unknown>>;
+  businessId: string; accountId: string; destinationId?: string; events: Array<Record<string, unknown>>;
   consent: { adStorage: "GRANTED" | "DENIED"; adUserData: "GRANTED" | "DENIED"; adPersonalization: "GRANTED" | "DENIED"; analyticsStorage?: "GRANTED" | "DENIED" };
   approved: boolean;
 }) {
   if (!input.approved) throw new Error("The business owner must approve conversion-event transmission.");
   if (input.consent.adUserData !== "GRANTED" || input.consent.adStorage !== "GRANTED")
     throw new Error("Conversion data cannot be transmitted without the required advertising-data consent.");
+  if (!input.destinationId) throw new Error("A business-owned Zernio tracking destination is required.");
+  const { data: site } = await getAdminClient().from("zernio_tracking_sites")
+    .select("destination_ids").eq("business_id", input.businessId).contains("destination_ids", [input.destinationId]).maybeSingle();
+  if (!site) throw new Error("The conversion destination does not belong to this business.");
   return getZernioClient().v2.tracking.createConversions({
     headers: { "idempotency-key": randomUUID() },
     body: {
