@@ -2278,7 +2278,7 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
         return [
           "Document: " + item.file_name + " [" + item.processing_status + "]",
           extracted ? "Extracted reference content: " + extracted : "",
-          item.last_error ? "Processing note: " + String(item.last_error).slice(0, 300) : "",
+          item.last_error ? "Processing note: " + userFacingErrorMessage(item.last_error, "Document processing could not be completed.") : "",
         ].filter(Boolean).join("\n");
       })
       .join("\n\n")
