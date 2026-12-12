@@ -352,6 +352,8 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
     } else {
       if (!data.customer.phoneNumber || !data.customer.phoneCountryCode)
         throw new Error("Enter the mobile-money phone number and country code.");
+      if (!data.customer.city || !data.customer.line1 || !data.customer.postalCode || !data.customer.state)
+        throw new Error("Complete the billing address required to initiate a mobile-money payment.");
     }
     const reference = `KZ-${data.requestId.replace(/-/g, "")}`;
     const { data: existing } = await admin
@@ -554,8 +556,16 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
           throw new Error("Mobile-money country, network or exchange quote is invalid.");
         const charge = await createFlutterwaveMobileMoneyPayment({
           amount: localAmountMinor / Math.pow(10, local.precision), currency: local.currency, reference,
-          email: customer.email, phoneCountryCode: data.customer.phoneCountryCode, network: data.mobileMoneyNetwork,
+          email: customer.email,
+          phoneCountryCode: data.customer.phoneCountryCode,
+          network: data.mobileMoneyNetwork,
           phoneNumber: data.customer.phoneNumber,
+          city: data.customer.city!,
+          country: data.customer.country,
+          line1: data.customer.line1!,
+          postalCode: data.customer.postalCode!,
+          state: data.customer.state!,
+          ...(data.customer.fullName ? { fullName: data.customer.fullName } : {}),
         });
         const instruction = charge.paymentInstruction ?? "Approve the payment request on your mobile phone and authorize it using your operator PIN prompt.";
         const { error: saveError } = await admin.from("payment_intents").update({
