@@ -368,7 +368,7 @@ function BillingPage() {
             )}
           </section>
 
-          <section className="space-y-4 border-t border-border/70 pt-7">
+          <section id="subscription-plans" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Subscription plans</h2>
               <p className="mt-1 text-sm text-muted-foreground">
@@ -419,7 +419,7 @@ function BillingPage() {
             )}
           </section>
 
-          <section className="space-y-4 border-t border-border/70 pt-7">
+          <section id="ai-topups" className="space-y-4 border-t border-border/70 pt-7">
             <div>
               <h2 className="text-xl font-semibold">Buy more AI credits</h2>
               <p className="mt-1 text-sm text-muted-foreground">
