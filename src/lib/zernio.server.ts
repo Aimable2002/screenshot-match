@@ -191,11 +191,6 @@ export async function publishZernioPost(input: {
   if (input.accountTargets.some((target) => allowed.get(target.accountId) !== target.platform)) {
     throw new Error("One or more selected social accounts do not belong to this business or do not match their platform.");
   }
-  const mediaAccountIds = (input.mediaItems ?? [])
-    .map((item) => typeof item["accountId"] === "string" ? item["accountId"] as string : null)
-    .filter((value): value is string => Boolean(value));
-  if (mediaAccountIds.some((accountId) => !allowed.has(accountId)))
-    throw new Error("A connected-drive media file belongs to a different business.");
   const result = await getZernioClient().v2.posts.createPost({
     headers: { "idempotency-key": randomUUID() },
     body: {
