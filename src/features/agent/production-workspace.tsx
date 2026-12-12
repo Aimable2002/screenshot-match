@@ -118,7 +118,7 @@ export function ProductionWorkspace() {
     refetchInterval: 20000,
     queryFn: async () => {
       const { data, error } = await supabase.from("business_artifacts")
-        .select("id,file_name,mime_type,byte_size,processing_status,last_error,created_at")
+        .select("id,file_name,mime_type,byte_size,processing_status,created_at")
         .eq("business_id", active!.id).order("created_at", { ascending: false }).limit(8);
       if (error) throw new Error("Business documents could not be loaded.");
       return data ?? [];
