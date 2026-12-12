@@ -37,12 +37,15 @@ function parseAgentMessage(content: string): { text: string; cards: AgentActionC
           });
         }
       } else if (value["type"] === "upgrade") {
+        const actionUrl = typeof value["actionUrl"] === "string" && value["actionUrl"].startsWith("/billing?plan=")
+          ? value["actionUrl"]
+          : undefined;
         cards.push({
           type: "upgrade",
           title: value["title"],
           description: value["description"],
           actionLabel: value["actionLabel"],
-          ...(typeof value["actionUrl"] === "string" ? { actionUrl: value["actionUrl"] } : {}),
+          ...(actionUrl ? { actionUrl } : {}),
         });
       } else if (value["type"] === "topup") {
         cards.push({
@@ -365,7 +368,22 @@ export function ProductionWorkspace() {
           setVoiceNotice("Transcript ready. Review or edit it before sending.");
           composerRef.current?.focus();
         } catch (error) {
-          setVoiceNotice(error instanceof Error ? error.message : "Voice transcription failed. Please try again.");
+          const message = error instanceof Error ? error.message : "Voice transcription failed. Please try again.";
+          if (/available AI credits|AI credits could not be reserved|insufficient AI credits/i.test(message)) {
+            const card = {
+              type: "topup",
+              title: "Add AI credits to continue",
+              description: "Voice transcription uses your shared AI credit balance. A top-up lets you continue without changing your subscription.",
+              actionLabel: "Top up AI credits",
+            };
+            setMessages((current) => [
+              ...current,
+              { role: "assistant", content: message + "\n\n<!--KALIZA_ACTION_CARD:" + JSON.stringify(card) + "-->" },
+            ]);
+            setVoiceNotice("");
+          } else {
+            setVoiceNotice(message);
+          }
         } finally {
           setTranscribing(false);
         }
