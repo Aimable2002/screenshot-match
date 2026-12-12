@@ -183,7 +183,7 @@ export function Pricing() {
           <div className="pricing-packages">
             {plans.data.map((plan) => {
               const content = packageContent[plan.code] ?? {
-                name: "Kaliza package",
+                name: "Custom package",
                 eyebrow: "Monthly plan",
                 description: "A tailored level of AI-powered marketing support for your business.",
                 audience: "For your next stage",
@@ -193,9 +193,7 @@ export function Pricing() {
                 ? null
                 : { min: plan.image_commitment_min ?? 0, max: plan.image_commitment_max };
               const videos = Number(plan.video_commitment_max ?? 0);
-              const videoDuration = plan.entitlements?.["video_duration_seconds"];
-              const videoResolution = plan.entitlements?.["video_resolution"];
-
+              
               return (
                 <article className={`pricing-card pricing-tier-card ${content.featured ? "is-featured" : ""}`} key={plan.id}>
                   <header className="pricing-tier-header">
@@ -224,9 +222,7 @@ export function Pricing() {
                       <small>{videos ? "per month" : "not included"}</small>
                     </div>
                   </div>
-                  {videos > 0 && videoDuration && (
-                    <p className="pricing-video-note">{String(videoDuration)} sec · {String(videoResolution ?? "HD")} · with sound</p>
-                  )}
+                  {videos > 0 && <p className="pricing-video-note">10-second · 1080p · with sound</p>}
 
                   <div className="pricing-tier-includes">
                     <p>Included in this plan</p>
@@ -261,7 +257,7 @@ export function Pricing() {
                     <th scope="col">Included features</th>
                     {plans.data.map((plan) => (
                       <th scope="col" key={plan.id}>
-                        <span>{packageContent[plan.code]?.name ?? plan.name}</span>
+                        <span>{packageContent[plan.code]?.name ?? "Custom package"}</span>
                         <strong>{money(plan)}</strong>
                         <small>{plan.billing_period === "yearly" ? "per year" : "per month"}</small>
                       </th>
@@ -280,7 +276,7 @@ export function Pricing() {
                   </tr>
                   <tr>
                     <th scope="row">Video format</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? `${String(plan.entitlements?.["video_duration_seconds"] ?? "10")} sec · ${String(plan.entitlements?.["video_resolution"] ?? "1080p")} · ${plan.entitlements?.["video_sound"] === true ? "with sound" : "without sound"}` : "—"}</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 ? "10-second · 1080p · with sound" : "—"}</td>)}
                   </tr>
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing intelligence & AI</th></tr>
                   <tr>
@@ -301,7 +297,7 @@ export function Pricing() {
                   </tr>
                   <tr>
                     <th scope="row">Shared business intelligence</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["shared_intelligence"] === true ? "Included" : "Not included"}</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>Included</td>)}
                   </tr>
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Publishing & campaign management</th></tr>
                   <tr>
