@@ -152,7 +152,8 @@ function Onboarding() {
     onSuccess: async (businessId) => {
       setActiveBusiness(businessId);
       await qc.invalidateQueries({ queryKey: businessesQuery.queryKey });
-      window.location.assign("/?onboarding=1");
+      const selectedPlan = new URLSearchParams(window.location.search).get("plan");
+      window.location.assign(selectedPlan ? `/billing?plan=${encodeURIComponent(selectedPlan)}` : "/?onboarding=1");
     },
   });
 
