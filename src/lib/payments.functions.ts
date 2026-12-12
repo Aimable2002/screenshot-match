@@ -319,7 +319,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
     const { data: existing } = await admin
       .from("payment_intents")
       .select(
-        "id,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id,reference",
+        "id,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id,reference,payment_method,provider_charge_id,payment_instruction,local_amount_minor,local_currency,fx_rate,fx_source,fx_quoted_at",
       )
       .eq("request_id", data.requestId)
       .eq("user_id", user.id)
@@ -390,13 +390,13 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
         existing.purpose !== data.purpose ||
         Number(existing.amount_minor) !== amountMinor ||
         existing.currency !== currency ||
+        existing.payment_method !== data.paymentMethod ||
         existing.business_id !== (data.businessId ?? null) ||
         existing.package_id !== (packageId ?? null) ||
         existing.subscription_plan_id !== (planId ?? null) ||
         existing.provider_version !== providerVersion
       )
         throw new Error("Payment request id was already used for a different purchase.");
-      if (existing.status === "processing" && existing.payment_method === "mobile_money") throw new Error("This mobile-money charge is awaiting reconciliation. Check its status before retrying.");
       if (existing.status === "processing" && existing.payment_method === "mobile_money" && existing.provider_charge_id)
         return { ok: true as const, paymentIntentId: existing.id, checkoutUrl: existing.checkout_url, paymentInstruction: existing.payment_instruction, localAmountMinor: existing.local_amount_minor, localCurrency: existing.local_currency, localPrecision: mobileMoneyCurrencies[data.customer.country]?.precision ?? 2, fxRate: existing.fx_rate, fxSource: existing.fx_source, fxQuotedAt: existing.fx_quoted_at, providerVersion: existing.provider_version };
       if (existing.status === "processing" && existing.payment_method === "mobile_money")
@@ -422,7 +422,7 @@ export const createPaymentIntent = createServerFn({ method: "POST" })
       let unresolvedQuery = admin
         .from("payment_intents")
         .select(
-          "id,request_id,reference,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id",
+          "id,request_id,reference,status,checkout_url,provider_version,provider_status,purpose,amount_minor,currency,business_id,package_id,subscription_plan_id,payment_method,provider_charge_id,payment_instruction,local_amount_minor,local_currency,fx_rate,fx_source,fx_quoted_at",
         )
         .eq("user_id", user.id)
         .eq("purpose", data.purpose)
