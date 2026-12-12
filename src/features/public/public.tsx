@@ -154,6 +154,14 @@ export function Pricing() {
     },
   };
 
+  const packageDetails: Record<string, { research: string; strategy: string; creative: string; monitoring: string }> = {
+    campaign_starter_2026: { research: "Essential business research", strategy: "First-campaign direction", creative: "AI-assisted creative preparation", monitoring: "Basic campaign monitoring" },
+    starter_2026: { research: "Business and audience research", strategy: "Structured marketing strategy", creative: "Consistent creative production", monitoring: "Performance monitoring and recommendations" },
+    growth_2026: { research: "Advanced business and audience research", strategy: "Growth-focused marketing strategy", creative: "Creative variations and experimentation", monitoring: "More frequent monitoring and optimization" },
+    business_2026: { research: "Deeper market and audience research", strategy: "Expanded marketing strategy", creative: "Higher-volume creative variations and testing", monitoring: "Frequent monitoring and optimization" },
+    business_plus_2026: { research: "Extensive business, audience and market research", strategy: "Comprehensive marketing strategy", creative: "High-volume creative production and experimentation", monitoring: "More frequent campaign intelligence and optimization" },
+  };
+
   return (
     <PublicLayout>
       <section className="public-section pricing-page">
@@ -203,7 +211,7 @@ export function Pricing() {
 
                   <div className="pricing-tier-price">
                     <strong>{money(plan)}</strong>
-                    <span>/ month</span>
+                    <span>{plan.billing_period === "yearly" ? "/ year" : "/ month"}</span>
                   </div>
 
                   <div className="pricing-allowances" aria-label="Monthly creative production">
@@ -280,11 +288,11 @@ export function Pricing() {
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing intelligence & AI</th></tr>
                   <tr>
                     <th scope="row">Business and market research</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[0] ?? "Included"}</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.research ?? "Included"}</td>)}
                   </tr>
                   <tr>
                     <th scope="row">Marketing strategy</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[1] ?? "Included"}</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.strategy ?? "Included"}</td>)}
                   </tr>
                   <tr>
                     <th scope="row">AI agent conversations</th>
@@ -301,11 +309,11 @@ export function Pricing() {
                   </tr>
                   <tr>
                     <th scope="row">Creative testing and variations</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[2] ?? "Included"}</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.creative ?? "Included"}</td>)}
                   </tr>
                   <tr>
                     <th scope="row">Campaign monitoring</th>
-                    {plans.data.map((plan) => <td key={plan.id}>{packageContent[plan.code]?.features[4] ?? "Included"}</td>)}
+                    {plans.data.map((plan) => <td key={plan.id}>{packageDetails[plan.code]?.monitoring ?? "Included"}</td>)}
                   </tr>
                   <tr>
                     <th scope="row">Connected social accounts</th>
