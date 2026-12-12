@@ -966,7 +966,7 @@ async function executeAgentTool(input: {
       if (!base.startsWith("https://") && !base.startsWith("http://localhost")) throw new Error("Configure a secure KALIZA_APP_URL before starting a social account connection.");
       return await startZernioAccountConnection({
         businessId, businessName: business.name, platform: parsed.platform,
-        redirectUrl: base + "/settings?zernio=connected",
+        redirectUrl: base + "/?zernio=connected&conversationId=" + encodeURIComponent(conversationId),
       }) as unknown as Record<string, unknown>;
     }
     if (parsed.action === "publish_post") {
@@ -3030,6 +3030,54 @@ export const processBusinessAgentRequest = createServerFn({ method: "POST" })
           "empty",
         );
       }
+    }
+
+    // Persist contextual action cards in the assistant message so they survive reloads.
+    const actionCards: Array<Record<string, string>> = [];
+    for (const entry of toolCallsLog) {
+      const toolName = String(entry["tool"] ?? "");
+      const errorText = String(entry["error"] ?? "");
+      const outputValue = entry["output"];
+      const output =
+        outputValue && typeof outputValue === "object" && !Array.isArray(outputValue)
+          ? (outputValue as Record<string, unknown>)
+          : null;
+      const authUrl = output?.["authUrl"];
+
+      if (
+        toolName === "manage_social_channels" &&
+        typeof authUrl === "string" &&
+        authUrl.startsWith("https://")
+      ) {
+        actionCards.push({
+          type: "connect",
+          title: "Connect your social account",
+          description: "Authorize the selected platform securely. Kaliza will return you to this conversation afterward.",
+          actionUrl: authUrl,
+          actionLabel: "Authorize account",
+        });
+      }
+
+      if (/KALIZA_UPGRADE_REQUIRED:|Monthly video allowance reached|Video specifications must match|Video duration does not match|Video resolution does not match|Video sound does not match|active subscription is required for creative production/i.test(errorText)) {
+        actionCards.push({
+          type: "upgrade",
+          title: "This activity is not included in your current package",
+          description: "Choose a package that includes this capability. Your current subscription remains unchanged until you confirm a new plan.",
+          actionLabel: "Compare eligible plans",
+        });
+      } else if (/not enough AI credits|insufficient AI credits|AI credits could not be reserved/i.test(errorText)) {
+        actionCards.push({
+          type: "topup",
+          title: "Add AI credits to continue",
+          description: "This activity is available on your package, but your shared AI credit balance is too low. A top-up does not change your subscription.",
+          actionLabel: "Top up AI credits",
+        });
+      }
+    }
+    if (actionCards.length && !reply.includes("<!--KALIZA_ACTION_CARD:")) {
+      reply += "\n\n" + actionCards
+        .map((card) => "<!--KALIZA_ACTION_CARD:" + JSON.stringify(card) + "-->")
+        .join("\n");
     }
 
     const { data: existingAssistantMessage } = await admin
