@@ -114,9 +114,6 @@ export function Pricing() {
       && !/^\d+-second videos/.test(feature),
     );
 
-  const comparisonFeatures = Array.from(
-    new Set((plans.data ?? []).flatMap((plan) => packageFeatures(plan))),
-  );
 
   return (
     <PublicLayout>
@@ -253,11 +250,20 @@ export function Pricing() {
                     {plans.data.map((plan) => <td key={plan.id}>{Number(plan.video_commitment_max ?? 0) > 0 && plan.entitlements?.["video_duration_seconds"] ? `${plan.entitlements["video_duration_seconds"]}s · ${plan.entitlements["video_resolution"] ?? "HD"} · sound` : "—"}</td>)}
                   </tr>
                   <tr className="pricing-table-group"><th colSpan={plans.data.length + 1}>Marketing operation</th></tr>
-                  {comparisonFeatures.map((feature) => (
-                    <tr key={feature}><th scope="row">{feature}</th>
-                      {plans.data.map((plan) => <td key={plan.id}>{packageFeatures(plan).includes(feature) ? <Check className="pricing-table-check" size={17} aria-label="Included" /> : <span className="pricing-table-dash">—</span>}</td>)}
-                    </tr>
-                  ))}
+                  <tr><th scope="row">AI operating capacity</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{String(plan.entitlements?.["ai_operating_capacity"] ?? "—")}</td>)}
+                  </tr>
+                  <tr><th scope="row">Connected social accounts</th>
+                    {plans.data.map((plan) => <td key={plan.id}>{plan.entitlements?.["connected_account_allowance"] == null ? "Not specified" : String(plan.entitlements["connected_account_allowance"])}</td>)}
+                  </tr>
+                  <tr className="pricing-capabilities-row"><th scope="row">Included capabilities</th>
+                    {plans.data.map((plan) => {
+                      const capabilities = Array.isArray(plan.entitlements?.["features"])
+                        ? plan.entitlements["features"].filter((feature): feature is string => typeof feature === "string")
+                        : [];
+                      return <td key={plan.id}><ul>{capabilities.map((feature) => <li key={feature}>{feature}</li>)}</ul></td>;
+                    })}
+                  </tr>
                 </tbody>
               </table>
             </div>
