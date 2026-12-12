@@ -1,4 +1,4 @@
-import { createDecipheriv, createHash, timingSafeEqual } from "node:crypto";
+import { createDecipheriv, createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { getAdminClient } from "./supabase-admin.server";
 import { requiredEnv } from "./provider-http.server";
 
@@ -24,23 +24,18 @@ function verifyStandardWebhook(rawBody: string, headers: Headers, secret: string
   let key: Buffer;
   try { key = Buffer.from(keyText, "base64"); } catch { return false; }
   if (!key.length) return false;
-  const expected = createHash("sha256").update(
-    Buffer.from(requireStandardWebhookMac(key, id, timestamp, rawBody), "hex"),
-  ).digest("hex");
   const valid = signatures.split(" ").some((entry) => {
     const [version, value] = entry.split(",", 2);
     if (version !== "v1" || !value) return false;
     const supplied = Buffer.from(value, "base64");
-    const candidate = Buffer.from(requireStandardWebhookMac(key, id, timestamp, rawBody), "hex");
+    const candidate = requireStandardWebhookMac(key, id, timestamp, rawBody);
     return supplied.length === candidate.length && timingSafeEqual(supplied, candidate);
   });
-  void expected;
   return valid;
 }
 
 function requireStandardWebhookMac(key: Buffer, id: string, timestamp: string, body: string) {
-  const { createHmac } = require("node:crypto") as typeof import("node:crypto");
-  return createHmac("sha256", key).update(id + "." + timestamp + "." + body).digest("hex");
+  return createHmac("sha256", key).update(id + "." + timestamp + "." + body).digest();
 }
 
 function findBusinessExternalId(value: unknown, depth = 0): string | null {
