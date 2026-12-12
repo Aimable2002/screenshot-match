@@ -6,6 +6,7 @@ import { requiredEnv } from "./provider-http.server";
 import {
   startZernioAccountConnection,
   completeZernioAccountConnection,
+  getZernioConnectionOptions,
   listZernioBusinessAccounts,
   publishZernioPost,
   listZernioInbox,
@@ -41,6 +42,13 @@ export const startZernioConnection = createServerFn({ method: "POST" })
       platform: data.platform,
       redirectUrl: base + "/settings?zernio=connected",
     });
+  });
+
+export const getZernioConnection = createServerFn({ method: "POST" })
+  .inputValidator((value) => auth.extend({ connectionId: z.string().min(8) }).parse(value))
+  .handler(async ({ data }) => {
+    await resolveBusiness(data.accessToken, data.businessId);
+    return getZernioConnectionOptions({ businessId: data.businessId, connectionId: data.connectionId });
   });
 
 export const completeZernioConnection = createServerFn({ method: "POST" })
